@@ -17,6 +17,9 @@ test("a visitor can browse, search, save, add to cart and check out", async ({ p
   await page.goto("/");
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Trending now" })).toBeVisible();
+  // The home page's deals: priced bundles, with a button that adds the whole bundle.
+  await expect(page.getByRole("heading", { name: "Bundle deals" })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Add bundle/ }).first()).toBeVisible();
   await expectNoSidewaysScroll(page);
 
   // Search, with a typo: the store corrects it and still finds products.

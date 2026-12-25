@@ -29,6 +29,7 @@ export const SURFACE_LABELS: Record<Surface, string> = {
   home_because_viewed: "Home: because you viewed",
   home_trending: "Home: trending",
   home_new: "Home: new and noteworthy",
+  home_bundles: "Home: bundle deals",
   listing_recommended: "Listing: recommended sort",
   pdp_similar: "Product: similar items",
   pdp_bundle: "Product: bought together",

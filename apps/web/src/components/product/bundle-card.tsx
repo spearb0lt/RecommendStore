@@ -75,7 +75,7 @@ export function BundleCard({
         <Badge className="bg-bg text-ink ring-1 ring-hairline">Bundle</Badge>
       </div>
 
-      <div className="no-scrollbar -mx-1 flex items-start gap-2 overflow-x-auto px-1 pb-1">
+      <div className="no-scrollbar relative -mx-1 flex items-start gap-2 overflow-x-auto px-1 pb-1">
         <BundleItem item={bundle.anchor} requestId={requestId} role="This item" />
         {bundle.items.map((item) => (
           <Fragment key={item.id}>

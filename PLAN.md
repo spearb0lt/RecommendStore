@@ -953,7 +953,7 @@ Durations are my estimates for part-time work and will move **[D]**. Stages over
 
 - [x] Database schema and migrations (section 11.1).
 - [x] API: catalog, search, session, cart, wishlist, checkout, recommendations (served by the Stage 2 baselines), event ingest.
-- [ ] Design system as tokens and components; product tile; all pages in section 4.1 except the Lab.
+- [x] Design system as tokens and components; product tile; all pages in section 4.1 except the Lab.
 - [x] Impression and outcome logging exactly as in section 11.2, including the exploration layer and propensities, from the first recommendation ever served.
 - [x] Persona switcher.
 - [x] End-to-end test: browse, search, add to cart, wishlist, check out.

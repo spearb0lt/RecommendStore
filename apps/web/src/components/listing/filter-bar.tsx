@@ -319,7 +319,7 @@ export function FilterBar({
         <div
           role="group"
           aria-label="Filters"
-          className="no-scrollbar -my-1 flex min-w-0 flex-1 items-center gap-2 overflow-x-auto py-1"
+          className="no-scrollbar relative -my-1 flex min-w-0 flex-1 items-center gap-2 overflow-x-auto py-1"
         >
           {showDepartment && (departments.length > 0 || departmentLabel) ? (
             <FilterChip label="Department" value={departmentLabel} disabled={disabled}>

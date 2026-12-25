@@ -391,6 +391,32 @@ def test_bundles_from_a_product_page_and_from_a_cart(tiny_engine):
     assert bundles_from_slate(tiny_engine, slate, []) == []
 
 
+def test_home_bundles_anchor_on_the_latest_items_or_on_popular_ones(tiny_engine):
+    cat = tiny_engine.catalog
+    seen = set()
+    for seed in range(10):
+        ctx = RecContext(surface="home_bundles", history=[5, 42, 130, 42], seed=seed)
+        slate = tiny_engine.recommend(ctx)
+        assert slate.seed_items == [5, 130, 42]  # the latest three distinct items, oldest first
+        assert not set(slate.items) & set(slate.seed_items)  # an anchor is never its own add-on
+        for o in bundles_from_slate(tiny_engine, slate, slate.seed_items, max_bundles=3):
+            assert o.anchor in slate.seed_items
+            if o.anchor in (42, 130):
+                assert o.addons == (o.anchor + 1,)  # the planted pairs
+                seen.add(o.anchor)
+    assert seen == {42, 130}
+
+    # recently viewed items come before the wider history
+    viewed = tiny_engine.recommend(RecContext(surface="home_bundles", history=[5], viewed=[42], seed=1))
+    assert viewed.seed_items == [42]
+
+    # a first-time visitor: the most popular items are the anchors, so the block is not empty-handed
+    cold = tiny_engine.recommend(RecContext(surface="home_bundles", seed=1))
+    assert len(cold.seed_items) == 6
+    assert cat.popularity[cold.seed_items].min() >= np.sort(cat.popularity)[-6]
+    assert cold.items and not set(cold.items) & set(cold.seed_items)
+
+
 def test_a_popularity_slate_never_becomes_a_bundle(tiny_engine):
     """A fallback to a popularity policy is not evidence that two items are bought together."""
     for policy in ("popular", "trending"):

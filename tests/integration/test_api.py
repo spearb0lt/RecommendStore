@@ -249,7 +249,8 @@ def test_home_rails_do_not_repeat_items_and_hide_when_empty(api):
     warm = ok(api.get("/v1/home"))
     assert [r["surface"] for r in warm["rails"]][:2] == ["home_for_you", "home_because_viewed"]
     assert warm["rails"][1]["title"].startswith("Because you viewed")
-    ids = [r["item"]["id"] for rail in warm["rails"] for r in rail["items"]]
+    # item rails never repeat each other; a bundle block is a different offer and may reuse an item
+    ids = [r["item"]["id"] for rail in warm["rails"] if not rail["bundles"] for r in rail["items"]]
     assert len(ids) == len(set(ids))
 
 
@@ -343,6 +344,23 @@ def test_coupons(api):
     )
     cart = ok(api.delete("/v1/cart/coupon"))
     assert cart["coupon"] is None and cart["shipping"] == 4.99
+
+
+def test_home_offers_a_bundle_on_what_was_looked_at_last(api):
+    click(api, 42)
+    rail = None
+    for _ in range(8):  # the add-ons are sampled, so allow a few draws
+        home = ok(api.get("/v1/home"))
+        rail = next((r for r in home["rails"] if r["surface"] == "home_bundles"), None)
+        if rail and any(b["anchor"]["id"] == 42 for b in rail["bundles"]):
+            break
+    assert rail and rail["title"] == "Bundle deals" and "demo pricing" in rail["subtitle"]
+    b = next(b for b in rail["bundles"] if b["anchor"]["id"] == 42)
+    assert [i["id"] for i in b["items"]] == [43] and b["discount_pct"] == 5.0
+    assert b["savings"] == round(b["list_total"] - b["bundle_total"], 2)
+    # the offer can be taken straight from the home page
+    cart = ok(api.post("/v1/cart/bundle", json={"bundle_id": b["bundle_id"]}))
+    assert sorted(line["item"]["id"] for line in cart["lines"]) == [42, 43]
 
 
 def test_bundle_discount_holds_only_while_the_bundle_is_complete(api, db):

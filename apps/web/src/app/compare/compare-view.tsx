@@ -128,7 +128,7 @@ export function CompareView() {
         }
       />
 
-      <div className="no-scrollbar -mx-5 mt-8 overflow-x-auto px-5 md:mx-0 md:px-0" tabIndex={0} role="region" aria-label="Comparison table">
+      <div className="no-scrollbar relative -mx-5 mt-8 overflow-x-auto px-5 md:mx-0 md:px-0" tabIndex={0} role="region" aria-label="Comparison table">
         <table className="w-full min-w-[40rem] table-fixed border-collapse">
           <caption className="sr-only">Side-by-side comparison of the selected products</caption>
           <thead>

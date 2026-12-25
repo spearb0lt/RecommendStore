@@ -20,7 +20,9 @@ from recoapi.services import bandit, commerce, events, experiments, llm, monitor
 from recoapi.services.shopper import Shopper, load_shopper
 from recoapi.state import AppState
 
-HOME_RAILS = ("home_for_you", "home_because_viewed", "home_trending", "home_new")
+HOME_RAILS = ("home_for_you", "home_because_viewed", "home_trending", "home_bundles", "home_new")
+# How many complements a bundle block asks the engine for, by what the block is anchored on.
+BUNDLE_SLATE = {"anchor": 2, "recent": 8}
 PAGE_OF = {
     "home": "home", "listing": "listing", "pdp": "product", "atc": "product", "cart": "cart", "checkout": "checkout",
     "wishlist": "wishlist", "order": "order", "search": "search", "empty": "other",
@@ -150,7 +152,7 @@ def serve(
         purchased=shopper.purchased,
         anchor_item=anchor_item,
         exclude=set(exclude or ()),
-        k=(2 if spec.seed == "anchor" else 4) if is_bundle else k,
+        k=BUNDLE_SLATE.get(spec.seed, 4) if is_bundle else k,
         policy_id=explicit
         or (enrolment.policy_id if enrolment else None)
         or (draw.arm if draw else None)
@@ -170,8 +172,15 @@ def serve(
     _observe(slate)
     offers: list[Offer] = []
     if is_bundle and slate.items:
-        anchors = [anchor_item] if spec.seed == "anchor" and anchor_item is not None else shopper.cart
-        offers = bundles_from_slate(state.engine, slate, [a for a in anchors if a is not None])
+        if spec.seed == "anchor":
+            anchors = [anchor_item] if anchor_item is not None else []
+        elif spec.seed == "recent":
+            anchors = slate.seed_items  # the shopper's latest items, or popular ones for a new visitor
+        else:
+            anchors = shopper.cart
+        offers = bundles_from_slate(
+            state.engine, slate, list(anchors), max_bundles=3 if spec.seed == "recent" else 2
+        )
         for o in offers:
             if db.get(BundleOffer, o.bundle_id) is None:
                 db.add(
@@ -208,10 +217,14 @@ def serve_home(db: Session, state: AppState, me: Visitor) -> dict[str, Any]:
     rails = []
     shown: set[int] = set()
     for surface in HOME_RAILS:
-        rail = serve(db, state, me, surface, shopper=shopper, exclude=shown)
+        # A bundle block is a different kind of offer: an item may be in a rail above and in a bundle,
+        # and what the block shows does not use up items for the rails below.
+        is_bundle = SURFACES[surface].kind == "bundles"
+        rail = serve(db, state, me, surface, shopper=shopper, exclude=None if is_bundle else shown)
         if rail["items"]:
             rails.append(rail)
-            shown.update(r["item"]["id"] for r in rail["items"])
+            if not is_bundle:
+                shown.update(r["item"]["id"] for r in rail["items"])
     return {"rails": rails}
 
 

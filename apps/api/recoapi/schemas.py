@@ -20,6 +20,7 @@ Surface = Literal[
     "home_because_viewed",  # 2  item-to-item from the last viewed item
     "home_trending",  # 3  time-decayed popularity
     "home_new",  # 4  new and noteworthy (cold-start items)
+    "home_bundles",  # 4b the home page's deals: bundle offers on what the shopper looked at last
     "listing_recommended",  # 5  personalised ordering inside a filter
     "pdp_similar",  # 6  substitutes
     "pdp_bundle",  # 7  frequently bought together, as a priced bundle

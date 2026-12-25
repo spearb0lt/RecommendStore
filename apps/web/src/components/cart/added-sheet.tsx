@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useRef } from "react";
 import Link from "next/link";
 import { Dialog as DialogPrimitive } from "radix-ui";
 import { CircleCheck, X } from "lucide-react";
@@ -18,6 +19,11 @@ export function AddedToCartSheet() {
   const added = useUi((state) => state.added);
   const closeAdded = useUi((state) => state.closeAdded);
   const setCartOpen = useUi((state) => state.setCartOpen);
+  // `added` is already null when the sheet has closed, so the opener is kept here.
+  const opener = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    if (added) opener.current = added.opener ?? null;
+  }, [added]);
 
   return (
     <DialogPrimitive.Root
@@ -29,6 +35,15 @@ export function AddedToCartSheet() {
       <DialogPrimitive.Portal>
         <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-scrim data-[state=closed]:animate-fade-out data-[state=open]:animate-fade-in" />
         <DialogPrimitive.Content
+          onCloseAutoFocus={(event) => {
+            // Back to the button that added the item, unless the cart drawer has taken over or
+            // that button has left the page.
+            const target = opener.current;
+            opener.current = null;
+            if (!target || !target.isConnected || useUi.getState().cartOpen) return;
+            event.preventDefault();
+            target.focus();
+          }}
           className={cn(
             "fixed z-50 flex max-h-[85dvh] flex-col overflow-y-auto bg-bg p-5 shadow-pop ring-1 ring-hairline",
             "inset-x-0 bottom-0 rounded-t-tile sm:inset-x-auto sm:top-20 sm:right-6 sm:bottom-auto sm:w-[30rem] sm:rounded-tile sm:p-6",

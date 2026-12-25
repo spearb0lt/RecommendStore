@@ -30,6 +30,8 @@ from reco.serving.catalog import Catalog
 from reco.serving.policy import SURFACES, PolicyBook, PolicySpec, SurfaceSpec
 
 MAX_SEED = 50
+RECENT_ANCHORS = 3  # the home bundle block is anchored on this many of the shopper's latest items
+POPULAR_ANCHORS = 6  # ... or, for a shopper with no history, on this many of the most popular items
 FREE_SHIPPING_CENTS = 3500
 CHEAP_ADDON_MAX = 15.0
 CHEAPER_MAX_RATIO = 0.9  # a "cheaper alternative" costs at most this share of the saved item's price
@@ -192,6 +194,10 @@ class Engine:
             seed = ctx.history
         elif spec.seed == "last_viewed":
             seed = ctx.viewed[-1:] or ctx.history[-1:]
+        elif spec.seed == "recent":
+            # the latest distinct items; a first-time visitor gets the most popular items as anchors
+            latest = list(dict.fromkeys(reversed(ctx.viewed or ctx.history)))[:RECENT_ANCHORS][::-1]
+            seed = latest or self._popular_anchors()
         elif spec.seed == "anchor":
             seed = [ctx.anchor_item] if ctx.anchor_item is not None else []
         elif spec.seed == "cart":
@@ -203,6 +209,11 @@ class Engine:
         else:
             seed = []
         return [int(i) for i in seed if self.catalog.valid(i)][-MAX_SEED:]
+
+    def _popular_anchors(self) -> list[int]:
+        pop = self.catalog.popularity
+        top = np.lexsort((np.arange(len(pop)), -pop))[:POPULAR_ANCHORS]  # ties broken by item index
+        return [int(i) for i in top]
 
     def _eligible(self, spec: SurfaceSpec, ctx: RecContext, seed: list[int]) -> np.ndarray:
         cat = self.catalog
@@ -238,7 +249,9 @@ class Engine:
         if ctx.anchor_item is not None:
             drop.add(int(ctx.anchor_item))
         if spec.scope != "given":
-            drop |= set(seed) if spec.seed in ("anchor", "last_viewed", "wishlist", "cart") else set()
+            drop |= (
+                set(seed) if spec.seed in ("anchor", "last_viewed", "recent", "wishlist", "cart") else set()
+            )
             if spec.exclude_history:
                 drop |= set(ctx.history) | set(ctx.wishlist)
         else:

@@ -249,9 +249,31 @@ Added on 2026-12-25 (evening), after an audit of PLAN.md section 4.1 against the
 Deviation from section 4.1: there is no availability filter, because the dataset has no stock
 information.
 
-Open: home "deals" rail (the dataset has no list prices, so the only honest deal is a bundle
-discount; planned as a bundle rail on the home page); Lighthouse and contrast gates; deployment
-(needs your accounts).
+- Home page: "Bundle deals" (surface `home_bundles`, an eighteenth surface). The dataset has no
+  list prices, so the only honest deal is the bundle discount: up to three priced bundles anchored
+  on the last three products the shopper looked at, or on the six most popular products for a
+  first-time visitor. The co-purchase evidence rule of the other bundle blocks applies. One unit
+  test, one API test (the bundle can be added to the cart from the home page). Seen in the
+  browser: Nintendo Switch with a memory card and a game at 8% off; a first-time visitor gets, for
+  example, a pressure cooker with its silicone lid.
+- Keyboard and motion tests (`apps/web/e2e/keyboard.spec.ts`): the skip link is the first stop and
+  visible; search, results and a product page are reached with Tab and Enter; every stop on the
+  way shows the focus ring; reduced motion leaves no transition or animation longer than 1 ms.
+  The test found a defect, now fixed: closing the "Added to cart" sheet with Escape lost the
+  keyboard focus (the button is disabled while the request runs); the sheet now hands the focus
+  back to the button that opened it.
+- The new bundle rail made the home page scroll sideways by 13 px (a visually hidden label inside
+  a tile escaping the rail's scroll box); every scroll box is now a containing block. The browser
+  tests assert no sideways scroll on each page they visit, at both sizes.
+
+Browser tests now: 8 pass (5 at desktop size, 3 at phone size; the 2 keyboard tests do not apply
+to a phone).
+
+With this, every page of section 4.1 exists with the contents listed there, except the
+availability filter (deviation above). Not verified: a screen reader pass, colour contrast
+measured by a tool, a real touch device.
+
+Open: Lighthouse and contrast gates; deployment (needs your accounts).
 
 ### Stage 4: Classical zoo and the policy pipeline (2026-12-25, partly open)
 

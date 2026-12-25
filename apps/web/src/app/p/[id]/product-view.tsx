@@ -37,7 +37,7 @@ function Gallery({ item }: { item: ItemDetail }) {
         <ProductImage src={current.hires || current.large} alt={item.title} eager />
       </div>
       {images.length > 1 ? (
-        <ul aria-label="Product photos" className="no-scrollbar flex gap-2 overflow-x-auto p-0.5 md:gap-3">
+        <ul aria-label="Product photos" className="no-scrollbar relative flex gap-2 overflow-x-auto p-0.5 md:gap-3">
           {images.map((image, index) => (
             <li key={`${image.large}-${index}`} className="shrink-0">
               <button

@@ -14,6 +14,8 @@ export interface ToastMessage {
 export interface AddedToCart {
   item: ItemCard;
   quantity: number;
+  /** The control that was used to add the item; focus goes back to it when the sheet closes. */
+  opener?: HTMLElement | null;
 }
 
 interface UiState {

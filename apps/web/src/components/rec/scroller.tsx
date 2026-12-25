@@ -101,8 +101,10 @@ export function ScrollerList({
       ref={listRef}
       aria-label={label}
       tabIndex={0}
+      // `relative`: a visually hidden label inside a tile is absolutely positioned; without a positioned
+      // scroll box it would sit outside the clip and make the whole page scroll sideways.
       className={cn(
-        "no-scrollbar flex snap-x snap-mandatory overflow-x-auto overscroll-x-contain rounded-tile",
+        "no-scrollbar relative flex snap-x snap-mandatory overflow-x-auto overscroll-x-contain rounded-tile",
         size === "compact" ? "gap-3" : "gap-3 md:gap-6",
         className,
       )}

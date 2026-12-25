@@ -41,11 +41,11 @@ them back in events.
 | GET | `/v1/home` | | *HomeResponse*: all home rails in one call |
 | GET | `/v1/recommendations` | `surface` (required), `item_id`, `category_id`, `k` (default 12), `exclude` (repeatable item ids) | *RecResponse* |
 
-Surfaces: `home_for_you, home_because_viewed, home_trending, home_new, listing_recommended,
+Surfaces: `home_for_you, home_because_viewed, home_trending, home_new, home_bundles, listing_recommended,
 pdp_similar, pdp_bundle, atc_goes_with, cart_complete, cart_shipping_filler, cart_bundles,
 checkout_addons, wishlist_more, wishlist_cheaper, order_next, search_rerank, empty_state`.
 
-`pdp_bundle` and `cart_bundles` fill `bundles`; the others fill `items`. A rail with zero items must
+`pdp_bundle`, `cart_bundles` and `home_bundles` fill `bundles`; the others fill `items`. A rail with zero items must
 not be rendered. `RecItem.trace` is present only when the session's Lab inspector is on.
 
 ## Events

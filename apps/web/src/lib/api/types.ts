@@ -13,6 +13,7 @@ export const SURFACES = [
   "home_because_viewed",
   "home_trending",
   "home_new",
+  "home_bundles",
   "listing_recommended",
   "pdp_similar",
   "pdp_bundle",

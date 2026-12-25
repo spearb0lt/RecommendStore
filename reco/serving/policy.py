@@ -19,7 +19,7 @@ import yaml
 from reco import config
 from reco.explore.sampler import ExploreConfig
 
-Seed = Literal["history", "last_viewed", "anchor", "cart", "wishlist", "purchased", "none"]
+Seed = Literal["history", "last_viewed", "recent", "anchor", "cart", "wishlist", "purchased", "none"]
 Scope = Literal[
     "all", "same_l1", "substitute", "complement", "new", "shipping_gap", "cheap", "cheaper", "given"
 ]
@@ -70,8 +70,10 @@ class SurfaceSpec:
 # Listings and search results are expected to look ordered, so they explore less than a rail does.
 _GENTLE = ExploreConfig(temperature=0.5, epsilon=0.01, pool=200, pool_per_slot=4.0)
 
-# The sixteen surfaces of PLAN.md section 4.2, plus `wishlist_cheaper`: the second half of surface 13
-# ("substitutes and cheaper alternatives") as a rail of its own. `default_policy` can be overridden in configs/policies.yaml.
+# The sixteen surfaces of PLAN.md section 4.2, plus two more: `wishlist_cheaper`, the second half of
+# surface 13 ("substitutes and cheaper alternatives") as a rail of its own, and `home_bundles`, the
+# home page's "deals" (section 4.1): the dataset has no list prices, so the only real deal here is
+# the bundle discount. `default_policy` can be overridden in configs/policies.yaml.
 SURFACES: dict[str, SurfaceSpec] = {
     s.id: s
     for s in (
@@ -87,6 +89,16 @@ SURFACES: dict[str, SurfaceSpec] = {
         ),
         SurfaceSpec("home_trending", "Trending now", "none", "all", "trending"),
         SurfaceSpec("home_new", "New and noteworthy", "history", "new", "new_noteworthy"),
+        SurfaceSpec(
+            "home_bundles",
+            "Bundle deals",
+            "recent",
+            "complement",
+            "complements",
+            subtitle="Bought together, and a little cheaper together. The discount is demo pricing.",
+            kind="bundles",
+            k=8,
+        ),
         SurfaceSpec(
             "listing_recommended", "Recommended", "history", "given", "for_you", k=24, explore=_GENTLE
         ),

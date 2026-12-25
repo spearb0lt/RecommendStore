@@ -29,7 +29,7 @@ export interface RecRailProps {
  * - The title and subtitle come from the API verbatim; the UI never invents its own.
  * - The serving policy is named in a quiet caption, and a tag says so when that policy was
  *   trained on simulated data.
- * - Bundle surfaces (`pdp_bundle`, `cart_bundles`) render their `bundles` as bundle cards.
+ * - Bundle surfaces (`pdp_bundle`, `cart_bundles`, `home_bundles`) render their `bundles` as bundle cards.
  * - A response with nothing in it renders nothing at all.
  */
 export function RecRail({ rec, size = "default", headingLevel = "h2", confirmAdd, onNavigate, className }: RecRailProps) {

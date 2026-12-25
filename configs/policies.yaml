@@ -179,6 +179,7 @@ surfaces:
   home_because_viewed: similar
   home_trending: trending
   home_new: new_noteworthy
+  home_bundles: complements
   listing_recommended: for_you
   pdp_similar: similar
   pdp_bundle: complements
