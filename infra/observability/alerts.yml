@@ -233,6 +233,33 @@ groups:
           summary: "The stored drift report has features at the shift level"
           description: "The last `reco ops drift` report compares periods of one dataset, so this does not change until the report is rebuilt. See the Lab page Drift."
 
+      - alert: MonitorProcessMemoryOverBudget
+        expr: reco_monitor_state{monitor="process_resident_mb"} == 1
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "The API process is over its memory budget"
+          description: "Resident memory of the API process is above max_resident_mb in configs/monitors.yaml. On a small host the next step is an out-of-memory kill: load fewer policies (the deployment profile) or raise the instance size."
+
+      - alert: MonitorPolicyModelsOverBudget
+        expr: reco_monitor_state{monitor="policy_model_mb"} == 1
+        for: 10m
+        labels:
+          severity: info
+        annotations:
+          summary: "One policy's models alone exceed the memory budget"
+          description: "Policy {{ $labels.policy }}: the arrays of its loaded models are larger than max_resident_mb, so it cannot be served within the budget even alone. See the Lab page Recommender monitors."
+
+      - alert: MonitorDeadImageLinks
+        expr: reco_monitor_state{monitor="dead_image_share"} == 1
+        for: 0m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Too many product photos no longer load"
+          description: "The last `reco ops check-images` run found more dead image links than max_dead_image_share. The value does not change until the check is run again. Dead items are listed in artifacts/lab/image_links.json."
+
   - name: recommendstore-rollout
     rules:
       # The same fact as MonitorCanaryRolledBack, read from the gauge the request path sets at the

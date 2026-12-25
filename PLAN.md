@@ -1023,7 +1023,7 @@ Durations are my estimates for part-time work and will move **[D]**. Stages over
   - [ ] MLflow registry with aliases.
 - [ ] Prometheus, Grafana, OpenTelemetry; the monitors in section 12.3; drift reports.
   - [x] Monitors computed from the event log, on `/metrics` and in the Lab (section 12.3 except the two below).
-  - [ ] Monitors for dead image links and for memory per policy.
+  - [x] Monitors for dead image links (`reco ops check-images`, run by hand) and for memory per policy.
   - [x] Drift report (`reco ops drift`).
   - [ ] Prometheus and Grafana: configuration, alert rules and a dashboard are written; the containers were never started.
   - [ ] OpenTelemetry.

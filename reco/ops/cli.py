@@ -164,6 +164,38 @@ def drift(
     typer.echo(str(write_document(d.lab_document(report))))
 
 
+@app.command("check-images")
+def check_images(
+    sample: int = typer.Option(400, help="Catalog items to check (a seeded sample of those with a photo)."),
+    seed: int = 0,
+    workers: int = typer.Option(4, help="Parallel requests. Keep it small: this asks someone else's server."),
+    timeout: float = typer.Option(8.0, help="Seconds to wait for one answer."),
+) -> None:
+    """Ask the image host for the headers of a sample of product photos and write
+    artifacts/lab/image_links.json, which the monitor dead_image_share reads. No image is downloaded."""
+    from reco.ops import images
+    from reco.serving.catalog import Catalog
+
+    catalog = Catalog.load()
+    urls = catalog.image
+    items = images.sample_items(urls, sample, seed)
+    probe, close = images.http_probe(timeout)
+    try:
+        rows = images.check(items, urls, probe, workers)
+    finally:
+        close()
+    report = images.build_report(rows, sum(1 for u in urls if u), len(urls), seed, _dataset_version())
+    path = images.store(report)
+    share = "n/a" if report["dead_share"] is None else f"{report['dead_share']:.2%}"
+    typer.echo(
+        f"{report['sampled']:,} sampled: {report['alive']:,} alive, {report['dead']:,} dead, "
+        f"{report['unreachable']:,} unreachable; dead share {share}; statuses {report['by_status']}"
+    )
+    if report["items_without_image"]:
+        typer.echo(f"{report['items_without_image']:,} catalog items have no image URL at all (not checked)")
+    typer.echo(str(path))
+
+
 @app.command()
 def loadtest(
     base_url: str = typer.Option("http://127.0.0.1:8000", help="The API to drive."),

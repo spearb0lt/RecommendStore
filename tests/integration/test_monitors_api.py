@@ -264,14 +264,46 @@ def test_the_lab_document_and_the_health_tiles(api, db):
     cards = next(b for b in status["blocks"] if b["type"] == "cards")
     counts = {c["label"]: int(c["value"].replace(",", "")) for c in cards["items"][:3]}
     assert sum(counts.values()) == len(table["rows"])
-    definitions = doc["sections"][-1]["blocks"]
-    assert any("Dead image links" in str(b) for b in definitions)  # listed as not implemented
+    definitions = str(doc["sections"][-1]["blocks"])
+    assert all(name in definitions for name in ("process_resident_mb", "policy_model_mb", "dead_image_share"))
+    assert "Not implemented" not in definitions
     # the health document carries the tiles
     health = ok(api.get("/v1/lab/docs/health"))["data"]
     tiles = [
         b for b in health["blocks"] if b["type"] == "cards" and b["items"][0]["label"] == "Monitors in alarm"
     ]
     assert len(tiles) == 1 and int(tiles[0]["items"][0]["value"]) == counts["In alarm"]
+
+
+def test_memory_and_image_links_are_monitors(api, db):
+    from reco.ops import images
+
+    configure(api, max_resident_mb=100_000, min_image_checks=10)
+    new_visitor(api)
+    rail(api)
+    got = readings(api, db)
+    process = got[("process_resident_mb", "", "", "")]
+    assert process.state == OK and process.value > 10  # a Python process with the test catalog
+    # every policy with a model in memory has a reading; the fixture's models are all in memory
+    trending = got[("policy_model_mb", "trending", "", "")]
+    assert trending.state == OK and trending.value > 0 and "models in memory" in trending.detail
+    store = api.app_state.engine.models.loaded()
+    for policy in api.app_state.engine.book.policies.values():
+        held = any(name in store for name in policy.models)
+        assert (("policy_model_mb", policy.id, "", "") in got) == held, policy.id
+    # a budget below what the process holds: alarm
+    configure(api, max_resident_mb=1)
+    assert readings(api, db)[("process_resident_mb", "", "", "")].state == ALARM
+
+    # no link check stored: no data; a stored one is read from the Lab directory
+    assert got[("dead_image_share", "", "", "")].state == NO_DATA
+    report = {"sampled": 50, "answered": 50, "dead": 5, "generated_at": "2026-12-25T10:00:00+00:00"}
+    images.store(report, api.app_state.lab_dir)
+    configure(api, max_dead_image_share=0.02, min_image_checks=10)
+    dead = readings(api, db)[("dead_image_share", "", "", "")]
+    assert dead.state == ALARM and dead.value == 0.1 and dead.samples == 50
+    images.store(report | {"dead": 0}, api.app_state.lab_dir)
+    assert readings(api, db)[("dead_image_share", "", "", "")].state == OK
 
 
 def test_metrics_exports_the_monitors_and_refreshes_them_lazily(api, db, monkeypatch):

@@ -23,9 +23,11 @@ database (`recoapi.services.monitors`), and `evaluate` applies configs/monitors.
     shadow_drop_rate        this process: shadow requests dropped because the queue was full
     canary_rolled_back      per canary surface: 1 when the canary has turned itself off
     drift_features_in_alarm the stored drift report: how many features crossed their threshold
-
-Not implemented: dead image links (needs the network) and memory per policy (a process has one
-resident size, not one per policy; the alert rule reads `process_resident_memory_bytes`).
+    process_resident_mb     this process: its resident memory, measured when the monitors are computed
+    policy_model_mb         per policy: MB of array data held by the loaded models the policy uses
+                            (reco.ops.memory; a lower bound, and shared models count in every policy)
+    dead_image_share        the stored link check (`reco ops check-images`): dead / answered image links
+                            in a sample of the catalog
 """
 
 from __future__ import annotations
@@ -73,15 +75,9 @@ MONITORS = (
     "shadow_drop_rate",
     "canary_rolled_back",
     "drift_features_in_alarm",
-)
-
-NOT_IMPLEMENTED = (
-    ("Dead image links", "needs the network: every image URL of the catalog would have to be requested"),
-    (
-        "Memory per policy",
-        "a process has one resident size, not one per policy; prometheus-client exports "
-        "process_resident_memory_bytes on Linux only, and the alert rule reads that",
-    ),
+    "process_resident_mb",
+    "policy_model_mb",
+    "dead_image_share",
 )
 
 
@@ -105,6 +101,9 @@ class MonitorConfig:
     max_shadow_error_rate: float = 0.05
     max_shadow_drop_rate: float = 0.10
     min_shadow_requests: int = 20
+    max_resident_mb: float = 450.0  # the serving process and any one policy's models (PLAN.md 10.5)
+    max_dead_image_share: float = 0.02
+    min_image_checks: int = 100  # answered links below this: "no data"
 
     def to_json(self) -> dict[str, Any]:
         out = asdict(self)
@@ -126,6 +125,10 @@ def parse_config(doc: Mapping[str, Any] | None) -> MonitorConfig:
         raise ValueError("monitors: traffic must be real, simulated or all")
     if cfg.window_hours <= 0 or cfg.refresh_seconds < 0 or cfg.max_rows < 1 or cfg.min_impressions < 1:
         raise ValueError("monitors: window_hours, max_rows and min_impressions must be positive")
+    if cfg.max_resident_mb <= 0 or not 0 <= cfg.max_dead_image_share <= 1 or cfg.min_image_checks < 1:
+        raise ValueError(
+            "monitors: max_resident_mb and min_image_checks must be positive, the dead share in [0, 1]"
+        )
     return cfg
 
 
@@ -493,6 +496,61 @@ def drift_reading(doc: Mapping[str, Any] | None) -> Reading:
     total = int(monitor.get("features", 0))
     detail = f"{', '.join(monitor.get('in_alarm') or []) or 'none'}; report of {(doc or {}).get('generated_at', '?')}"
     return Reading("drift_features_in_alarm", ALARM if n > 0 else OK, float(n), total, limit, detail)
+
+
+def memory_readings(
+    process_mb: float | None,
+    policies: Mapping[str, Mapping[str, Any]],
+    cfg: MonitorConfig,
+) -> list[Reading]:
+    """`policies` maps a policy id to {"mb": bytes of its loaded models / 1e6, "loaded": how many of
+    its models are in memory, "models": how many it names}. A policy with no model in memory is not
+    listed: it holds nothing yet."""
+    limit = f"at most {cfg.max_resident_mb:g} MB"
+    if process_mb is None:
+        out = [Reading("process_resident_mb", NO_DATA, None, 0, limit, "not readable on this platform")]
+    else:
+        state = ALARM if process_mb > cfg.max_resident_mb else OK
+        out = [Reading("process_resident_mb", state, float(process_mb), 1, limit, "this API process")]
+    for policy, row in sorted(policies.items()):
+        loaded, total = int(row.get("loaded", 0)), int(row.get("models", 0))
+        if loaded == 0:
+            continue
+        mb = float(row["mb"])
+        detail = f"{loaded} of {total} models in memory" + (
+            "" if loaded == total else "; the rest load on first use"
+        )
+        state = ALARM if mb > cfg.max_resident_mb else OK
+        out.append(Reading("policy_model_mb", state, mb, loaded, limit, detail, policy))
+    return out
+
+
+def image_reading(report: Mapping[str, Any] | None, cfg: MonitorConfig) -> Reading:
+    """From the stored link check (`reco ops check-images`), if there is one."""
+    limit = f"at most {cfg.max_dead_image_share:.0%} of the links that answered"
+    if not isinstance(report, Mapping) or "sampled" not in report:
+        return Reading(
+            "dead_image_share", NO_DATA, None, 0, limit, "no link check has been run (reco ops check-images)"
+        )
+    sampled, answered, dead = (int(report.get(k) or 0) for k in ("sampled", "answered", "dead"))
+    when = report.get("generated_at", "?")
+    if sampled == 0 or answered * 2 < sampled:
+        detail = f"{answered:,} of {sampled:,} sampled links got an answer: the check could not reach the image host ({when})"
+        return Reading("dead_image_share", NO_DATA, None, answered, limit, detail)
+    share = dead / answered
+    detail = f"{dead:,} dead of {answered:,} answered ({sampled:,} sampled), checked {when}"
+    if answered < cfg.min_image_checks:
+        return Reading(
+            "dead_image_share",
+            NO_DATA,
+            share,
+            answered,
+            limit,
+            f"{detail}; fewer than {cfg.min_image_checks:,}",
+        )
+    return Reading(
+        "dead_image_share", ALARM if share > cfg.max_dead_image_share else OK, share, answered, limit, detail
+    )
 
 
 def summarise(readings: Iterable[Reading]) -> dict[str, int]:

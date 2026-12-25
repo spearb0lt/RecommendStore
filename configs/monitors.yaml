@@ -33,6 +33,9 @@ monitors:
   max_shadow_error_rate: 0.05
   max_shadow_drop_rate: 0.10
   min_shadow_requests: 20
+  max_resident_mb: 450        # this process's resident memory, and the models of any one policy (PLAN.md 10.5)
+  max_dead_image_share: 0.02  # dead / answered image links in the stored link check (`reco ops check-images`)
+  min_image_checks: 100       # fewer answered links than this: "no data"
 
 # Drift report (`reco ops drift`): the training period against the validation and test periods.
 drift:

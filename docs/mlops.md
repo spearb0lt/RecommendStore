@@ -9,7 +9,7 @@ dependency. The last section lists what was not built and why. Every number belo
 |---|---|---|
 | Promotion gate | Rules over stored evaluation rows, a CLI with exit codes, a Lab page | As a Dagster asset |
 | Champion / challenger | Shadow and canary in the gateway, automatic rollback, a printed promotion edit | MLflow registry aliases, reload without restart |
-| Monitors | The monitors of plan section 12.3 as fourteen readings with states and Prometheus gauges, a Lab page | Dead image links, memory per policy |
+| Monitors | The monitors of plan section 12.3 as seventeen readings with states and Prometheus gauges, a Lab page | Nothing; the image-link check is run by hand (`reco ops check-images`), not on a schedule |
 | Dashboards and alerts | Prometheus config, alert rules, a Grafana dashboard, a Compose profile | Never started. OpenTelemetry not at all |
 | Drift | PSI, Kolmogorov-Smirnov, total variation with chi-square, embedding drift; a Lab page | Evidently (the interface it would plug into exists) |
 | Load test | A runner on threads and httpx, a results page, a Locust file | The Locust file was never run |
@@ -184,6 +184,9 @@ own, exported as -1, and never fires an alert: with a handful of visitors almost
 | `shadow_drop_rate` | process | shadow requests dropped at a full queue / offered | above `max_shadow_drop_rate` |
 | `canary_rolled_back` | canary | 1 if it has tripped in this process | 1 |
 | `drift_features_in_alarm` | stored report | features at the shift level, training against test | above 0 |
+| `process_resident_mb` | process | resident memory of the API process when the monitors are computed | above `max_resident_mb` |
+| `policy_model_mb` | policy | MB of array data in the policy's models that are in memory | above `max_resident_mb` |
+| `dead_image_share` | stored check | dead / answered image links in a seeded sample of the catalog | above `max_dead_image_share` |
 
 `popular`, `trending` and `category_popular` serve the head by design and are exempt from the coverage and
 popularity monitors (`head_exempt`).
@@ -218,10 +221,21 @@ sets `reco_monitor_refresh_ok` to 0; it never raises into a request.
 time window, has its own thresholds, and its table is long. `health` gets a three-tile summary that links
 the two.
 
-**Not implemented.** Dead image links: it needs the network, one request per image URL of the catalog.
-Memory per policy: a process has one resident size, not one per policy. The alert rule `ApiMemoryHigh`
-reads `process_resident_memory_bytes`, which `prometheus-client` exports on Linux only; on the Windows
-development machine the series does not exist.
+**Memory per policy.** A process has one resident size, not one per policy, so there are two readings.
+`process_resident_mb` is the measured size of the API process (the number a host's limit is about; on
+Windows it is the working set, which the system trims while a process is idle, so it can read low there).
+`policy_model_mb` adds up, per policy, the arrays of its models that are in memory (`reco/ops/memory.py`):
+NumPy arrays, sparse matrices and ONNX models kept as bytes. It is a lower bound, because memory inside
+ONNX Runtime, FAISS or LightGBM is not visible from Python, and a model shared by two policies counts in
+both. Its question is "could this policy be served within the budget if it were alone"; the gate's
+`reco ops gate --measure` answers the same per model with a real process.
+
+**Dead image links.** The storefront hotlinks product photos. `reco ops check-images` asks the image host
+for the headers of a seeded sample of catalog photos (400 by default, four connections, no image is
+downloaded) and writes `artifacts/lab/image_links.json`; the monitor reads that file, so its value changes
+only when the check is run again. Dead means a 4xx or 5xx answer or an answer that is not an image. Links
+that got no answer at all are counted apart, and if fewer than half answered the reading is "no data",
+not an alarm: a check without a network says nothing about the links.
 
 **Metrics.** `reco_monitor_value`, `reco_monitor_state` (0 ok, 1 alarm, -1 no data), `reco_monitor_samples`,
 labelled `monitor, policy, surface, experiment`; `reco_monitor_age_seconds`; `reco_monitor_refresh_ok`.

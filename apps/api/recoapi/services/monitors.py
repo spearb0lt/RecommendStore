@@ -32,7 +32,10 @@ from prometheus_client.core import GaugeMetricFamily
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from reco.ops import images
 from reco.ops import monitors as M
+from reco.ops.measure import resident_mb
+from reco.ops.memory import model_mb
 from reco.ops.monitors import MonitorConfig, Reading
 from recoapi.models import Impression, Outcome
 from recoapi.services import experiments, rollout
@@ -43,6 +46,7 @@ log = logging.getLogger("recoapi.monitors")
 CONFIG = "monitors_config"  # key in AppState.extras; tests put their own MonitorConfig there
 CACHE = "monitors_cache"
 OK_FLAG = "monitors_refresh_ok"
+SIZES = "monitors_model_mb"  # model name -> (id of the loaded object, its size in MB)
 POPULARITY = "monitors_popularity"
 _LOCK = threading.Lock()  # one refresh at a time; everyone else reads the last snapshot
 _ATTACH = threading.Lock()
@@ -160,6 +164,10 @@ def compute(db: Session, state: AppState, now: datetime | None = None) -> Snapsh
 
     # the stored drift report, if one has been generated
     readings.append(M.drift_reading(_stored(state, "drift.json")))
+
+    # memory: this process, and the models each policy holds; the stored image-link check
+    readings += M.memory_readings(resident_mb(), policy_memory(state), cfg)
+    readings.append(M.image_reading(images.load(state.lab_dir), cfg))
     return Snapshot(
         readings=readings,
         at=now,
@@ -168,6 +176,24 @@ def compute(db: Session, state: AppState, now: datetime | None = None) -> Snapsh
         truncated=total > acc.scanned,
         seconds=time.perf_counter() - t0,
     )
+
+
+def policy_memory(state: AppState) -> dict[str, dict[str, Any]]:
+    """Per policy: MB of array data in the models it names that are in memory now, and how many of
+    them that is. A model is sized once and remembered until another object takes its name."""
+    cache: dict[str, tuple[int, float]] = state.extras.setdefault(SIZES, {})
+    sizes: dict[str, float] = {}
+    for name, model in state.engine.models.loaded().items():
+        hit = cache.get(name)
+        if hit is None or hit[0] != id(model):
+            hit = cache[name] = (id(model), model_mb(model))
+        sizes[name] = hit[1]
+    out: dict[str, dict[str, Any]] = {}
+    for policy in state.engine.book.policies.values():
+        names = list(dict.fromkeys(policy.models))
+        have = [n for n in names if n in sizes]
+        out[policy.id] = {"mb": sum(sizes[n] for n in have), "loaded": len(have), "models": len(names)}
+    return out
 
 
 def _stored(state: AppState, name: str) -> dict[str, Any] | None:
@@ -291,6 +317,9 @@ _FORMAT = {
     "shadow_drop_rate": _pct,
     "canary_rolled_back": lambda x: "yes" if x else "no",
     "drift_features_in_alarm": lambda x: f"{x:.0f}",
+    "process_resident_mb": lambda x: f"{x:,.0f} MB",
+    "policy_model_mb": lambda x: f"{x:,.1f} MB",
+    "dead_image_share": _pct,
 }
 _DEFINITIONS = [
     ["latency_p95_ms", "Per policy. 95th percentile of the engine time logged with each impression."],
@@ -334,6 +363,22 @@ _DEFINITIONS = [
     ["shadow_drop_rate", "This process. Shadow requests dropped because the queue was full."],
     ["canary_rolled_back", "Per canary. Whether the canary has turned itself off in this process."],
     ["drift_features_in_alarm", "Features in alarm in the stored drift report (the Drift page)."],
+    [
+        "process_resident_mb",
+        "This process. Its resident memory when the monitors were computed (on Windows the working set, "
+        "which the system can trim while the process is idle).",
+    ],
+    [
+        "policy_model_mb",
+        "Per policy. MB of array data held by the models the policy uses that are in memory: what the policy "
+        "would need if it were served alone. A lower bound (memory inside ONNX Runtime, FAISS or LightGBM is "
+        "not visible), and a model shared by two policies counts in both.",
+    ],
+    [
+        "dead_image_share",
+        "Whole catalog, from the stored link check (reco ops check-images): image links the host answered "
+        "with an error or with something that is not an image / links that got an answer, in a seeded sample.",
+    ],
 ]
 
 
@@ -469,7 +514,6 @@ def lab_doc(db: Session, state: AppState) -> dict[str, Any]:
             "text": "Thresholds are in configs/monitors.yaml. Formulas and sources are in docs/mlops.md.",
             "blocks": [
                 {"type": "kv", "rows": _DEFINITIONS},
-                {"type": "kv", "title": "Not implemented", "rows": [list(row) for row in M.NOT_IMPLEMENTED]},
             ],
         }
     )

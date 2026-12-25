@@ -663,6 +663,26 @@ there; literature references in `docs/mlops.md` are cited from memory and marked
 Unverified: Prometheus and Grafana were never started (no disk space for the images), so nothing
 confirms the rules load or the dashboard opens; the Locust file has never been run.
 
+**The two missing monitors, added later the same day.** Section 12.3 is now complete as seventeen
+readings.
+
+- *Memory per policy.* A process has one resident size, so there are two readings:
+  `process_resident_mb` (measured; alarm above `max_resident_mb`, 450) and `policy_model_mb` per
+  policy (the arrays of its models that are in memory, `reco/ops/memory.py`; a lower bound, and a
+  shared model counts in every policy that uses it). Measured on the running API after one home
+  page request: the process at 438 MB; `complements` 41.8 MB, `for_you` 17.3 MB with 2 of its 5
+  models loaded, `rp3beta` 17.2 MB. The process sits just under the budget with only part of the
+  zoo loaded, which is what the deployment profile (fewer policies) is for.
+- *Dead image links.* `reco ops check-images` asks the image host for the headers of a seeded
+  sample of product photos (no image is downloaded) and writes `artifacts/lab/image_links.json`;
+  the monitor `dead_image_share` reads it. Measured 2026-12-25: 400 sampled, 400 alive, 0 dead. A
+  check that cannot reach the host reads "no data", never an alarm. It is run by hand; a schedule
+  belongs to the live deployment.
+
+Both have alert rules in `infra/observability/alerts.yml` and rows on the Lab page. Tests: 5 unit
+tests (array sizing with views and shared arrays, the verdict of a link, the seeded sample, the
+report without any URL in it, the readings' states) and one integration test on the API.
+
 Open: Kafka path, Parquet lake, dbt, Feast, Dagster, MLflow registry server, OpenTelemetry, the
 scheduled refresh job. All wait for disk space or a live deployment.
 
