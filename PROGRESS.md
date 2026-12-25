@@ -38,7 +38,7 @@ Next steps, in order:
 | # | Item | Why it cannot be done for you | Needed by |
 |---|---|---|---|
 | 1 | Accounts for the live demo (Vercel, Neon, and one API host) | Creating accounts and entering credentials is yours to do | Deployment |
-| 2 | Free about 60 GB of disk | The full local MLOps stack (Kafka, MLflow, Dagster, Grafana images) will not fit in 20 GB | Stage 8 |
+| 2 | Free disk space: about 60 GB for Stage 8, and some of it now | Measured 2026-12-25 18:25: 6.8 GB free on C:. The project's own files are small (`artifacts/` 0.8 GB, `data/` 1.6 GB). The space went to the Windows pagefile, which grew to 20 GB because training plus test runs hold about 31 GB of committed memory; it shrinks again after a reboot. If the disk fills, training crashes. The large things on the disk are not this project's and I did not touch them: Docker images and build cache of other projects (about 25 GB reclaimable by `docker system df`), the uv package cache (36 GB, shared with your other projects), the Hugging Face cache (19 GB), old session scratch folders under `%LOCALAPPDATA%\Temp\claude` (5.7 GB). A container of another project, `bermudes-s3`, is restarting in a loop | Now, and before Stage 8 |
 | 3 | Purpose of the empty `Semantic Models` folder | Unknown; left untouched | Any time |
 | 4 | Accent colour: keep cobalt `#2b5cff`? | A design choice that is yours; cobalt is in use until you say otherwise | Any time |
 | 5 | Takedown contact address for the data-attribution page | It must be an address you want published; the page has a placeholder (`apps/web/src/app/data-attribution/page.tsx`) | Before the public launch |
