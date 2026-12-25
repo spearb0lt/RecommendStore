@@ -81,13 +81,57 @@ policies:
     name: For you (hybrid)
     family: pipeline
     description: Several retrievers merged by weighted reciprocal rank fusion, then diversified by category and brand.
-    retrievers:
+    retrievers: &hybrid
       - {model: rp3beta, weight: 1.0}
       - {model: ease, weight: 1.0}
       - {model: itemknn, weight: 0.7}
       - {model: als, weight: 0.7}
       - {model: trending, weight: 0.4}
     rerankers: [diversify, preset]
+
+  # ---------------------------------------------------------------- the hybrid under other re-rankers
+  # Same candidates, a different final step, so the Lab's side-by-side shows what each one changes.
+  for_you_plain:
+    name: Hybrid, no re-ranking
+    family: rerank
+    description: The merged candidates in relevance order. The reference point for every re-ranker below.
+    retrievers: *hybrid
+    rerankers: [preset]
+  for_you_mmr:
+    name: Hybrid + MMR
+    family: rerank
+    description: Maximal marginal relevance. Each pick trades relevance against similarity to what is already in the list. Carbonell & Goldstein, 1998.
+    retrievers: *hybrid
+    rerankers: [mmr, preset]
+    params: {mmr_lambda: 0.7}
+  for_you_dpp:
+    name: Hybrid + DPP
+    family: rerank
+    description: A determinantal point process picks a set that is relevant and spread out, by greedy MAP inference. Chen et al., 2018.
+    retrievers: *hybrid
+    rerankers: [dpp, preset]
+    params: {dpp_theta: 2.0}
+  for_you_calibrated:
+    name: Hybrid + calibration
+    family: rerank
+    description: The list's category mix is pulled toward the mix of the shopper's own history. Steck, 2018.
+    retrievers: *hybrid
+    rerankers: [calibrate, preset]
+    params: {calibration_lambda: 0.5}
+  for_you_exposure:
+    name: Hybrid + exposure cap
+    family: rerank
+    description: The most popular tenth of the catalog may take at most half of the exposure in a list. After Singh & Joachims, 2018.
+    retrievers: *hybrid
+    rerankers: [exposure_cap, preset]
+    params: {head_exposure_cap: 0.5, head_quantile: 0.9}
+  for_you_rules:
+    name: Hybrid + business rules
+    family: rerank
+    description: Merchandising rules on top of relevance. At most one item per brand in a list.
+    retrievers: *hybrid
+    rerankers: [business_rules, preset]
+    params: {max_per_brand: 1}
   similar:
     name: Similar items
     family: pipeline
@@ -114,6 +158,20 @@ policies:
       - {model: rp3beta, weight: 1.0}
       - {model: copurchase, weight: 0.5}
     rerankers: [diversify, preset]
+
+  # ---------------------------------------------------------------- llm (never a surface default)
+  for_you_llm:
+    name: For you + LLM re-rank
+    family: llm
+    description: The hybrid pipeline with a language model re-ordering the top 20 candidates. The model runs only when the session's LLM mode is full; otherwise this is identical to For you. One model call per request, so it is slower and is never a surface default.
+    retrievers:
+      - {model: rp3beta, weight: 1.0}
+      - {model: ease, weight: 1.0}
+      - {model: itemknn, weight: 0.7}
+      - {model: als, weight: 0.7}
+      - {model: trending, weight: 0.4}
+    rerankers: [diversify, preset, llm]
+    fallback: for_you
 
 surfaces:
   home_for_you: for_you

@@ -1,0 +1,8 @@
+model: text_emb
+params:
+  recency_decay: 0.8
+  l2_normalize: true
+selected_by: ndcg@10 on validation
+validation_score: 0.004703248132335987
+trials: 4
+dataset_version: 41a308703b3f

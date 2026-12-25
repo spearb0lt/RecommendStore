@@ -16,7 +16,7 @@ from reco.serving.policy import SURFACES
 from recoapi import metrics
 from recoapi.deps import Visitor
 from recoapi.models import BundleOffer
-from recoapi.services import commerce, events
+from recoapi.services import commerce, events, llm
 from recoapi.services.shopper import Shopper, load_shopper
 from recoapi.state import AppState
 
@@ -76,7 +76,13 @@ def bundle_out(state: AppState, offer: Offer) -> dict[str, Any]:
     }
 
 
-def rec_response(state: AppState, slate: Slate, bundles: list[Offer] | None = None) -> dict[str, Any]:
+def rec_response(
+    state: AppState,
+    slate: Slate,
+    bundles: list[Offer] | None = None,
+    llm_mode: str = "off",
+    anchor_item: int | None = None,
+) -> dict[str, Any]:
     cat = state.catalog
     items = [
         {
@@ -86,7 +92,7 @@ def rec_response(state: AppState, slate: Slate, bundles: list[Offer] | None = No
         }
         for pos, item in enumerate(slate.items)
     ]
-    return {
+    out = {
         "request_id": slate.request_id,
         "surface": slate.surface,
         "title": slate.title,
@@ -98,6 +104,8 @@ def rec_response(state: AppState, slate: Slate, bundles: list[Offer] | None = No
         "simulated_training_data": slate.simulated_training_data,
         "latency_ms": round(slate.latency_ms, 2),
     }
+    # light and full LLM modes: cached explanations and bundle names; a no-op in off mode
+    return llm.decorate(state, slate, out, bundles or [], llm_mode, anchor_item)
 
 
 def serve(
@@ -137,7 +145,9 @@ def serve(
         trace=trace,
         now_ms=int(datetime.now(UTC).timestamp() * 1000),
     )
-    slate = state.engine.recommend(ctx)
+    llm_mode = llm.mode_of(state, me)
+    with llm.scope(llm_mode, shopper):  # lets the LLM re-ranker, if the policy lists it, see mode and history
+        slate = state.engine.recommend(ctx)
     _observe(slate)
     offers: list[Offer] = []
     if is_bundle and slate.items:
@@ -159,7 +169,7 @@ def serve(
             db, state, me, slate, page_type=PAGE_OF.get(surface.split("_", 1)[0], "other"), anchor_item=anchor_item, cart=shopper.cart,
             extra_context={"history_len": len(shopper.history), "bundles": [o.bundle_id for o in offers]} if is_bundle else {"history_len": len(shopper.history)},
         )  # fmt: skip
-    out = rec_response(state, slate, offers)
+    out = rec_response(state, slate, offers, llm_mode=llm_mode, anchor_item=anchor_item)
     if is_bundle:
         out["items"] = out["items"] if offers else []
     return out
@@ -212,7 +222,8 @@ def serve_listing(
         seed=seed,
         now_ms=int(datetime.now(UTC).timestamp() * 1000),
     )
-    slate, order, head = state.engine.order_listing(ctx, head=max(48, page_size * 2))
+    with llm.scope(llm.mode_of(state, me), shopper):
+        slate, order, head = state.engine.order_listing(ctx, head=max(48, page_size * 2))
     _observe(slate)
     start = (page - 1) * page_size
     page_ids = [int(i) for i in order[start : start + page_size]]

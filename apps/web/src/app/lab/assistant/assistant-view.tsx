@@ -3,8 +3,9 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import Link from "next/link";
 import { ArrowUp, KeyRound, MessageSquare } from "lucide-react";
-import { errorMessage, useAssistant, useLlmStatus, useSession } from "@/lib/api/hooks";
-import type { AssistantResponse, ChatMessage } from "@/lib/api/types";
+import { errorMessage, useAddCartLine, useAssistant, useLlmStatus, useSession } from "@/lib/api/hooks";
+import type { AssistantResponse, CartSuggestion, ChatMessage } from "@/lib/api/types";
+import { productHref } from "@/lib/rec";
 import { cn, titleCase } from "@/lib/utils";
 import { DEFAULT_CHOICE, useLabUpdate } from "@/components/lab/lab-bar";
 import { PageHeader } from "@/components/layout/page-header";
@@ -32,8 +33,41 @@ const STARTERS = [
   "Show me well-reviewed headphones",
 ];
 
+/**
+ * The assistant can only propose an addition. The cart changes when the shopper presses the button,
+ * through the same cart endpoint every other add uses.
+ */
+function Suggestion({ suggestion }: { suggestion: CartSuggestion }) {
+  const add = useAddCartLine();
+  const [added, setAdded] = useState(false);
+  const { item, quantity } = suggestion;
+  return (
+    <li className="flex flex-wrap items-center gap-3 rounded-2xl bg-bg px-4 py-3 text-sm">
+      <span className="min-w-0 flex-1">
+        <span className="block text-xs text-ink-3">Suggested for your cart</span>
+        <Link href={productHref(item.id)} className="font-medium text-ink underline-offset-4 hover:underline">
+          {item.title}
+        </Link>
+        {quantity > 1 ? <span className="text-ink-2"> × {quantity}</span> : null}
+      </span>
+      <span aria-live="polite" className="flex items-center gap-3">
+        {add.isError ? <span className="text-ink-3">{errorMessage(add.error, "Could not add it.")}</span> : null}
+        <Button
+          variant="secondary"
+          size="sm"
+          disabled={add.isPending || added}
+          onClick={() => add.mutate({ item_id: item.id, quantity }, { onSuccess: () => setAdded(true) })}
+        >
+          {added ? "Added" : add.isPending ? "Adding" : "Add to cart"}
+        </Button>
+      </span>
+    </li>
+  );
+}
+
 function AssistantTurn({ turn }: { turn: Turn }) {
   const response = turn.response;
+  const suggestions = response?.cart_suggestions ?? [];
   return (
     <li className="flex flex-col gap-3">
       <p className="text-xs font-medium text-ink-3">Assistant</p>
@@ -44,6 +78,13 @@ function AssistantTurn({ turn }: { turn: Turn }) {
             <li key={item.id}>
               <ProductTile item={item} size="compact" className="bg-bg" />
             </li>
+          ))}
+        </ul>
+      ) : null}
+      {suggestions.length > 0 ? (
+        <ul className="flex max-w-3xl flex-col gap-2">
+          {suggestions.map((suggestion) => (
+            <Suggestion key={suggestion.item.id} suggestion={suggestion} />
           ))}
         </ul>
       ) : null}

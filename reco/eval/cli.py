@@ -68,3 +68,56 @@ def leaderboard() -> None:
     paths = runner.build_leaderboard(manifest["dataset_version"], note)
     for split_name, path in paths.items():
         typer.echo(f"{split_name}: {path}")
+    from reco.eval import cards as model_cards
+
+    typer.echo(f"model cards: {model_cards.write(manifest['dataset_version'])}")
+
+
+@app.command("sync-tracking")
+def sync_tracking() -> None:
+    """Mirror saved results into MLflow for models that have no run there yet."""
+    from reco.eval import tracking
+    from reco.eval.runner import EVAL_DIR
+
+    done = tracking.sync_from_results(EVAL_DIR, _dataset_version())
+    typer.echo(f"recorded {len(done)} run(s): {', '.join(done) if done else 'nothing to do'}")
+
+
+def _dataset_version() -> str:
+    import json
+
+    from reco import config
+
+    path = config.PROCESSED / "manifest.json"
+    return json.loads(path.read_text())["dataset_version"] if path.exists() else ""
+
+
+@app.command()
+def cards() -> None:
+    """Write the model cards document for the Lab from the saved runs."""
+    from reco.eval import cards as model_cards
+
+    typer.echo(str(model_cards.write(_dataset_version())))
+
+
+@app.command("cold-start")
+def cold_start(models: str = "", max_users: int = 20_000, seed: int = 0) -> None:
+    """New users after 0 to 5 events, and recall among new items, for every served model."""
+    from reco.data.store import Dataset
+    from reco.eval import coldstart
+
+    names = [m.strip() for m in models.split(",") if m.strip()] or None
+    result = coldstart.run(Dataset.load(), names=names, max_users=max_users or None, seed=seed)
+    typer.echo(str(coldstart.write(result)))
+
+
+@app.command()
+def ablation(max_users: int = 10_000, seed: int = 0) -> None:
+    """Score a sequence of policies through the serving engine: what each pipeline stage adds."""
+    from reco.data.store import Dataset
+    from reco.eval import policy_eval
+
+    result = policy_eval.run_ablation(Dataset.load(), max_users=max_users or None, seed=seed)
+    typer.echo(str(policy_eval.write(result)))
+    if result["skipped"]:
+        typer.echo("not measured (a model is missing): " + ", ".join(result["skipped"]))

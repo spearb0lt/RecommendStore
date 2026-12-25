@@ -31,6 +31,7 @@ import type {
   ItemFilters,
   LabState,
   LabStateUpdate,
+  LlmTestRequest,
   OrderCreate,
   RecParams,
   SearchParams,
@@ -597,6 +598,15 @@ export function useLlmStatus() {
     queryKey: qk.lab.llm,
     queryFn: ({ signal }) => api.getLlmStatus({ signal }),
     enabled: ready,
+  });
+}
+
+/** Sends one tiny prompt to a provider (or to every configured one) and refreshes the status. */
+export function useLlmTest() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: LlmTestRequest) => api.postLlmTest(body),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: qk.lab.llm }),
   });
 }
 

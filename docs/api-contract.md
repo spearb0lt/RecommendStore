@@ -95,10 +95,11 @@ Demo coupon codes: `WELCOME10` (10% off), `FREESHIP` (free shipping). Free shipp
 | GET | `/v1/lab/leaderboard` | `split` (`val` or `test`) | *Leaderboard* |
 | GET | `/v1/lab/docs/{kind}` | | *JsonDoc* |
 | GET | `/v1/lab/llm` | | *LlmStatus* |
+| POST | `/v1/lab/llm/test` | *LlmTestRequest* | *LlmTestResponse* (409 when LLM mode is `off`) |
 | POST | `/v1/lab/assistant` | *AssistantRequest* | *AssistantResponse* (409 unless LLM mode is `full`) |
 
 `kind` for `/v1/lab/docs/{kind}` is one of `ope, bandits, presets, experiments, simulator,
-model_cards, data_card, ablation, health`. Each returns `{kind, generated_at, data}`; `data` is
+model_cards, data_card, ablation, cold_start, health`. Each returns `{kind, generated_at, data}`; `data` is
 described in `docs/lab-documents.md`. A document that has not been generated yet returns 404, and
 the UI shows a "not generated yet" state.
 
@@ -115,6 +116,18 @@ the UI shows a "not generated yet" state.
 - **Lab state.** `PUT /v1/lab/state` leaves an omitted field unchanged; an explicit `null` clears
   `reward_preset` or `llm_mode`; `overrides` replaces the whole map. Overrides, the reward preset and
   the inspector take effect only while `enabled` is true, so an ordinary shopper always gets defaults.
+- **LLM layer.** `LlmStatus.providers` always lists all fifteen providers; one without a key has
+  `configured: false` and is never called. `health` is the outcome of the last call to a provider
+  (status code and error class, never provider text) and is `null` until there has been one.
+  `budgets` and `cache` are `null` on a deployment that runs without the LLM layer.
+  `POST /v1/lab/llm/test` sends one tiny prompt to one provider (`provider`), or to every configured
+  one when it is omitted, and counts against the daily budget. The assistant never changes the cart:
+  `AssistantResponse.cart_suggestions` lists what it proposes, and the page adds a suggestion with
+  `POST /v1/cart/lines` when the shopper confirms it. Assistant errors: 400 (bad conversation, unknown
+  provider, key without a provider, provider not configured and no key), 429 (rate limit or daily
+  budget), 502 (no provider answered), 503 (no provider configured). `ItemTrace.explanation` is a
+  sentence in `light` and `full` mode (a template until the model's sentence is cached) and `null` in
+  `off`. See `docs/llm.md`.
 - **Suggestion links** are frontend paths: `/p/{id}` for a product, `/c/{category_id}` for a category,
   `/search?q=...` for a brand or a query.
 - **Attribution is verified.** A `request_id` sent with an event, a cart add or a wishlist add is kept

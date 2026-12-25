@@ -22,12 +22,17 @@ export function formatRating(value: number): string {
   return oneDecimal.format(value);
 }
 
-/** A unitless metric: three decimals below 100, otherwise grouped digits. */
-export function formatMetric(value: number, digits = 3): string {
+/** Decimals for a metric: ranking metrics on a large catalog sit near 0.01, where three decimals hide the differences. */
+function metricDigits(value: number): number {
+  return value !== 0 && Math.abs(value) < 0.1 ? 4 : 3;
+}
+
+/** A unitless metric: three decimals (four below 0.1), grouped digits from 1,000 up. */
+export function formatMetric(value: number, digits?: number): string {
   if (!Number.isFinite(value)) return "n/a";
   if (Math.abs(value) >= 1000) return integer.format(value);
   if (Number.isInteger(value) && Math.abs(value) >= 10) return integer.format(value);
-  return value.toFixed(digits);
+  return value.toFixed(digits ?? metricDigits(value));
 }
 
 export function formatPercent(fraction: number, digits = 1): string {
@@ -36,10 +41,11 @@ export function formatPercent(fraction: number, digits = 1): string {
 }
 
 /** `0.123 [0.118, 0.129]`; the interval is omitted when either bound is missing. */
-export function formatCi(value: number, low: number | null | undefined, high: number | null | undefined, digits = 3) {
-  const head = formatMetric(value, digits);
+export function formatCi(value: number, low: number | null | undefined, high: number | null | undefined, digits?: number) {
+  const places = digits ?? metricDigits(value); // one precision for the point and both bounds
+  const head = formatMetric(value, places);
   if (low === null || low === undefined || high === null || high === undefined) return head;
-  return `${head} [${formatMetric(low, digits)}, ${formatMetric(high, digits)}]`;
+  return `${head} [${formatMetric(low, places)}, ${formatMetric(high, places)}]`;
 }
 
 function toDate(iso: string): Date | null {

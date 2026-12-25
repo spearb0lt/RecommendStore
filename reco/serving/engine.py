@@ -20,11 +20,14 @@ from reco import config
 from reco.explore.sampler import ExploreConfig, sample_slate
 from reco.models import load_model
 from reco.models.base import HistoryBatch, Recommender
+from reco.rank.candidates import clean as _clean
+from reco.rank.candidates import rrf_merge as _rrf_merge
+from reco.rank.candidates import top_n as _top_n
+from reco.rerank.rules import NOTES as RERANK_NOTES
 from reco.rerank.rules import PRESETS, RERANKERS
 from reco.serving.catalog import Catalog
 from reco.serving.policy import SURFACES, PolicyBook, PolicySpec, SurfaceSpec
 
-RRF_K = 60.0
 MAX_SEED = 50
 FREE_SHIPPING_CENTS = 3500
 CHEAP_ADDON_MAX = 15.0
@@ -122,17 +125,6 @@ class ModelStore:
         return dict(self._models)
 
 
-def _top_n(scores: np.ndarray, n: int) -> np.ndarray:
-    """Indices of the n largest finite scores, best first. Ties break on the lower index."""
-    valid = np.flatnonzero(np.isfinite(scores))
-    if len(valid) == 0:
-        return valid
-    if len(valid) > n:
-        part = np.argpartition(-scores[valid], n - 1)[:n]
-        valid = valid[part]
-    return valid[np.lexsort((valid, -scores[valid]))]
-
-
 class Engine:
     def __init__(self, catalog: Catalog, book: PolicyBook, models: ModelStore | None = None) -> None:
         self.catalog = catalog
@@ -155,6 +147,11 @@ class Engine:
         if model is not None:
             self._check(name, model)
         return model
+
+    def _item_vectors(self) -> np.ndarray | None:
+        """Unit item vectors for the similarity-based re-rankers: the text embeddings when loaded."""
+        model = self.models.get("text_emb")
+        return getattr(model, "item_emb", None) if model is not None else None
 
     def available(self, policy_id: str) -> bool:
         """A policy can serve when at least one of its retrievers is loaded. A pipeline that is missing
@@ -237,40 +234,47 @@ class Engine:
 
     def _score_policy(
         self, policy: PolicySpec, seed: list[int], eligible: np.ndarray, ctx: RecContext, want: int
-    ) -> tuple[np.ndarray, np.ndarray, dict[str, dict[int, tuple[float, int]]]]:
-        """Candidates of one policy: ids best first, merged scores, and per-retriever (score, rank)."""
+    ) -> tuple[np.ndarray, np.ndarray, dict[str, tuple[np.ndarray, np.ndarray]]]:
+        """Candidates of one policy: ids best first, merged scores, and each retriever's ranked list
+        (ids best first with their scores). The cutting and merging rules are in reco.rank.candidates,
+        shared with the offline path of the ranker.
+
+        A retriever normally gives as many items as the pool needs. Under a learned ranker it gives
+        exactly its configured n, because the ranker's features (rank and rescaled score inside a
+        list) were learned on lists of that length."""
+        exact = self._ranker(policy) is not None
         batch = HistoryBatch(items=[np.asarray(seed, dtype=np.int32)], now_ms=ctx.now_ms)
-        per_model: dict[str, dict[int, tuple[float, int]]] = {}
-        lists: list[tuple[float, np.ndarray, np.ndarray]] = []
+        lists: dict[str, tuple[np.ndarray, np.ndarray]] = {}
+        weights: dict[str, float] = {}
         for r in policy.retrievers:
             model = self.model(r.model)
             if model is None or (model.uses_history and not seed):
                 continue
-            s = model.score(batch)[0].astype(np.float64, copy=True)
-            # an item-to-item or popularity score of zero means "no evidence", not "ranked last"
-            if model.family in ("item-item", "baseline"):
-                s[s <= 0] = -np.inf
+            s = _clean(model.score(batch)[0], model.family)
             s[~eligible] = -np.inf
-            top = _top_n(s, max(r.n, want))
+            top = _top_n(s, r.n if exact else max(r.n, want))
             if len(top) == 0:
                 continue
-            lists.append((r.weight, top, s[top]))
-            per_model[r.model] = {
-                int(i): (float(sc), rank) for rank, (i, sc) in enumerate(zip(top, s[top], strict=True))
-            }
+            lists[r.model] = (top, s[top])
+            weights[r.model] = r.weight
         if not lists:
-            return np.empty(0, dtype=np.int64), np.empty(0), per_model
+            return np.empty(0, dtype=np.int64), np.empty(0), lists
         if len(lists) == 1:
-            _, ids, sc = lists[0]
-            return ids, sc, per_model
-        merged: dict[int, float] = {}
-        for weight, ids, _ in lists:
-            for rank, i in enumerate(ids):
-                merged[int(i)] = merged.get(int(i), 0.0) + weight / (RRF_K + rank + 1)
-        ids = np.fromiter(merged.keys(), dtype=np.int64, count=len(merged))
-        sc = np.fromiter(merged.values(), dtype=np.float64, count=len(merged))
-        order = np.lexsort((ids, -sc))
-        return ids[order], sc[order], per_model
+            ids, sc = next(iter(lists.values()))
+            return ids, sc, lists
+        ids, sc = _rrf_merge([(weights[name], top) for name, (top, _) in lists.items()])
+        return ids, sc, lists
+
+    def _ranker(self, policy: PolicySpec) -> Recommender | None:
+        """The policy's learned ranker, bound to this engine's models, when its artifact is loaded."""
+        if not policy.ranker or not self.models.has(policy.ranker):
+            return None
+        ranker = self.model(policy.ranker)
+        if ranker is None or not hasattr(ranker, "rank"):
+            return None
+        if getattr(ranker, "_lookup", None) is None:
+            ranker.bind(self.models.get)  # type: ignore[attr-defined]
+        return ranker
 
     # ------------------------------------------------------------------ the request
 
@@ -309,7 +313,19 @@ class Engine:
         explore = spec.explore or policy.explore
         eligible = self._eligible(spec, ctx, seed)
         pool_target = explore.pool_size(k, int(eligible.sum()))
-        ids, scores, per_model = self._score_policy(policy, seed, eligible, ctx, pool_target)
+        ids, scores, lists = self._score_policy(policy, seed, eligible, ctx, pool_target)
+        per_model = {
+            name: {int(i): (float(sc), rank) for rank, (i, sc) in enumerate(zip(top, vals, strict=True))}
+            for name, (top, vals) in lists.items()
+        }
+        # the learned ranker re-scores every merged candidate; only then is the pool cut to size
+        retrieval_rank = {int(i): r for r, i in enumerate(ids)}
+        retrieval_score = {int(i): float(v) for i, v in zip(ids, scores, strict=True)}
+        ranker = self._ranker(policy) if len(ids) else None
+        if ranker is not None:
+            ranked = ranker.rank(np.asarray(seed, dtype=np.int64), ids, lists)  # type: ignore[attr-defined]
+            order = np.lexsort((ids, -ranked))
+            ids, scores = ids[order], ranked[order]
         prior_note = None
         if ctx.candidate_prior is not None and ctx.candidates is not None:
             ids, scores, prior_note = self._blend_text_prior(ids, scores, ctx)
@@ -346,7 +362,15 @@ class Engine:
         merged_rank = {int(i): r for r, i in enumerate(ids)}
         merged_score = {int(i): float(s) for i, s in zip(ids, scores, strict=True)}
 
-        rr_ctx = {"k": k, "reward_preset": ctx.reward_preset}
+        rr_ctx = {
+            **policy.params,
+            "k": k,
+            "reward_preset": ctx.reward_preset,
+            "history": ctx.history,
+            "seed_items": seed,
+            "surface": ctx.surface,
+            "vectors": self._item_vectors(),
+        }
         applied: list[str] = []
         for name in policy.rerankers:
             if name == "preset" and not ctx.reward_preset:
@@ -368,6 +392,11 @@ class Engine:
         traces = None
         if ctx.trace:
             traces = []
+            contributions = (
+                ranker.explain(np.asarray(seed, dtype=np.int64), chosen, lists)  # type: ignore[attr-defined]
+                if ranker is not None
+                else None
+            )
             for pos, item in enumerate(chosen):
                 item = int(item)
                 stages: list[dict[str, Any]] = []
@@ -393,9 +422,17 @@ class Engine:
                             "note": "fallback: the main policy ran out of candidates",
                         }
                     )
+                merge_name = "weighted RRF" if len(policy.retrievers) > 1 else policy.retrievers[0].model
+                if ranker is not None:
+                    if item in retrieval_rank:
+                        stages.append({
+                            "stage": "ranking", "name": merge_name, "score": retrieval_score[item],
+                            "rank": retrieval_rank[item] + 1, "note": "candidate order before the ranker",
+                        })  # fmt: skip
+                    merge_name = f"{policy.ranker} (learned ranker)"
                 stages.append({
                     "stage": "ranking",
-                    "name": "weighted RRF" if len(policy.retrievers) > 1 else policy.retrievers[0].model,
+                    "name": merge_name,
                     "score": merged_score.get(item), "rank": merged_rank.get(item, 0) + 1,
                     "note": prior_note,
                 })  # fmt: skip
@@ -403,7 +440,7 @@ class Engine:
                     note = (
                         f"reward preset: {ctx.reward_preset}"
                         if name == "preset"
-                        else "category and brand diversity"
+                        else RERANK_NOTES.get(name, "re-ranked")
                     )
                     stages.append(
                         {
@@ -420,7 +457,8 @@ class Engine:
                     "note": f"would be #{int(sampled.greedy_rank[pos]) + 1} without exploration; pool of {sampled.pool_size}",
                 })  # fmt: skip
                 traces.append({
-                    "stages": stages, "contributions": [], "propensity": float(sampled.propensity[pos]),
+                    "stages": stages, "contributions": contributions[pos] if contributions and item not in fb_from else [],
+                    "propensity": float(sampled.propensity[pos]),
                     "final_score": float(scores[sampled.order[pos]]), "explanation": None,
                 })  # fmt: skip
 

@@ -32,6 +32,8 @@ class Settings(BaseSettings):
     candidate_sample_rate: float = Field(default=1.0, ge=0.0, le=1.0)
     rate_limit_per_minute: int = 600
     auth_rate_limit_per_minute: int = 12
+    assistant_rate_limit_per_minute: int = 10  # assistant turns per visitor: each one costs model calls
+    llm_test_rate_limit_per_minute: int = 3  # provider health checks per visitor
 
     @property
     def live(self) -> bool:

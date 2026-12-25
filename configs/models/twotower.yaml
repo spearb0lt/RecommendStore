@@ -1,0 +1,18 @@
+model: twotower
+params:
+  d: 96
+  id_dim: 64
+  hidden: 256
+  max_len: 50
+  temperature: 0.09482738467408894
+  id_dropout: 0.2917986243935994
+  logq: true
+  use_text: true
+  lr: 0.0013243185769557522
+  weight_decay: 1.0e-06
+  batch_size: 4096
+  epochs: 14
+selected_by: ndcg@10 on validation
+validation_score: 0.00968717066566985
+trials: 4
+dataset_version: 41a308703b3f

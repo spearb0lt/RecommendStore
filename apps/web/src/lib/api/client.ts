@@ -26,6 +26,8 @@ import type {
   LabStateUpdate,
   Leaderboard,
   LlmStatus,
+  LlmTestRequest,
+  LlmTestResponse,
   Order,
   OrderCreate,
   OrderList,
@@ -271,6 +273,8 @@ export const getLeaderboard = (split: Split, o?: Signal) =>
 export const getLabDoc = (kind: string, o?: Signal) =>
   request<JsonDoc>(`/lab/docs/${encodeURIComponent(kind)}`, o);
 export const getLlmStatus = (o?: Signal) => request<LlmStatus>("/lab/llm", o);
+export const postLlmTest = (body: LlmTestRequest, o?: Signal) =>
+  request<LlmTestResponse>("/lab/llm/test", { method: "POST", body, ...o });
 export const postAssistant = (body: AssistantRequest, o?: Signal) =>
   request<AssistantResponse>("/lab/assistant", { method: "POST", body, ...o });
 

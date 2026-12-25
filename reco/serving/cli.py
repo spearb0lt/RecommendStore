@@ -40,6 +40,24 @@ def load_catalog() -> None:
     typer.echo(f"loaded {counts['items']:,} items and {counts['categories']:,} categories")
 
 
+@app.command("load-reviews")
+def load_reviews(
+    prune: bool = typer.Option(True, help="delete rows of the loaded items that the file no longer contains"),
+) -> None:
+    """Load data/processed/reviews.parquet into the database (upsert by review id)."""
+    from recoapi.db import make_engine, make_session_factory
+    from recoapi.loader import load_reviews as load
+    from recoapi.settings import get_settings
+
+    engine = make_engine(get_settings().database_url)
+    counts = load(make_session_factory(engine), prune=prune)
+    engine.dispose()
+    typer.echo(
+        f"loaded {counts['reviews']:,} reviews for {counts['items']:,} items "
+        f"(skipped {counts['skipped_unknown_item']:,} for unknown items, pruned {counts['pruned']:,} stale rows)"
+    )
+
+
 @app.command()
 def personas(seed: int = 11) -> None:
     """Pick the dataset shoppers offered in the persona switcher."""
@@ -52,3 +70,35 @@ def personas(seed: int = 11) -> None:
     typer.echo(f"{len(doc['personas'])} personas -> {path}")
     for p in doc["personas"]:
         typer.echo(f"  {p['id']:>2}  {p['label'][:60]:<60} {p['description']}")
+
+
+@app.command("export-topk")
+def export_topk(
+    models: str = typer.Option(..., help="Comma-separated model names."),
+    k: int = typer.Option(100, help="Neighbours kept per item."),
+) -> None:
+    """Precompute each model's item-to-item table and save it as `<model>_i2i`."""
+    from reco.serving import export
+
+    for name in (m.strip() for m in models.split(",") if m.strip()):
+        r = export.export_topk(name, k=k)
+        typer.echo(f"{r['model']}: {r['nnz']:,} entries, {r['mb']} MB, {r['seconds']}s")
+
+
+@app.command("export-faiss")
+def export_faiss(
+    models: str = typer.Option(
+        "", help="Comma-separated model names. Default: every model with item embeddings."
+    ),
+) -> None:
+    """Build flat and HNSW indexes over item embeddings and measure them against exact search."""
+    from reco.serving import export
+
+    names = [m.strip() for m in models.split(",") if m.strip()] or export.embedding_models()
+    for name in names:
+        r = export.export_faiss(name)
+        ms, rec = r["ms_per_query"], r["recall_vs_exact"]
+        typer.echo(
+            f"{name}: {r['n_items']:,} x {r['dim']} ({r['metric']})  ms/query numpy {ms['numpy']} | flat "
+            f"{ms['faiss_flat']} | hnsw {ms['faiss_hnsw']}  hnsw recall@10 {rec['faiss_hnsw@10']}"
+        )

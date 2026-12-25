@@ -1,0 +1,240 @@
+# The LLM layer: providers, the order they are tried in, budgets and cache.
+#
+# Nothing here is a secret. Keys are read at runtime from the file named by RECO_SECRETS_FILE (or the
+# process environment) under the variable names in `key_env`. A provider whose key is missing is
+# reported as "not configured" and is skipped; it never fails a request.
+#
+# Endpoints, auth and default models were checked against each provider's own documentation on
+# 2026-12-25. The source URLs and what could not be confirmed are in docs/llm.md.
+
+defaults:
+  timeout_s: 20          # per HTTP call
+  max_tokens: 512        # output tokens unless a feature asks for something else
+  temperature: 0.2       # sent only to providers with `send_temperature: true`
+  # Connect over IPv4 only. Measured on the development machine (2026-12-25): its IPv6 route is
+  # broken, and every new connection waited 20 s for the IPv6 attempts to time out before IPv4 was
+  # tried. Set to false on a host that has working IPv6, or only IPv6.
+  force_ipv4: true
+
+# The order providers are tried in. A request goes to the first configured provider and moves to the
+# next one on an error. LLM_PROVIDER (in the keys file or the environment) moves one provider to the
+# front without editing this file. Providers with a free tier or a local runner come first.
+order:
+  - groq
+  - google
+  - cloudflare
+  - openrouter
+  - huggingface
+  - ollama
+  - cerebras
+  - sambanova
+  - mistral
+  - deepseek
+  - together
+  - fireworks
+  - openai
+  - anthropic
+  - xai
+
+router:
+  max_attempts: 3        # providers tried for one call before giving up
+  cooldown_s: 120        # a provider that failed with an auth, quota, rate-limit or timeout error rests this long
+
+budgets:
+  per_day:               # owner keys only; a visitor's own key is not counted
+    requests: 600
+    tokens: 600000
+  per_request:
+    max_llm_calls: 5     # model calls in one assistant turn
+    max_tool_calls: 8    # tool executions in one assistant turn
+    max_total_tokens: 30000
+    deadline_s: 60
+
+cache:
+  max_entries: 5000      # in-process LRU
+  ttl_days: 30
+  persist: true          # second tier: SQLite file under artifacts/llm/ (never committed)
+
+light:
+  explain_batch: 12      # items explained per model call
+  explain_max_tokens: 900
+  bundle_max_tokens: 300
+  background_workers: 1
+  background_queue: 64   # pending fills; further requests are dropped and keep the template
+
+full:
+  assistant_max_tokens: 900
+  assistant_history: 12          # most recent chat messages sent to the model
+  assistant_message_chars: 2000
+  tool_result_items: 8
+  rerank_top_n: 20               # the re-ranker sees only the head of the pool
+  rerank_max_tokens: 400
+  rerank_timeout_s: 12
+  rerank_history: 10             # most recent history items described to the model
+  # Show the candidates to the model in a shuffled order (true) or in the order the pipeline ranked
+  # them (false). Measured on 2026-12-25 with `python -m reco.llm.eval_rerank` (95 validation users,
+  # rp3beta top 20): NDCG@10 0.239 without the model, 0.231 in pipeline order, 0.188 shuffled. Hiding
+  # the incoming rank removes the collaborative signal, so the default keeps it.
+  rerank_shuffle: false
+
+providers:
+  groq:
+    name: Groq
+    adapter: openai_compat
+    base_url: https://api.groq.com/openai/v1
+    key_env: [GROQ_API_KEY]
+    model: openai/gpt-oss-20b
+    max_tokens_param: max_completion_tokens
+    max_tokens_floor: 1024       # a reasoning model: the limit covers reasoning tokens too
+    extra_body: {reasoning_effort: low}
+    json_mode: true
+
+  google:
+    name: Google Gemini
+    adapter: gemini
+    base_url: https://generativelanguage.googleapis.com/v1beta
+    key_env: [GOOGLE_API_KEY, GEMINI_API_KEY]
+    model: gemini-3.5-flash-lite
+    send_temperature: false      # deprecated on Gemini 3.5 and later
+    max_tokens_floor: 1024       # maxOutputTokens includes thinking tokens
+    options: {thinking_level: minimal}
+    json_mode: true
+
+  huggingface:
+    name: Hugging Face
+    adapter: openai_compat
+    base_url: https://router.huggingface.co/v1
+    key_env: [HUGGINGFACE_API_KEY, HF_TOKEN, HUGGINGFACEHUB_API_TOKEN]
+    model: Qwen/Qwen3.5-9B
+    max_tokens_param: max_tokens
+    json_mode: true
+
+  openrouter:
+    name: OpenRouter
+    adapter: openai_compat
+    base_url: https://openrouter.ai/api/v1
+    key_env: [OPENROUTER_API_KEY]
+    model: google/gemma-4-31b-it:free
+    max_tokens_param: max_completion_tokens
+    daily_requests: 50           # the documented free-model limit for accounts under 10 credits
+    json_mode: true
+
+  cloudflare:
+    name: Cloudflare Workers AI
+    adapter: cloudflare
+    base_url: https://api.cloudflare.com/client/v4
+    key_env: [CLOUDFLARE_API_TOKEN]
+    account_env: [CLOUDFLARE_ACCOUNT_ID]
+    model: "@cf/google/gemma-4-26b-a4b-it"
+    max_tokens_param: max_completion_tokens
+    # Measured 2026-12-25: left alone, this model spent 1536 tokens (26 s) reasoning and returned an
+    # empty answer to the explanation prompt. `chat_template_kwargs` is a documented request field of
+    # the model; the `enable_thinking` key inside it is not documented and was found by measurement.
+    # With it the same prompt is answered in 2 to 5 s with no reasoning tokens (one cold call: 43 s).
+    extra_body: {chat_template_kwargs: {enable_thinking: false}}
+    max_tokens_floor: 1536       # kept in case the switch above stops being honoured
+    timeout_s: 45
+    json_mode: false             # JSON mode is not documented for this model; the prompt asks for JSON
+
+  ollama:
+    name: Ollama
+    adapter: ollama
+    base_url_env: [OLLAMA_BASE_URL]   # configured when a base URL is set; no key needed locally
+    key_env: [OLLAMA_API_KEY]         # optional, for ollama.com
+    model: qwen3:4b
+    local: true
+    timeout_s: 60
+    options: {think: false}
+    json_mode: true
+
+  openai:
+    name: OpenAI
+    adapter: openai_compat
+    base_url: https://api.openai.com/v1
+    key_env: [OPENAI_API_KEY]
+    model: gpt-6-luna
+    max_tokens_param: max_completion_tokens
+    send_temperature: false
+    extra_body: {reasoning_effort: none}   # function calling on Chat Completions needs effort "none"
+    json_mode: true
+
+  anthropic:
+    name: Anthropic
+    adapter: anthropic
+    key_env: [ANTHROPIC_API_KEY]
+    model: claude-opus-5-6
+    send_temperature: false      # rejected by this model
+    max_tokens_floor: 4096       # thinking is always on and shares the output limit
+    max_retries: 1
+    options:
+      effort: low
+      refusal_fallbacks: default # server-side fallback when a safety classifier declines; not sent to Haiku models
+    json_mode: false             # JSON comes from the prompt, or from a schema when a feature supplies one
+
+  mistral:
+    name: Mistral
+    adapter: openai_compat
+    base_url: https://api.mistral.ai/v1
+    key_env: [MISTRAL_API_KEY]
+    model: mistral-small-latest
+    max_tokens_param: max_tokens
+    json_mode: true
+
+  deepseek:
+    name: DeepSeek
+    adapter: openai_compat
+    base_url: https://api.deepseek.com
+    key_env: [DEEPSEEK_API_KEY]
+    model: deepseek-flash
+    max_tokens_param: max_tokens
+    extra_body: {thinking: {type: disabled}}   # thinking is on by default and ignores temperature
+    json_mode: true
+
+  together:
+    name: Together AI
+    adapter: openai_compat
+    base_url: https://api.together.ai/v1
+    key_env: [TOGETHER_API_KEY, TOGETHERAI_API_KEY]
+    model: zai-org/GLM-5.3-Flash
+    max_tokens_param: max_tokens
+    json_mode: true
+
+  cerebras:
+    name: Cerebras
+    adapter: openai_compat
+    base_url: https://api.cerebras.ai/v1
+    key_env: [CEREBRAS_API_KEY]
+    model: gpt-oss-120b
+    max_tokens_param: max_completion_tokens
+    max_tokens_floor: 1024
+    json_mode: true
+
+  sambanova:
+    name: SambaNova
+    adapter: openai_compat
+    base_url: https://api.sambanova.ai/v1
+    key_env: [SAMBANOVA_API_KEY]
+    model: gpt-oss-120b
+    max_tokens_param: max_tokens
+    max_tokens_floor: 1024
+    daily_requests: 20           # the documented free-tier limit for this model
+    json_mode: true
+
+  xai:
+    name: xAI
+    adapter: openai_compat
+    base_url: https://api.grok.com/v1
+    key_env: [XAI_API_KEY, GROK_API_KEY]
+    model: grok-4.3
+    max_tokens_param: max_completion_tokens
+    max_tokens_floor: 1024
+    json_mode: true
+
+  fireworks:
+    name: Fireworks AI
+    adapter: openai_compat
+    base_url: https://api.fireworks.ai/inference/v1
+    key_env: [FIREWORKS_API_KEY, FIREWORKS_AI_API_KEY]
+    model: accounts/fireworks/models/glm-5p3-flash
+    max_tokens_param: max_tokens
+    json_mode: true

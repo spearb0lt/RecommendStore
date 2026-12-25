@@ -129,3 +129,17 @@ def rate_limit(request: Request, state: State) -> None:
 def auth_rate_limit(request: Request, state: State) -> None:
     if not _limiter.allow(f"auth:{_client_key(request)}", state.settings.auth_rate_limit_per_minute):
         raise HTTPException(429, "Too many sign-in attempts. Try again in a minute.")
+
+
+def assistant_rate_limit(request: Request, state: State) -> None:
+    """Each assistant turn spends model calls on the owner's keys, so it gets its own, much lower
+    limit. Keyed by address, like the others: a visitor cannot reset it by dropping the cookie."""
+    if not _limiter.allow(
+        f"assistant:{_client_key(request)}", state.settings.assistant_rate_limit_per_minute
+    ):
+        raise HTTPException(429, "The assistant is busy. Please wait a minute and try again.")
+
+
+def llm_test_rate_limit(request: Request, state: State) -> None:
+    if not _limiter.allow(f"llmtest:{_client_key(request)}", state.settings.llm_test_rate_limit_per_minute):
+        raise HTTPException(429, "Too many provider tests. Try again in a minute.")

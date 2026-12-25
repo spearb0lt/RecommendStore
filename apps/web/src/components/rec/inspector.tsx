@@ -55,7 +55,7 @@ export function TraceView({ trace, title }: { trace: ItemTrace; title?: string }
 
       {trace.explanation ? (
         <div className="rounded-control bg-surface p-3">
-          <p className="text-xs font-medium text-ink-3">LLM explanation</p>
+          <p className="text-xs font-medium text-ink-3">Why this item</p>
           <p className="mt-1 text-sm text-ink-2">{trace.explanation}</p>
         </div>
       ) : null}

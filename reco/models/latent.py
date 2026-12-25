@@ -148,3 +148,54 @@ class PooledEmbedding(EmbeddingModel):
         if self.params["l2_normalize"]:
             vec = vec / (np.linalg.norm(vec, axis=1, keepdims=True) + 1e-9)
         return vec
+
+
+class GraphPooled(EmbeddingModel):
+    """LightGCN without user-id embeddings, so that it works for any history.
+
+    Training (reco.train.pooled) learns one embedding per item, E0, and propagates it over the
+    user-item graph with the symmetric normalisation of He et al. (SIGIR 2020). A user has no
+    embedding of their own, so every odd layer of the items and every even layer of the users is
+    zero, and what remains is
+
+        G      = mean over m of (A_hat^T A_hat)^m E0        the item vectors that are saved
+        user   = sum over the history of G_i / sqrt(deg_i), divided by sqrt(history length)
+        score  = user . G_j
+
+    which needs only G and the item degrees at serving time. `item_weight` holds 1 / sqrt(deg_i).
+    """
+
+    name = "lightgcn"
+    family = "graph"
+
+    def __init__(self, label: str = "lightgcn", **p) -> None:
+        super().__init__(label=label, **p)
+        self.name = label
+        self.item_weight: np.ndarray | None = None
+
+    def set_embeddings(self, item_emb: np.ndarray, item_weight: np.ndarray) -> GraphPooled:
+        self.item_emb = np.asarray(item_emb, dtype=np.float32)
+        self.item_weight = np.asarray(item_weight, dtype=np.float32)
+        self.n_items = self.item_emb.shape[0]
+        return self
+
+    def fit(self, ds: Dataset, upto: int = 0) -> GraphPooled:
+        raise RuntimeError("GraphPooled is trained by reco.train; load an exported artifact instead")
+
+    def user_vectors(self, batch: HistoryBatch) -> np.ndarray:
+        assert self.item_emb is not None and self.item_weight is not None
+        hist = batch.csr(self.n_items)
+        hist.data[:] = 1.0  # the graph is unweighted: an item is in the history or it is not
+        n = np.asarray(hist.sum(axis=1)).ravel()
+        n[n == 0] = 1.0
+        weighted = hist.multiply(self.item_weight[None, :]).tocsr()
+        return ((weighted @ self.item_emb) / np.sqrt(n)[:, None]).astype(np.float32)
+
+    def _save(self, path: Path) -> None:
+        super()._save(path)
+        assert self.item_weight is not None
+        np.save(path / "item_weight.npy", self.item_weight)
+
+    def _load(self, path: Path) -> None:
+        super()._load(path)
+        self.item_weight = np.load(path / "item_weight.npy")

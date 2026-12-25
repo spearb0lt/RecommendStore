@@ -21,12 +21,16 @@ import yaml
 
 from reco import config
 from reco.data.store import TEST, TRAIN, VAL, Dataset
+from reco.eval import tracking
 from reco.eval.evaluator import EvalConfig, EvalResult, evaluate
 from reco.eval.zoo import ZOO
 from reco.models.base import Recommender
 
 EVAL_DIR = config.ARTIFACTS / "eval"
 MODEL_DIR = config.ARTIFACTS / "models"
+# The same models fitted on the training period only. The ranker is trained on validation-period
+# labels, so its candidate features have to come from models that never saw that period.
+MODEL_TRAIN_DIR = config.ARTIFACTS / "models_train"
 LAB_DIR = config.ARTIFACTS / "lab"
 
 
@@ -171,6 +175,9 @@ def run_final(
         model.fit(ds, upto=TRAIN)
         fit_s = time.time() - t0
         out["val"] = evaluate_and_save(model, ds, VAL, fit_seconds=round(fit_s, 1), max_users=max_users)
+        if save_model:
+            model.meta.update(trained_upto="train", dataset_version=ds.version)
+            model.save(MODEL_TRAIN_DIR / name)
         _log(
             f"{name} val : ndcg@10={out['val'].metrics['ndcg@10']['value']:.4f} recall@10={out['val'].metrics['recall@10']['value']:.4f}"
         )
@@ -192,6 +199,12 @@ def run_final(
             test_ndcg10=out["test"].metrics["ndcg@10"]["value"],
         )
         model.save(MODEL_DIR / name)
+    tracking.log_run(
+        name,
+        params=model.params,
+        metrics={f"{split}_{k}": v["value"] for split, res in out.items() for k, v in res.metrics.items()},
+        tags={"family": model.family, "dataset_version": ds.version, "stage": "final"},
+    )
     return out
 
 

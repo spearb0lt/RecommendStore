@@ -43,6 +43,7 @@ class PolicySpec:
     trained_on: str = "amazon_reviews"
     fallback: str | None = "trending"
     version: str = "1"
+    params: dict[str, Any] = field(default_factory=dict)  # settings read by the re-rankers
 
     @property
     def models(self) -> tuple[str, ...]:
@@ -191,6 +192,7 @@ def parse_policies(doc: dict[str, Any]) -> PolicyBook:
             trained_on=p.get("trained_on", "amazon_reviews"),
             fallback=p.get("fallback", "trending"),
             version=str(p.get("version", "1")),
+            params=dict(p.get("params") or {}),
         )
     defaults = dict(doc.get("surfaces") or {})
     for surface, pid in defaults.items():

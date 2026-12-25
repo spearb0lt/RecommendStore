@@ -1,5 +1,5 @@
-"""Load the processed catalog (items and categories) into the database. Safe to run again: rows are
-upserted, so carts and orders that reference items stay valid."""
+"""Load the processed catalog (items and categories) and the review text into the database. Safe to
+run again: rows are upserted, so carts and orders that reference items stay valid."""
 
 from __future__ import annotations
 
@@ -9,10 +9,11 @@ from pathlib import Path
 from typing import Any
 
 import polars as pl
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session, sessionmaker
 
 from reco import config
-from recoapi.models import Category, Item
+from recoapi.models import Category, Item, Review
 
 
 def _upsert(db: Session, model, rows: list[dict[str, Any]], key: str) -> None:
@@ -86,3 +87,70 @@ def load_catalog(
             n += chunk.height
         db.commit()
     return {"categories": cats.height, "items": n}
+
+
+def _review_row(r: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "id": int(r["review_id"]),
+        "item_id": int(r["item_idx"]),
+        "dataset_user_id": (r["user_id"] or "")[:64],
+        "rating": float(r["rating"]),
+        "title": r["title"] or "",
+        "text": r["text"] or "",
+        "created_at": datetime.fromtimestamp(int(r["ts"]) / 1000, UTC),
+        "verified": bool(r["verified"]),
+        "helpful_votes": int(r["helpful_votes"] or 0),
+    }
+
+
+def load_reviews(
+    factory: sessionmaker[Session],
+    root: Path | None = None,
+    frame: pl.DataFrame | None = None,
+    batch: int = 2000,
+    prune: bool = True,
+) -> dict[str, int]:
+    """Upsert `reviews.parquet` (written by `reco data reviews`) into the `reviews` table.
+
+    The primary key is the file's `review_id` (item index * 1000 + rank), so loading the same file
+    twice changes nothing and loading a newer extraction overwrites rank by rank. With `prune`, rows
+    of the loaded items that the file no longer contains are deleted; items the file does not
+    mention are left alone, so departments can be loaded one at a time. Reviews of items missing
+    from the `items` table are skipped and counted.
+    """
+    if frame is None:
+        import pyarrow.parquet as pq
+
+        path = Path(root or config.PROCESSED) / "reviews.parquet"
+        if not path.is_file():
+            raise FileNotFoundError(f"{path} does not exist; run `reco data reviews` first")
+        chunks = (pl.from_arrow(b) for b in pq.ParquetFile(path).iter_batches(batch_size=batch))
+    else:
+        chunks = frame.iter_slices(batch)
+    loaded: dict[int, set[int]] = {}  # item id -> review ids in the file
+    skipped = pruned = n = 0
+    with factory() as db:
+        known = set(db.scalars(select(Item.id)).all())
+        for chunk in chunks:
+            rows = []
+            for r in chunk.iter_rows(named=True):
+                if int(r["item_idx"]) not in known:
+                    skipped += 1
+                    continue
+                row = _review_row(r)
+                loaded.setdefault(row["item_id"], set()).add(row["id"])
+                rows.append(row)
+            _upsert(db, Review, rows, "id")
+            n += len(rows)
+        if prune:
+            item_ids = sorted(loaded)
+            for i in range(0, len(item_ids), 500):
+                part = item_ids[i : i + 500]
+                keep = set().union(*(loaded[item] for item in part))
+                existing = db.scalars(select(Review.id).where(Review.item_id.in_(part))).all()
+                stale = [rid for rid in existing if rid not in keep]
+                for j in range(0, len(stale), 1000):
+                    db.execute(delete(Review).where(Review.id.in_(stale[j : j + 1000])))
+                pruned += len(stale)
+        db.commit()
+    return {"reviews": n, "items": len(loaded), "skipped_unknown_item": skipped, "pruned": pruned}

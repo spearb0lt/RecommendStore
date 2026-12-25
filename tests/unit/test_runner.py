@@ -15,6 +15,7 @@ from reco.models import load_model
 def sandbox(tmp_path, monkeypatch):
     monkeypatch.setattr(runner, "EVAL_DIR", tmp_path / "eval")
     monkeypatch.setattr(runner, "MODEL_DIR", tmp_path / "models")
+    monkeypatch.setattr(runner, "MODEL_TRAIN_DIR", tmp_path / "models_train")
     monkeypatch.setattr(runner, "LAB_DIR", tmp_path / "lab")
     monkeypatch.setattr(runner.config, "CONFIGS", tmp_path / "configs")
     monkeypatch.setattr(zoo.config, "CONFIGS", tmp_path / "configs")
@@ -75,6 +76,14 @@ def test_final_run_saves_the_evaluated_model_and_the_leaderboard(tiny_ds, sandbo
     batch = HistoryBatch.from_histories(hist, np.arange(8))
     fresh = zoo.ZOO["itemknn"].build().fit(tiny_ds, upto=VAL)
     np.testing.assert_allclose(loaded.score(batch), fresh.score(batch), rtol=1e-5, atol=1e-6)
+
+    # the training-period copy (for the ranker's features) is a different fit, saved separately
+    from reco.data.store import TRAIN
+
+    early = load_model(sandbox / "models_train" / "itemknn")
+    assert early.meta["trained_upto"] == "train"
+    train_fit = zoo.ZOO["itemknn"].build().fit(tiny_ds, upto=TRAIN)
+    np.testing.assert_allclose(early.score(batch), train_fit.score(batch), rtol=1e-5, atol=1e-6)
 
     paths = runner.build_leaderboard(tiny_ds.version, "note")
     board = json.loads(paths["test"].read_text())

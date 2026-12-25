@@ -1,0 +1,14 @@
+model: bpr
+params:
+  d: 96
+  n_neg: 8
+  reg: 2.670195766859459e-05
+  lr: 0.0026820481189787997
+  max_len: 50
+  batch_size: 4096
+  max_targets: 32768
+  epochs: 11
+selected_by: ndcg@10 on validation
+validation_score: 0.00795776918333216
+trials: 4
+dataset_version: 41a308703b3f

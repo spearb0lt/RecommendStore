@@ -31,6 +31,7 @@ class EvalConfig:
     batch_size: int = 1024
     max_history: int = 200
     max_users: int | None = None  # subsample evaluation users (fixed seed) to bound run time
+    users: np.ndarray | None = None  # score only these users (a model that held some users out)
     n_boot: int = 300
     seed: int = 0
     exclude_seen: bool = True
@@ -117,6 +118,8 @@ def evaluate(model: Recommender, ds: Dataset, cfg: EvalConfig | None = None) -> 
     has_target = n_targets_all > 0
     warm = np.flatnonzero(has_target & (hist_len_all > 0))
     n_cold_users = int((has_target & (hist_len_all == 0)).sum())
+    if cfg.users is not None:
+        warm = np.intersect1d(warm, np.asarray(cfg.users, dtype=np.int64))
     if cfg.max_users is not None and len(warm) > cfg.max_users:
         warm = np.sort(np.random.default_rng(cfg.seed).choice(warm, cfg.max_users, replace=False))
 

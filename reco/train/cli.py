@@ -1,0 +1,71 @@
+"""`reco train ...` commands. Importing this module does not import torch."""
+
+from __future__ import annotations
+
+import typer
+
+app = typer.Typer(no_args_is_help=True, help="Train the PyTorch models and compute content embeddings.")
+
+
+@app.command()
+def run(
+    models: str = typer.Option(..., help="Comma-separated names, or 'all'."),
+    trials: int = typer.Option(1, help="Tuning trials per model; trial 0 is always the defaults."),
+    max_minutes: float = typer.Option(0.0, help="Time limit per tuning fit, in minutes. 0 = none."),
+    max_users: int = typer.Option(50_000, help="Users per split for the reported scores. 0 = all."),
+    device: str = typer.Option("", help="cuda or cpu. Default: cuda when available."),
+    seed: int = 0,
+) -> None:
+    """Tune on validation, refit on train+validation, score the test period, save the served model."""
+    import json
+
+    from reco import config
+    from reco.data.store import Dataset
+    from reco.eval.cli import leaderboard
+    from reco.train import runner
+
+    names = list(runner.NEURAL) if models == "all" else [m.strip() for m in models.split(",") if m.strip()]
+    unknown = [n for n in names if n not in runner.NEURAL]
+    if unknown:
+        raise typer.BadParameter(f"unknown model(s) {unknown}; choose from {sorted(runner.NEURAL)}")
+    ds = Dataset.load()
+    out_dir = config.ARTIFACTS / "eval" / "training"
+    out_dir.mkdir(parents=True, exist_ok=True)
+    failed: list[str] = []
+    for name in names:
+        try:
+            summary = runner.train_and_evaluate(
+                name,
+                ds,
+                trials=trials,
+                max_minutes=max_minutes or None,
+                eval_users=max_users or None,
+                seed=seed,
+                device=device or None,
+            )
+        except Exception as exc:  # one model failing must not cancel the rest of a long queue
+            failed.append(name)
+            typer.echo(f"FAILED {name}: {type(exc).__name__}: {str(exc)[:500]}")
+            continue
+        (out_dir / f"{name}.json").write_text(json.dumps(summary, indent=2, default=float))
+        leaderboard()
+    if failed:
+        raise typer.Exit(code=1)
+
+
+@app.command("embed-text")
+def embed_text(model: str = "", batch_size: int = 256, device: str = "") -> None:
+    """Sentence embeddings of the product text, and the content-neighbour model built on them."""
+    from reco.data.store import Dataset
+    from reco.train import embed
+
+    embed.run_text(Dataset.load(), model or embed.TEXT_MODEL, batch_size, device or None)
+
+
+@app.command("embed-images")
+def embed_images(batch_size: int = 128, workers: int = 16, limit: int = 0, device: str = "") -> None:
+    """CLIP embeddings of the main product image (downloads each image once, keeps none)."""
+    from reco.data.store import Dataset
+    from reco.train import embed
+
+    embed.run_images(Dataset.load(), batch_size, workers, limit or None, device or None)

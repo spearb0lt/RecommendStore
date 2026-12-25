@@ -138,3 +138,29 @@ def _enforce_tail_floor(ids: np.ndarray, scores: np.ndarray, catalog: Catalog, k
 
 
 RERANKERS: dict[str, RerankFn] = {"diversify": diversify, "preset": apply_preset}
+
+
+def _register_diversity() -> None:
+    from reco.rerank import diversity
+
+    RERANKERS.update(
+        mmr=diversity.mmr,
+        dpp=diversity.dpp,
+        calibrate=diversity.calibrate,
+        exposure_cap=diversity.exposure_cap,
+        business_rules=diversity.business_rules,
+    )
+
+
+_register_diversity()
+
+# What each re-ranker did, in the words the Lab inspector shows next to an item.
+NOTES: dict[str, str] = {
+    "diversify": "category and brand diversity",
+    "mmr": "maximal marginal relevance: relevance against similarity to what is already placed",
+    "dpp": "determinantal point process: a set that is relevant and spread out",
+    "calibrate": "category mix calibrated to the history",
+    "exposure_cap": "cap on the share of exposure given to the most popular items",
+    "business_rules": "merchandising rules: brand limit and price ceiling",
+    "llm": "language-model re-rank of the top candidates (only in full LLM mode)",
+}

@@ -15,7 +15,7 @@ from reco.serving.engine import RecContext
 from reco.serving.policy import SURFACES
 from recoapi import schemas as S
 from recoapi.deps import Db, Me, State, rate_limit
-from recoapi.services import recs
+from recoapi.services import llm, recs
 from recoapi.services.shopper import load_shopper
 from recoapi.state import AppState
 
@@ -30,6 +30,7 @@ DOC_KINDS = {
     "model_cards",
     "data_card",
     "ablation",
+    "cold_start",
     "health",
 }
 HEADLINE = ("ndcg@10", "recall@10", "recall@50", "coverage@10")
@@ -146,7 +147,8 @@ def compare(
         )  # fmt: skip
         return engine.recommend(ctx)
 
-    a, b = run(policy_a), run(policy_b)
+    with llm.scope(llm.mode_of(state, me), shopper):  # the LLM re-ranker follows the session's mode
+        a, b = run(policy_a), run(policy_b)
     sa, sb = set(a.items), set(b.items)
     union = sa | sb
     return {

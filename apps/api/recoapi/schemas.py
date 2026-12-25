@@ -475,21 +475,62 @@ class AssistantRequest(Model):
     api_key: str | None = Field(default=None, max_length=400)  # bring-your-own-key; never stored
 
 
+class CartSuggestion(Model):
+    """Something the assistant proposes to add to the cart. Nothing is added until the shopper
+    confirms it in the page, which then calls POST /v1/cart/lines like any other add."""
+
+    item: ItemCard
+    quantity: int = Field(ge=1, le=5)
+
+
 class AssistantResponse(Model):
     reply: str
     items: list[ItemCard] = []
     provider: str
     model: str
-    tool_calls: list[str] = []
+    tool_calls: list[str] = []  # names of the tools the model called, in order
+    cart_suggestions: list[CartSuggestion] = []
+
+
+class LlmHealth(Model):
+    """The outcome of the last call to a provider: a status and an error class, never provider text."""
+
+    ok: bool
+    checked_at: datetime
+    latency_ms: float | None = None
+    status: int | None = None
+    error: str | None = None
+    model: str | None = None
 
 
 class LlmProviderInfo(Model):
     id: str
     name: str
-    configured: bool
+    configured: bool  # False when the provider has no key on the server; it is then never called
     default_model: str | None
     supports_tools: bool
     local: bool
+    health: LlmHealth | None = None  # None until the provider has been called or tested
+
+
+class LlmBudgets(Model):
+    day: str  # the UTC day the counters belong to
+    requests_used: int
+    requests_limit: int
+    tokens_used: int
+    tokens_limit: int
+    by_provider: dict[str, int] = {}
+    per_request: dict[str, float] = {}
+
+
+class LlmCacheStats(Model):
+    entries: int
+    max_entries: int
+    hits: int
+    misses: int
+    writes: int
+    persistent: bool
+    pending_fills: int = 0
 
 
 class LlmStatus(Model):
@@ -497,6 +538,26 @@ class LlmStatus(Model):
     server_default: LlmMode
     providers: list[LlmProviderInfo]
     active_provider: str | None
+    budgets: LlmBudgets | None = None  # None when the LLM layer is not loaded on this deployment
+    cache: LlmCacheStats | None = None
+
+
+class LlmTestRequest(Model):
+    provider: str | None = None  # None tests every configured provider
+
+
+class LlmTestResult(Model):
+    provider: str
+    model: str | None
+    configured: bool
+    ok: bool
+    latency_ms: float | None = None
+    status: int | None = None
+    error: str | None = None
+
+
+class LlmTestResponse(Model):
+    results: list[LlmTestResult]
 
 
 class Health(Model):

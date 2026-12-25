@@ -19,6 +19,7 @@ const DESCRIPTIONS: Record<string, string> = {
   "/lab/docs/model_cards": "Data, split, metrics and known limitations for each model.",
   "/lab/docs/data_card": "What is in the catalog slice and how it was selected.",
   "/lab/docs/ablation": "What each stage of the pipeline adds.",
+  "/lab/docs/cold_start": "New shoppers after 0 to 5 clicks, and items nobody has bought yet.",
   "/lab/docs/health": "Latency, error rate, model versions, drift and propensity monitors.",
   "/lab/llm": "Switch the LLM layer between off, light and full for this session.",
   "/lab/assistant": "A conversational assistant that searches the store for you (full mode only).",

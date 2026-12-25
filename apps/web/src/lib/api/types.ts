@@ -503,12 +503,30 @@ export interface AssistantRequest {
   api_key?: string | null;
 }
 
+/** Something the assistant proposes to add. Nothing is added until the shopper confirms it. */
+export interface CartSuggestion {
+  item: ItemCard;
+  /** 1 to 5. */
+  quantity: number;
+}
+
 export interface AssistantResponse {
   reply: string;
   items: ItemCard[];
   provider: string;
   model: string;
   tool_calls: string[];
+  cart_suggestions: CartSuggestion[];
+}
+
+/** The outcome of the last call to a provider: a status and an error class, never provider text. */
+export interface LlmHealth {
+  ok: boolean;
+  checked_at: string;
+  latency_ms: number | null;
+  status: number | null;
+  error: string | null;
+  model: string | null;
 }
 
 export interface LlmProviderInfo {
@@ -518,6 +536,29 @@ export interface LlmProviderInfo {
   default_model: string | null;
   supports_tools: boolean;
   local: boolean;
+  /** Null until the provider has been called or tested. */
+  health: LlmHealth | null;
+}
+
+export interface LlmBudgets {
+  /** The UTC day the counters belong to. */
+  day: string;
+  requests_used: number;
+  requests_limit: number;
+  tokens_used: number;
+  tokens_limit: number;
+  by_provider: Record<string, number>;
+  per_request: Record<string, number>;
+}
+
+export interface LlmCacheStats {
+  entries: number;
+  max_entries: number;
+  hits: number;
+  misses: number;
+  writes: number;
+  persistent: boolean;
+  pending_fills: number;
 }
 
 export interface LlmStatus {
@@ -525,6 +566,28 @@ export interface LlmStatus {
   server_default: LlmMode;
   providers: LlmProviderInfo[];
   active_provider: string | null;
+  /** Null when the LLM layer is not loaded on this deployment. */
+  budgets: LlmBudgets | null;
+  cache: LlmCacheStats | null;
+}
+
+export interface LlmTestRequest {
+  /** Null tests every configured provider. */
+  provider?: string | null;
+}
+
+export interface LlmTestResult {
+  provider: string;
+  model: string | null;
+  configured: boolean;
+  ok: boolean;
+  latency_ms: number | null;
+  status: number | null;
+  error: string | null;
+}
+
+export interface LlmTestResponse {
+  results: LlmTestResult[];
 }
 
 export interface Health {
@@ -583,6 +646,7 @@ export const LAB_DOC_KINDS = [
   "model_cards",
   "data_card",
   "ablation",
+  "cold_start",
   "health",
 ] as const;
 export type LabDocKind = (typeof LAB_DOC_KINDS)[number];

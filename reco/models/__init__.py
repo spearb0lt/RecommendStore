@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 
 from reco.models.base import EmbeddingModel, HistoryBatch, ItemToItem, Recommender
-from reco.models.latent import ALS, PooledEmbedding
+from reco.models.latent import ALS, GraphPooled, PooledEmbedding
 from reco.models.neighbors import EASE, CoPurchase, ItemKNN, RP3beta
 from reco.models.onnx_models import AutoencoderModel, SequenceEncoderModel
 from reco.models.popularity import CategoryAffinity, CategoryPopular, MostPopular, RandomRecommender, Trending
@@ -25,6 +25,7 @@ CLASSES: dict[str, type[Recommender]] = {
         EASE,
         ALS,
         PooledEmbedding,
+        GraphPooled,
         SequenceEncoderModel,
         AutoencoderModel,
         ItemToItem,
@@ -49,11 +50,19 @@ class PrecomputedItemToItem(ItemToItem):
 CLASSES["PrecomputedItemToItem"] = PrecomputedItemToItem
 
 
+# Classes that live outside this package (they build on it) are imported when first needed.
+_ELSEWHERE = {"LTRRanker": "reco.rank.ltr"}
+
+
 def load_model(path: Path) -> Recommender:
     """Load any saved model by reading the class name from its model.json."""
     info = json.loads((Path(path) / "model.json").read_text())
-    cls = CLASSES[info["class"]]
-    return cls.load(Path(path))
+    name = info["class"]
+    if name not in CLASSES and name in _ELSEWHERE:
+        import importlib
+
+        CLASSES[name] = getattr(importlib.import_module(_ELSEWHERE[name]), name)
+    return CLASSES[name].load(Path(path))
 
 
 __all__ = [
@@ -65,6 +74,7 @@ __all__ = [
     "CategoryPopular",
     "CoPurchase",
     "EmbeddingModel",
+    "GraphPooled",
     "HistoryBatch",
     "ItemKNN",
     "ItemToItem",

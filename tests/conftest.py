@@ -8,8 +8,13 @@ not just shapes.
 
 from __future__ import annotations
 
+import os
+
 import numpy as np
 import pytest
+
+# Tests fit toy models; none of that may reach the experiment tracker of the real project.
+os.environ["RECO_TRACKING"] = "0"
 
 from reco.data.store import Dataset
 

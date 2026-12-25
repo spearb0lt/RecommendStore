@@ -18,6 +18,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 from starlette.responses import JSONResponse
 
+from reco.llm.layer import LlmLayer
 from reco.serving.catalog import Catalog
 from reco.serving.engine import Engine, ModelStore
 from reco.serving.policy import PolicyBook, load_policies
@@ -27,9 +28,11 @@ from recoapi.models import PolicyRow
 from recoapi.routers import catalog as catalog_router
 from recoapi.routers import commerce as commerce_router
 from recoapi.routers import lab as lab_router
+from recoapi.routers import llm as llm_router
 from recoapi.routers import ops as ops_router
 from recoapi.routers import recs as recs_router
 from recoapi.routers import session as session_router
+from recoapi.services import llm as llm_service
 from recoapi.settings import Settings, get_settings
 from recoapi.state import AppState, load_personas
 
@@ -67,7 +70,11 @@ def create_app(
     engine: Engine | None = None,
     session_factory: sessionmaker[Session] | None = None,
     state_overrides: dict | None = None,
+    llm: LlmLayer | bool = False,
 ) -> FastAPI:
+    """`llm=True` builds the LLM layer from configs/llm.yaml and the keys file (the production app
+    does); a ready `LlmLayer` is used as given; the default leaves the app without one, so an app
+    built for tests can never reach a real provider."""
     settings = settings or get_settings()
 
     @asynccontextmanager
@@ -83,8 +90,10 @@ def create_app(
             snapshot_policies(factory, eng.book)
         except Exception as exc:  # the API can still browse the catalog without a database
             log.warning("could not snapshot policies: %s", type(exc).__name__)
+        llm_service.install(state, llm)
         app.state.reco = state
         yield
+        llm_service.shutdown(state)
 
     app = FastAPI(
         title="RecommendStore API",
@@ -116,7 +125,15 @@ def create_app(
         response.headers["cache-control"] = response.headers.get("cache-control", "no-store")
         return response
 
-    for r in (session_router, catalog_router, recs_router, commerce_router, lab_router, ops_router):
+    for r in (
+        session_router,
+        catalog_router,
+        recs_router,
+        commerce_router,
+        lab_router,
+        llm_router,
+        ops_router,
+    ):
         app.include_router(r.router)
     return app
 
@@ -129,6 +146,6 @@ def __getattr__(name: str):
     global _app
     if name == "app":
         if _app is None:
-            _app = create_app()
+            _app = create_app(llm=True)
         return _app
     raise AttributeError(name)

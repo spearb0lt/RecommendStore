@@ -81,6 +81,11 @@ Gotchas measured on this machine:
   `uv run` works without this.
 - Only one `uv` command runs at a time (environment lock). Do not start `uv run` while a
   `uv sync` is in flight; it queues silently and looks like a hang.
+- `reco.exe` is locked while a `reco ...` process runs, and then `uv sync`, `uv add` and even a
+  plain `uv run` (it syncs first) fail with "failed to remove file ... reco.exe". Start anything
+  long-running as `uv run --no-sync python -m reco ...` (API server, training, evaluation), and add
+  dependencies with `uv add --no-sync X` followed by `uv sync --group train` once no launcher runs.
+- Always pass `--group train` to `uv sync`; without it the torch stack is uninstalled.
 - The user's keys file contains non-assignment lines. `reco.config` parses it tolerantly and
   silently; never switch back to a parser that echoes unparsable lines.
 - Evaluation rule: tune on VAL (fit on TRAIN), refit on TRAIN+VAL, score TEST once, and save that

@@ -921,7 +921,7 @@ Durations are my estimates for part-time work and will move **[D]**. Stages over
 - [ ] Initialise the git repository, licence, README skeleton, branch protection.
 - [ ] Monorepo scaffold; Python 3.12 pinned with uv; Ruff, pre-commit, pytest; Node toolchain; ESLint and TypeScript strict mode.
 - [ ] Docker Desktop running; `.wslconfig` memory limits set; `core` Compose profile with Postgres and Valkey.
-- [ ] CI workflow that lints and tests both sides.
+- [x] CI workflow that lints and tests both sides.
 - [ ] Confirm the accent colour (store name is RecommendStore).
 
 **Exit:** a clean clone runs lint and an empty test suite green in CI; `docker compose --profile core up` starts.
@@ -929,11 +929,11 @@ Durations are my estimates for part-time work and will move **[D]**. Stages over
 ### Stage 1: Data (about 2 weeks)
 
 - [ ] Colab notebook that streams and filters Amazon Reviews 2023 to the eight departments under the rules in section 6.2.
-- [ ] Resolve every **[U]** in section 6.2: shared user IDs, slice size, sequential-structure test, 2018 overlap.
-- [ ] Data-quality audit in the style of your Olist audit: nulls, duplicates, price outliers, timestamp anomalies, category depth, image availability.
+- [x] Resolve every **[U]** in section 6.2: shared user IDs, slice size, sequential-structure test, 2018 overlap.
+- [x] Data-quality audit in the style of your Olist audit: nulls, duplicates, price outliers, timestamp anomalies, category depth, image availability.
 - [ ] Category tree; item, review and interaction tables as validated Parquet with manifests.
-- [ ] Global temporal split with fixed, documented cut-offs.
-- [ ] Basket construction for co-purchase mining.
+- [x] Global temporal split with fixed, documented cut-offs.
+- [x] Basket construction for co-purchase mining.
 - [ ] Download RetailRocket, one month of REES46, and the Open Bandit Dataset; write a loader and a short data card for each.
 - [ ] Decide the licence posture (section 2.3, item 1).
 
@@ -941,20 +941,20 @@ Durations are my estimates for part-time work and will move **[D]**. Stages over
 
 ### Stage 2: Evaluation harness and baselines (about 1.5 weeks)
 
-- [ ] Metrics, slices, bootstrap intervals, the leaderboard file format.
-- [ ] Popularity, trending, category popularity, random, ItemKNN.
+- [x] Metrics, slices, bootstrap intervals, the leaderboard file format.
+- [x] Popularity, trending, category popularity, random, ItemKNN.
 - [ ] Cross-check metrics against RecTools on ItemKNN.
-- [ ] MLflow tracking wired in; every run logged.
-- [ ] Unit tests for metrics on hand-computed examples.
+- [x] MLflow tracking wired in; every run logged.
+- [x] Unit tests for metrics on hand-computed examples.
 
 **Exit:** a leaderboard with five baselines, intervals and slices, reproducible with one command.
 
 ### Stage 3: Storefront, API, event logging, first deployment (about 4 weeks)
 
-- [ ] Database schema and migrations (section 11.1).
-- [ ] API: catalog, search, session, cart, wishlist, checkout, recommendations (served by the Stage 2 baselines), event ingest.
+- [x] Database schema and migrations (section 11.1).
+- [x] API: catalog, search, session, cart, wishlist, checkout, recommendations (served by the Stage 2 baselines), event ingest.
 - [ ] Design system as tokens and components; product tile; all pages in section 4.1 except the Lab.
-- [ ] Impression and outcome logging exactly as in section 11.2, including the exploration layer and propensities, from the first recommendation ever served.
+- [x] Impression and outcome logging exactly as in section 11.2, including the exploration layer and propensities, from the first recommendation ever served.
 - [ ] Persona switcher.
 - [ ] End-to-end test: browse, search, add to cart, wishlist, check out.
 - [ ] **Deploy the walking skeleton**: frontend to Vercel, database to Neon, API to the two candidate hosts. Measure cold start and memory. Choose the host.
@@ -966,7 +966,7 @@ Durations are my estimates for part-time work and will move **[D]**. Stages over
 - [ ] Co-purchase, RP3beta, EASE, iALS, BPR, Mult-VAE, LightGCN; text and image embedding neighbours.
 - [ ] The policy registry and pipeline (section 7.1); exporters to top-K tables and FAISS indexes.
 - [ ] All surfaces in section 4.2 wired to real policies.
-- [ ] Lab: policy switcher, inspector, side-by-side, leaderboard, model cards.
+- [x] Lab: policy switcher, inspector, side-by-side, leaderboard, model cards.
 - [ ] Same-budget tuning for every model; results on the leaderboard.
 
 **Exit:** switching the policy in the Lab visibly changes every rail; each model has a card; serving stays inside the memory and latency budgets.
@@ -976,7 +976,7 @@ Durations are my estimates for part-time work and will move **[D]**. Stages over
 - [ ] GRU4Rec (checked against the official implementation), SASRec with three loss variants, two-tower with logQ correction.
 - [ ] ONNX export with output-parity tests.
 - [ ] LightGBM ranker with leak-free features; feature contributions in the inspector.
-- [ ] MMR, DPP, calibration, business rules, exposure constraint.
+- [x] MMR, DPP, calibration, business rules, exposure constraint.
 - [ ] Complement model, cart-context scoring, bundle generator, bundle offers in cart and checkout (section 7.5).
 - [ ] Cold-start evaluation for new users and new items.
 
@@ -1026,7 +1026,7 @@ Durations are my estimates for part-time work and will move **[D]**. Stages over
 
 ### Stage 10: LLM layer (about 2 weeks)
 
-- [ ] Provider interface; verify a free-tier default.
+- [x] Provider interface; verify a free-tier default.
 - [ ] `light`: explanations and bundle naming, with caching and graceful fallback.
 - [ ] `full`: assistant with tool calls, LLM re-ranker (evaluated on the harness), optional persona simulator.
 - [ ] Mode switch in the Lab; prompt-injection tests on product text.
