@@ -111,6 +111,15 @@ policies:
     description: A history tower and an item tower trained with in-batch softmax and a logQ correction. The item tower reads the product text, so items with no purchases still get a vector. Yi et al., 2019.
     retrievers: [twotower]
 
+  # ---------------------------------------------------------------- generative
+  # Not in the live profile's model list, so the live demo never routes to it. The model returns
+  # only the items its beam search reached (100); the fallback fills a slate it cannot.
+  semantic_ids:
+    name: Semantic IDs
+    family: generative
+    description: Every product gets a short code tuple from residual k-means over its text embedding, and an encoder-decoder Transformer generates the next product's codes with a beam search restricted to tuples that exist. Rajput et al., 2023 (TIGER).
+    retrievers: [semantic_ids]
+
   # ---------------------------------------------------------------- content
   text_similar:
     name: Similar by description

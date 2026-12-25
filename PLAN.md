@@ -979,7 +979,7 @@ Durations are my estimates for part-time work and will move **[D]**. Stages over
 
 - [ ] GRU4Rec (checked against the official implementation), SASRec with three loss variants, two-tower with logQ correction.
 - [x] ONNX export with output-parity tests. (Every training run asserts it, relative to the largest score: 1e-4. The saved models differ from PyTorch by 5e-7 to 1.1e-5, GRU4Rec by 1.0e-3 on scores above 10; the tests run in CI's training job.)
-- [ ] LightGBM ranker with leak-free features; feature contributions in the inspector.
+- [x] LightGBM ranker with leak-free features; feature contributions in the inspector. *(Seen in the browser on the real models, 2026-12-26: PROGRESS.md, Stage 5.)*
 - [x] MMR, DPP, calibration, business rules, exposure constraint.
 - [x] Complement model, cart-context scoring, bundle generator, bundle offers in cart and checkout (section 7.5).
 - [x] Cold-start evaluation for new users and new items. (Final models, 2026-12-26: 7,540 new users, 3,298 new items; table in PROGRESS.md, Lab page `cold_start`.)

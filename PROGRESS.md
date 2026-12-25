@@ -642,6 +642,19 @@ Read:
   and the three precomputed neighbour tables. The first run of this step scored the multi-task
   ranker over the whole catalog for 49 minutes and then died with everything unsaved.
 
+**The inspector with the real ranker, in a browser (2026-12-26, 03:06).** API under the local
+profile on the real catalog, web dev server, Lab mode and the inspector on, shopping as the first
+dataset persona. The home rail "Picked for you" reads "Ranked by Ranker + calibration · v1". The
+"why?" panel of its first tile (a 512 GB memory card) shows every stage with the item's own
+numbers: retrieval `sasrec` 6.090 at rank 88, weighted RRF rank 421 ("candidate order before the
+ranker"), `ltr` 0.679 at rank 31, calibration to rank 2, exploration (Plackett-Luce with the
+uniform floor) propensity 0.241 at position 1 ("would be #2 without exploration; pool of 60"), and
+under "Top feature contributions": recent popularity +0.922, popularity +0.280, history in the
+same department +0.155, score in `sasrec` +0.105, days in the catalog +0.094, history in the same
+sub-category +0.086. No console errors. This was the check the ranker's roadmap item waited for;
+it is ticked. The first request for the rail took 996 ms because the models load on first use
+under the local profile (the live profile preloads).
+
 Open: GRU4Rec check against the official implementation (the adapter, the command
 `reco train check-gru4rec` and six tests exist and pass, including parity with the official
 `batch_eval`; the full training run on this dataset was started and stopped for memory, so there
