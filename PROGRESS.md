@@ -526,7 +526,9 @@ items 13 and 14.
 
 Written so far: `docs/architecture.md` (the shape of the system, a request step by step, a
 component map of the library, the API and the web app, the rules the code holds to and where each
-is enforced, the main decisions with their reasons, what runs where, what is not built). Every
-statement in it was checked against the code when it was written; the parts still in progress are
-marked. Open: the README in its final form (it needs the final result tables), model cards as
+is enforced, the main decisions with their reasons, what runs where, what is not built). Checked
+against the code when written: module and route lists, table names, exploration settings, ranker
+features, re-ranker and preset names, what the API actually uses (Valkey is started but unused).
+Not re-verified line by line: the one-sentence summaries of each package. The parts still in
+progress are marked. Open: the README in its final form (it needs the final result tables), model cards as
 documents, the demo video, the accessibility and performance pass, the clean-clone run.
