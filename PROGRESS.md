@@ -6,13 +6,15 @@ what was measured, where the build deviated from the plan, and what is still ope
 ## Resume here
 
 Kept current so that a new session can continue without re-reading everything. Last update:
-2026-12-26, about 02:30 local.
+2026-12-26, about 04:20 local.
 
 Running in the background when this was written (a new session must check, they may have died):
 
 | Job | How to check | If it died |
 |---|---|---|
 | Semantic-ID retriever (Stage 11), first training run on the GPU: `reco train run --models semantic_ids --trials 1 --max-minutes 60` | `artifacts/logs/semantic-ids.log` ends with `SEMANTIC_DONE` and `exit 0`; `artifacts/models/semantic_ids/` exists | run the same command again alone (about 3 hours: training, refit, and two beam-search evaluations on the CPU) |
+
+State of that run at 04:13: training stopped at the 60-minute budget after 7 epochs (validation NDCG@10 0.0073 on 15,000 users, still rising; SASRec has 0.0131), and the refit on TRAIN+VAL followed by the validation and test evaluation is in progress. When it has finished: record the validation and test rows against SASRec in the Stage 11 note, measure new-item recall with `reco eval cold-start --models semantic_ids`, replace section 4 of `docs/semantic-ids.md`, put the measured time in `notebooks/README.md`, check the policy in the Lab, and commit `configs/models/semantic_ids.yaml`.
 
 The evaluation queue finished at 02:03 (`EVAL_QUEUE_DONE`): ablation, FAISS and top-K exports,
 tracking sync, leaderboard, cards and gate report exited 0. **Its cold-start step failed after 77
@@ -85,7 +87,9 @@ Next steps, in order:
    (hours; the clone is in the gitignored `artifacts/external/`). No result yet.
 6. Serving image: built, checked and measured locally (`docs/deploy.md`). What is left needs the
    owner's accounts ("Needs the user" item 21).
-7. Stage 11, Stage 12, and the leftovers listed as "Open" under each stage (RecTools cross-check,
+7. Stage 11 (done: learned position-bias model, off-policy evaluation at catalog scale; running:
+   the semantic-ID retriever; not started: constrained RL, HSTU, the technical report), Stage 12,
+   and the leftovers listed as "Open" under each stage (RecTools cross-check,
    image embeddings, Lighthouse on a quiet machine, deployment, the scheduled refresh job, which
    needs a live deployment).
 
@@ -1274,8 +1278,36 @@ over eight positions (`reco experiments demo`, seed 20261225):
   Lab's Experiments page has the new section and an overview tile; the document takes 164 s to
   build instead of about 40.
 - Open: not fitted to the live log (too few impressions); no interval; nothing reads the learned
-  curve yet (no debiased training or evaluation step). Ticked as a sub-item; MIPS beyond the
-  48,000-item catalog and constrained RL are not started.
+  curve yet (no debiased training or evaluation step). Ticked as a sub-item; marginalised IPS with
+  the whole catalog as the action space and constrained RL are not started.
+
+**Off-policy evaluation with the catalog as the action space (2026-12-26, simulated data).**
+`reco/ope/catalog_scale.py`, `reco ope catalog-scale` (539 s), `docs/ope-catalog-scale.md`, a new
+section on the Lab's Off-policy evaluation page, 8 tests. One item per request from 20 up to all
+48,000 items, the Stage 6 benchmark's two policies, logs of 10,000 requests; IPS, clipped IPS and
+marginalised IPS (Saito and Joachims, ICML 2022; sections 2 to 4.1 read from the PDF) in closed
+form, SNIPS from 200 sampled logs.
+
+| Design, whole catalog | IPS | Clipped IPS | SNIPS | MIPS by category |
+|---|---|---|---|---|
+| Full support: RMSE (true value 0.159) | 0.297 | 0.125 | 0.180 | 0.034 |
+| Full support: bias | 0% | -78% | -3% | -17% |
+| The store's pool of 60: bias (true value 0.189) | -73% | -75% | -15% | -36% |
+
+- IPS error grows 110-fold from 20 to 48,000 actions. MIPS by category is 8.8 times better and
+  17% low: an item matters beyond its category in this world. Category beats shelf, 16 text
+  clusters and text-cluster pairs at every size from 200 up.
+- Control world (clicks through the shelf only): MIPS bias is zero and the MSE ratio to IPS grows
+  from 1.0 to 42.6, the paper's result (1.38 to 12.38 in its own world).
+- Under the engine's pool rule 69% of the target's probability has no logging support and every
+  estimator is biased; IPS looks precise (largest weight 21) and is 73% low. The symptom is the
+  mean weight, 0.31. Consequence, now written down: the store's logs support off-policy evaluation
+  of policies that re-order the logged pool, not of policies that retrieve other items.
+- A mistake found on the way: the first version scaled the click probability of the j-th action
+  by 1/j (a helper that reads columns as slate positions). The control world exposed it; all
+  numbers above are from the corrected run, and a test pins the reward model.
+- Open: marginal weights estimated from data (the paper's section 3.3), a doubly robust estimator
+  at this scale, more than one seed. Ticked as a sub-item. Constrained RL is not started.
 
 ### Stage 12: Polish and launch (started 2026-12-25)
 

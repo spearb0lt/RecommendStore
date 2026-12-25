@@ -92,9 +92,9 @@ anchor's price, with a demo discount that is labelled as such.
 | `serving` | The engine, policy and surface definitions, the catalog view used at request time, bundles, exports (FAISS index, top-K tables). |
 | `eval` | The offline harness: full-catalog ranking metrics with bootstrap intervals, same-budget tuning, the runner that enforces "tune on validation, refit, test once, save that model", cold-start and ablation studies, basket-completion evaluation for complements, model cards. |
 | `sim` | A shopper simulator fitted to the catalog with assumed behaviour models and deliberately misspecified variants; a Gymnasium wrapper; the playground behind `/lab/simulator`. |
-| `ope` | Off-policy estimators (IPS, SNIPS, DR, Switch-DR, MIPS, slate and position-based estimators, Cascade-DR), each tested against exact truth in the simulator. |
+| `ope` | Off-policy estimators (IPS, SNIPS, DR, Switch-DR, MIPS, slate and position-based estimators, Cascade-DR), each tested against exact truth in the simulator; a study of what is left of them when the action space is the catalog (`docs/ope-catalog-scale.md`). |
 | `bandits` | Item-arm, linear contextual, policy-selection and bundle-discount bandits; the pure functions the live bandit runs on. |
-| `experiments` | Assignment, exposure, A/B analysis (CUPED, delta method, sample-ratio check, always-valid tests), team-draft interleaving, the position-bias swap intervention. |
+| `experiments` | Assignment, exposure, A/B analysis (CUPED, delta method, sample-ratio check, always-valid tests), team-draft interleaving, the position-bias swap intervention and a position model learned from ordinary clicks (`docs/experiments.md`). |
 | `rl` | Off-policy policy gradient, SQN-style sequential models with reward presets, offline RL. **In progress.** |
 | `llm` | One interface over fifteen providers, the `off` / `light` / `full` modes, budgets, a persistent cache, the assistant's bounded tool loop, the LLM re-ranker, defences against instructions hidden in product text. |
 

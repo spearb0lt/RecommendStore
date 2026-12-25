@@ -446,6 +446,12 @@ def build(
             )
         )
 
+    from reco.ope import catalog_scale
+
+    at_scale = catalog_scale.load()
+    if at_scale is not None and at_scale.get("n_items") == world.n_items:
+        sections.append(catalog_scale.lab_section(at_scale))
+
     sections.append(
         ld.section(
             "method",
@@ -482,7 +488,8 @@ def build(
                         ),
                         (
                             "Not implemented",
-                            "The pseudo-inverse estimator (not in the plan). MIPS is implemented for categorical embeddings only.",
+                            "The pseudo-inverse estimator (not in the plan). MIPS is implemented for categorical embeddings only, "
+                            "and with the embedding a known function of the item, so its weights are computed, not estimated.",
                         ),
                     ]
                 )

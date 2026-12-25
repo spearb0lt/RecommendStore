@@ -60,3 +60,33 @@ def report(seed: int = 0, reps: int = 30) -> None:
     from reco.sim.report import get_world
 
     typer.echo(str(build(get_world(seed), seed=seed, n_reps=reps)))
+
+
+@app.command("catalog-scale")
+def catalog_scale(
+    seed: int = 0,
+    n: int = typer.Option(10_000, help="rows of one log"),
+    reps: int = typer.Option(200, help="sampled logs per design"),
+    population: int = typer.Option(2_000, help="simulated shoppers the logs draw from"),
+) -> None:
+    """SIMULATED. IPS, clipped IPS, SNIPS and marginalised IPS when one item is chosen from the whole
+    catalog. Writes artifacts/ope/catalog_scale.json and the section of the Lab's page."""
+    from reco.ope import catalog_scale as cs
+    from reco.sim.report import get_world
+
+    result = cs.run(
+        get_world(seed), setup=cs.Setup(n=n, reps=reps, population=population), seed=seed, log=typer.echo
+    )
+    typer.echo("SIMULATED DATA")
+    for row in [*result["sizes"], result["store_pool"]]:
+        e = {name: cs._rmse(v) for name, v in row["estimators"].items() if name != "logged_mean"}
+        best = min(e, key=e.get)
+        typer.echo(
+            f"{row['n_actions']:>6,} actions, pool {row['pool']:>6,}: truth {row['truth']:.4f}, "
+            f"IPS rmse {e['ips']:.4f}, lowest {best} {e[best]:.4f}"
+        )
+    typer.echo(f"wrote {cs.save(result)} in {result['seconds']:.0f} s")
+    page = cs.update_lab_document(result)
+    typer.echo(
+        f"updated {page}" if page else "no Lab page to update; `reco ope report` will include the section"
+    )
