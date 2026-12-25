@@ -1,0 +1,60 @@
+# --- secrets: never commit ---
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# --- data and model artifacts: never commit (dataset has no redistribution licence) ---
+/data/
+/artifacts/
+/mlruns/
+/mlartifacts/
+*.parquet
+*.npy
+*.npz
+*.onnx
+*.faiss
+*.lgb
+*.pt
+*.ckpt
+!tests/fixtures/**
+
+# --- python ---
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+dist/
+build/
+*.egg-info/
+
+# --- node ---
+node_modules/
+.next/
+out/
+*.tsbuildinfo
+npm-debug.log*
+
+# --- tools ---
+.dagster/
+.dvc/cache/
+.ipynb_checkpoints/
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json
+.claude/settings.local.json
+
+# --- local scratch ---
+/tmp/
+/scratch/
+*.log
+
+# uv temp dir (system temp is not writable for uv trampolines on this machine)
+/.uvtmp/

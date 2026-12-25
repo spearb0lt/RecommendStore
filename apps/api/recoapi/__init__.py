@@ -1,0 +1,1 @@
+"""RecommendStore API gateway (FastAPI)."""

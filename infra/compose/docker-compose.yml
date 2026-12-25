@@ -1,0 +1,46 @@
+# RecommendStore local stack.
+# Profiles keep memory use within a 16 GB laptop: start only what a task needs.
+#
+#   core           Postgres + Valkey            (always needed for the API)
+#   streaming      Kafka                        (event bus for the local MLOps loop)
+#   mlops          MLflow                       (tracking server and registry)
+#   observability  Prometheus + Grafana + OTel  (dashboards and alerts)
+#
+#   docker compose -f infra/compose/docker-compose.yml --profile core up -d
+
+name: recommendstore
+
+services:
+  postgres:
+    image: postgres:18
+    profiles: ["core"]
+    environment:
+      POSTGRES_USER: reco
+      POSTGRES_PASSWORD: reco
+      POSTGRES_DB: reco
+    ports:
+      - "5433:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql
+      - ./postgres-init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U reco -d reco"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    shm_size: 256mb
+
+  valkey:
+    image: valkey/valkey:9
+    profiles: ["core"]
+    command: ["valkey-server", "--save", "", "--appendonly", "no", "--maxmemory", "256mb", "--maxmemory-policy", "allkeys-lru"]
+    ports:
+      - "6380:6379"
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  pgdata:
