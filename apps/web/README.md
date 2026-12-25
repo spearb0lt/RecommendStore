@@ -129,6 +129,30 @@ a neutral "other" colour rather than a generated hue, and scatter plots colour a
 groups before the rest share "Other". Every chart has a legend, a hover tooltip and a "Show data"
 table view.
 
+Four light-theme chart colours (orange, aqua, yellow, pink) are below 3:1 against the white
+background. The palette validator reports that as a warning which obliges a legend and a table
+view; both are on every chart. The dark palette is at 3:1 or better throughout.
+
+## Accessibility checks
+
+Two automated checks, and what each one covers:
+
+- `tests/unit/test_design_contrast.py` (repository root, runs in CI): computes the WCAG contrast
+  ratio for every pair of design tokens the components may combine, in both themes. Text pairs must
+  reach 4.5:1; control boundaries, the focus ring and the "photo unavailable" glyph 3:1. It also
+  scans the components for what the tokens cannot guarantee: accent text on `surface-2` (4.37:1 in
+  the light theme), translucent status fills under text, and colours written into a component
+  instead of taken from a token.
+- `e2e/a11y.spec.ts` (needs the running site, so it runs locally): axe-core's WCAG 2.x level A and
+  AA rules on 13 pages (home, department, search, product, cart, wishlist, orders, about and five
+  Lab pages), in the light and the dark theme, on the desktop and the phone project. Contrast is
+  measured on the rendered page there, which covers nested backgrounds the token test cannot see.
+
+Status badges use opaque wash tokens (`--success-wash`, `--sale-wash`, `--warning-wash`), so a
+badge has the same contrast on every surface. An automated scan finds a subset of accessibility
+problems: hover and focus states, open menus and dialogs, and screen-reader behaviour are not
+covered by it. Keyboard use is covered by `e2e/keyboard.spec.ts`.
+
 ## Assumptions about the API
 
 The API was not running while this app was built, so these are read from the contract and need

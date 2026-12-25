@@ -278,7 +278,7 @@ export function CheckoutView() {
               </p>
             ) : null}
             {submitError ? (
-              <p role="alert" className="rounded-control bg-sale/10 px-3 py-2 text-sm text-sale">
+              <p role="alert" className="rounded-control bg-sale-wash px-3 py-2 text-sm text-sale">
                 {submitError}
               </p>
             ) : null}

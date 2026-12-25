@@ -38,7 +38,7 @@ export function ProseSection({ title, children }: { title: string; children: Rea
 /** A clearly marked placeholder for a value the project owner still has to supply. */
 export function TodoPlaceholder({ children }: { children: ReactNode }) {
   return (
-    <span className="inline-flex items-center gap-2 rounded-control bg-warning/12 px-2.5 py-1 font-mono text-sm text-warning">
+    <span className="inline-flex items-center gap-2 rounded-control bg-warning-wash px-2.5 py-1 font-mono text-sm text-warning">
       <span className="font-semibold">TODO</span>
       {children}
     </span>

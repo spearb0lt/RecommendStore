@@ -86,7 +86,7 @@ export function ProductTile({
 
       <div className={cn("flex flex-1 flex-col", compact ? "mt-2.5 gap-1" : "mt-3 gap-1 sm:mt-4")}>
         <p className="truncate text-xs text-ink-3">{item.brand}</p>
-        <h3 className={cn("line-clamp-2 font-medium tracking-normal text-ink", compact ? "min-h-10 text-sm leading-5" : "min-h-10 text-sm leading-5 sm:min-h-11 sm:text-[15px] sm:leading-[22px]")}>
+        <h3 className={cn("font-medium tracking-normal text-ink", compact ? "min-h-10 text-sm leading-5" : "min-h-10 text-sm leading-5 sm:min-h-11 sm:text-[15px] sm:leading-[22px]")}>
           <Link
             href={productHref(item.id, rec)}
             data-tile-link=""
@@ -94,7 +94,10 @@ export function ProductTile({
               trackClick(item.id, rec);
               onNavigate?.();
             }}
-            className="outline-none after:absolute after:inset-0 after:rounded-tile after:content-['']"
+            // The clamp is on the link, not the heading: the link's own box is then the two visible
+            // lines. Clamped on the heading, the link's box ran on below the tile over whatever
+            // followed. Its ::after still covers the whole tile, which is its containing block.
+            className="line-clamp-2 outline-none after:absolute after:inset-0 after:rounded-tile after:content-['']"
           >
             {item.title}
           </Link>

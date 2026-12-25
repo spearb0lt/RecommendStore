@@ -14,18 +14,25 @@
   --surface-2: #ececf1;
   --ink: #111117;
   --ink-2: #3f4049;
-  --ink-3: #6b6c76;
+  --ink-3: #686973; /* 4.5:1 on every surface, surface-2 included */
   --hairline: #e8e8ec;
   --accent: #2b5cff;
   --sale: #c8321e;
-  --success: #0f7b4f;
+  --success: #0e794e;
 
   /* Supporting tokens derived from the set above. */
   --accent-ink: #ffffff; /* text on an accent fill */
   --accent-wash: #edf1ff; /* quiet accent background for selected chips */
+  --accent-hover: #2853e3; /* hover fill of the accent button: darker, so its label keeps 4.5:1 */
   --warning: #8a5a00;
+  /* Opaque status washes (the status colour at 9% on white). Opaque, so the contrast of a badge
+     does not depend on the surface it sits on. */
+  --success-wash: #e9f3ef;
+  --sale-wash: #faedeb;
+  --warning-wash: #f4f0e8;
   --field-border: #86868b; /* 3:1 boundary for form controls */
   --image-well: #f5f5f7; /* backdrop the product photo multiplies into */
+  --image-well-ink: #767781; /* the "photo unavailable" glyph: 3:1 on the well in both themes */
   --scrim: rgb(17 17 23 / 0.32);
   --pop-shadow: 0 16px 48px -12px rgb(17 17 23 / 0.18), 0 2px 10px -2px rgb(17 17 23 / 0.08);
 
@@ -59,9 +66,14 @@
 
   --accent-ink: #0b0b0f;
   --accent-wash: #1a2140;
+  --accent-hover: #6b8eff;
   --warning: #f0b955;
+  --success-wash: #132a23;
+  --sale-wash: #321a1b;
+  --warning-wash: #30271a;
   --field-border: #6e6f7a;
   --image-well: #e6e6eb; /* photos have white backgrounds: keep a light well so they stay legible */
+  --image-well-ink: #767781;
   --scrim: rgb(0 0 0 / 0.56);
   --pop-shadow: 0 16px 48px -12px rgb(0 0 0 / 0.6), 0 2px 10px -2px rgb(0 0 0 / 0.4);
 
@@ -89,11 +101,16 @@
   --color-accent: var(--accent);
   --color-accent-ink: var(--accent-ink);
   --color-accent-wash: var(--accent-wash);
+  --color-accent-hover: var(--accent-hover);
   --color-sale: var(--sale);
   --color-success: var(--success);
   --color-warning: var(--warning);
+  --color-success-wash: var(--success-wash);
+  --color-sale-wash: var(--sale-wash);
+  --color-warning-wash: var(--warning-wash);
   --color-field: var(--field-border);
   --color-well: var(--image-well);
+  --color-well-ink: var(--image-well-ink);
   --color-scrim: var(--scrim);
 
   --font-sans:

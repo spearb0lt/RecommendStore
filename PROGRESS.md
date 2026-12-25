@@ -6,7 +6,7 @@ what was measured, where the build deviated from the plan, and what is still ope
 ## Resume here
 
 Kept current so that a new session can continue without re-reading everything. Last update:
-2026-12-25, about 20:30 local.
+2026-12-25, about 21:00 local.
 
 Running in the background when this was written (a new session must check, they may have died):
 
@@ -36,11 +36,13 @@ Next steps, in order:
 2. When the GPU is free: the full-catalog RL runs and `reco rl export-presets` (commands at the end
    of `docs/rl.md`, or notebook 06 on Colab), then the `rl_<preset>` policies in
    `configs/policies.yaml` if the owner agrees to serve them ("Needs the user" item 20).
-3. Reinstall the pre-commit git hook (`uv run pre-commit install`); it was removed while agents
-   were writing files. Until then run `uv run --no-sync pre-commit run --files <files>` by hand.
+3. When `artifacts/logs/rl-owed.log` ends with `RL_OWED_DONE`: read it for failures, open the two
+   regenerated Lab documents, bring the tables and the "Not run" statements in `docs/rl.md` up to
+   date, tick only the Stage 7 sub-items the new results cover.
 4. Stage 8 remainder (containers; needs disk space), Stage 11, Stage 12.
 5. Leftovers listed as "Open" under each stage below (RecTools cross-check, image embeddings,
-   Lighthouse and contrast gates, deployment).
+   Lighthouse, visual regression, deployment). The contrast gate is done (Stage 12 note). The
+   pre-commit git hook is installed again.
 
 ## Needs the user
 
@@ -656,8 +658,8 @@ Measured by the agent, not repeated by me:
 
 Deviations and limits: canary and shadow state lives in one process (a restart forgets a rollback);
 the rollout file is read at start, there are no registry aliases; canary rollback was tested only
-with injected failing and slow policies; two monitors are missing (dead image links, memory per
-policy); `process_resident_memory_bytes` does not exist on Windows, so the memory alert cannot fire
+with injected failing and slow policies; two monitors were missing at first (added below);
+`process_resident_memory_bytes` does not exist on Windows, so the memory alert cannot fire
 there; literature references in `docs/mlops.md` are cited from memory and marked so.
 
 Unverified: Prometheus and Grafana were never started (no disk space for the images), so nothing
@@ -798,3 +800,34 @@ Also checked by hand in the browser the same evening: search, a department listi
 compare, checkout with the demo wallet through to the order page, and the light theme on the home
 page, a product page and a Lab document. Not done: a real phone or a touch device, Lighthouse, an
 automated visual-regression run, a screen reader pass.
+
+Contrast and automated accessibility rules (2026-12-25, about 21:00). Two checks were added and
+both pass:
+
+- `tests/unit/test_design_contrast.py` (14 tests, in CI): WCAG contrast of every design-token pair
+  the components may combine, both themes, plus scans of the components for combinations the
+  tokens cannot guarantee.
+- `apps/web/e2e/a11y.spec.ts`: axe-core 4.14.1, WCAG 2.x A and AA rules, 13 pages x 2 themes x
+  desktop and phone = 52 scans, all without a violation after the fixes below. The whole
+  end-to-end suite (shopping flow, keyboard, accessibility) ran afterwards: 59 passed, 2 skipped
+  (the keyboard test on the phone project), 1 timeout that was the scan's own unbounded idle wait
+  (now bounded; the 52 scans then passed in a separate run).
+
+What the checks found, all fixed:
+
+| Finding | Measured | Fix |
+|---|---|---|
+| Green, red and amber badges on a card (light theme) | 4.12:1, 4.12:1 and 4.28:1 at worst; the fill was the status colour at 12% over whatever was underneath | Opaque wash tokens per status; 4.68:1 or better on every surface |
+| Tertiary text on `surface-2` (light) | 4.42:1 | `--ink-3` `#6b6c76` to `#686973` (4.62:1) |
+| Success text on `surface-2` (light) | 4.497:1 | `--success` `#0f7b4f` to `#0e794e` (4.62:1) |
+| Accent button on hover (light) | label 4.37:1, because the hover made the fill lighter | An opaque, darker hover colour (6.11:1) |
+| "Photo unavailable" glyph | a grey written into the component, 2.6:1 | A token at 3:1 or better on the image well in both themes |
+| Product tile link on phones | the link's box ran 21 px below its tile over the pagination buttons (the two-line clamp was on the heading, not the link); axe reported the buttons as partly covered | The clamp is on the link |
+
+Limits, stated plainly: accent text on `surface-2` is 4.37:1 in the light theme and stays so (the
+accent is the owner's colour); a test forbids that combination in the components instead. Four
+light-theme chart colours are below 3:1 on white; the palette validator calls that a warning that
+needs a legend and a table view, and every chart has both. An automated scan does not cover hover
+and focus states, open menus and dialogs, or a screen reader. Still not done for the Stage 12
+"accessibility and performance pass" line, which therefore stays unticked: Lighthouse, a
+visual-regression baseline, a screen-reader pass.

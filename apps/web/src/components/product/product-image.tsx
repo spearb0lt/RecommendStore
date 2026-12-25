@@ -35,7 +35,7 @@ export function ProductImage({
         <div
           role="img"
           aria-label={alt ? `${alt} (photo unavailable)` : "Photo unavailable"}
-          className="absolute inset-0 flex items-center justify-center text-[#9a9ba6]"
+          className="absolute inset-0 flex items-center justify-center text-well-ink"
         >
           <ImageOff className="size-7" strokeWidth={1.5} aria-hidden="true" />
         </div>

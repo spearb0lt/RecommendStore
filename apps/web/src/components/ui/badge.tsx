@@ -6,9 +6,9 @@ export type Tone = "neutral" | "info" | "warning" | "success" | "danger";
 const tones: Record<Tone, string> = {
   neutral: "bg-surface-2 text-ink-2",
   info: "bg-accent-wash text-accent",
-  warning: "bg-warning/12 text-warning",
-  success: "bg-success/12 text-success",
-  danger: "bg-sale/12 text-sale",
+  warning: "bg-warning-wash text-warning",
+  success: "bg-success-wash text-success",
+  danger: "bg-sale-wash text-sale",
 };
 
 export function isTone(value: unknown): value is Tone {
