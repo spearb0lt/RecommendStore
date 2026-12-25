@@ -266,11 +266,13 @@ def build(
             ],
         ),
         ld.section(
-            "live",
-            "The live policy-selection bandit",
+            "live_code",
+            "How the live bandit works",
             "reco/bandits/live.py holds the same bandit as pure functions over a JSON state, one row of the bandit_state "
-            "table per arm. It is not wired into the request path yet. The propensity it returns is the probability the "
-            "arm was drawn with, so the choice of policy can be evaluated off-policy with ordinary IPS over a handful of arms.",
+            "table per arm. The store runs it on the surfaces named in configs/bandits.yaml: a request draws its policy "
+            "from the stored state, the arm and its probability are logged with the impression, and rewards are counted "
+            "once the attribution window has closed. The propensity is the probability the arm was drawn with, so the "
+            "choice of policy can be evaluated off-policy with ordinary IPS over a handful of arms.",
             [
                 ld.code(
                     "state = live.new_state(['for_you', 'rp3beta', 'popular'])\n"

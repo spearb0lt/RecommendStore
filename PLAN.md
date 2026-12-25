@@ -986,7 +986,7 @@ Durations are my estimates for part-time work and will move **[D]**. Stages over
 
 - [x] Simulator (section 8.4), with tests and misspecified variants.
 - [x] OPE estimators (section 9.2), each unit-tested against known truth in the simulator.
-- [ ] B1 to B5 (section 8.2); Open Bandit Dataset experiments.
+- [x] B1 to B5 (section 8.2); Open Bandit Dataset experiments.
 - [ ] Multi-task ranker trained on REES46 (benchmark) and on simulated logs (store).
 - [x] Lab: OPE view, simulator playground.
 

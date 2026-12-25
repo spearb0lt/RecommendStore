@@ -15,7 +15,7 @@ from reco.serving.engine import RecContext
 from reco.serving.policy import SURFACES
 from recoapi import schemas as S
 from recoapi.deps import Db, Me, State, rate_limit
-from recoapi.services import experiments, llm, recs
+from recoapi.services import bandit, experiments, llm, recs
 from recoapi.services.shopper import load_shopper
 from recoapi.state import AppState
 
@@ -182,6 +182,8 @@ def lab_doc(kind: str, state: State, db: Db):
     data = doc.get("data", doc)
     if kind == "experiments":  # the stored document is simulated; the live experiments are added here
         data = experiments.with_live(db, state, data)
+    if kind == "bandits":  # likewise: the stored document is simulated, the live bandit's state is added here
+        data = bandit.with_live(db, state, data)
     return {"kind": kind, "generated_at": doc.get("generated_at"), "data": data}
 
 

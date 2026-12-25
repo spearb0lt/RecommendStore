@@ -1,0 +1,16 @@
+model: multvae
+params:
+  hidden: 600
+  latent: 200
+  dropout: 0.5
+  beta_cap: 0.2
+  anneal_steps: 20000
+  lr: 0.001
+  weight_decay: 0.0
+  batch_size: 512
+  min_items: 2
+  epochs: 16
+selected_by: ndcg@10 on validation
+validation_score: 0.008002059657346636
+trials: 1
+dataset_version: 41a308703b3f

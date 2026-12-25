@@ -151,6 +151,12 @@ the UI shows a "not generated yet" state.
   exploration layer and logged with propensities; later positions follow by score and are logged with
   `sampled: false`.
 - **Lab compare logs nothing.** Its slates are not shown in the store, so they never enter the event log.
+- **The policy-selection bandit.** On a surface owned by a running selector of `configs/bandits.yaml`
+  (the shipped file gives it `home_for_you`), a logged request with no explicit policy and no running
+  experiment is served by the arm the bandit draws. `RecResponse.policy` names that arm. The impression's
+  `context_snapshot.bandit` holds `{id, arm, propensity, probabilities, algorithm, updates}`. Rewards are
+  counted by the serving process itself once an impression is older than the selector's window; there is
+  no endpoint that changes the state. Its current state is the last section of `/v1/lab/docs/bandits`.
 - **Experiments are read-only in the API.** They are defined in `configs/experiments.yaml`; the two
   endpoints report definitions (never the salt), visitors exposed per logged variant (`arms`: the
   variants, plus `holdout`, or the single arm `interleaved`), the sample-ratio check (`srm.checked`

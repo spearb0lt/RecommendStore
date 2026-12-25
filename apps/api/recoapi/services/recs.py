@@ -16,7 +16,7 @@ from reco.serving.policy import SURFACES
 from recoapi import metrics
 from recoapi.deps import Visitor
 from recoapi.models import BundleOffer
-from recoapi.services import commerce, events, experiments, llm
+from recoapi.services import bandit, commerce, events, experiments, llm
 from recoapi.services.shopper import Shopper, load_shopper
 from recoapi.state import AppState
 
@@ -130,6 +130,8 @@ def serve(
     explicit = policy_id or override
     enrolment = experiments.enrol(db, state, me, surface) if log and not explicit else None
     swap = experiments.swap_config(state, surface) if log and not explicit and not trace else None
+    # The policy-selection bandit decides only what nobody else has: no explicit policy, no experiment.
+    draw = bandit.choose(state, me, surface) if log and not explicit and enrolment is None else None
     shipping_gap = None
     if spec.scope == "shipping_gap":
         shipping_gap = commerce.dollars(commerce.price_cart(db, state, me.user).free_shipping_remaining_cents)
@@ -144,7 +146,7 @@ def serve(
         anchor_item=anchor_item,
         exclude=set(exclude or ()),
         k=(2 if spec.seed == "anchor" else 4) if is_bundle else k,
-        policy_id=explicit or (enrolment.policy_id if enrolment else None),
+        policy_id=explicit or (enrolment.policy_id if enrolment else None) or (draw.arm if draw else None),
         reward_preset=preset,
         shipping_gap=shipping_gap,
         trace=trace,
@@ -174,9 +176,14 @@ def serve(
                     )
                 )
     if log:
+        context: dict[str, Any] = {"history_len": len(shopper.history)}
+        if is_bundle:
+            context["bundles"] = [o.bundle_id for o in offers]
+        if draw is not None:  # the arm and the probability it was drawn with: the bandit's reward join key
+            context["bandit"] = draw.to_log()
         events.log_impression(
             db, state, me, slate, page_type=PAGE_OF.get(surface.split("_", 1)[0], "other"), anchor_item=anchor_item, cart=shopper.cart,
-            extra_context={"history_len": len(shopper.history), "bundles": [o.bundle_id for o in offers]} if is_bundle else {"history_len": len(shopper.history)},
+            extra_context=context,
             experiment=enrolment.tag if enrolment else None,
         )  # fmt: skip
     out = rec_response(state, slate, offers, llm_mode=llm_mode, anchor_item=anchor_item)

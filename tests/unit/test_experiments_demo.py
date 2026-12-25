@@ -172,8 +172,8 @@ def test_cli_validate_assign_and_demo(tmp_path):
     runner = CliRunner()
     res = runner.invoke(app, ["validate"])
     assert res.exit_code == 0, res.output
-    assert "aa_home_for_you" in res.output and "position swap: on" in res.output
-    res = runner.invoke(app, ["assign", "aa_home_for_you", "--visitor", "abc", "--n", "4000"])
+    assert "aa_home_trending" in res.output and "position swap: on" in res.output
+    res = runner.invoke(app, ["assign", "aa_home_trending", "--visitor", "abc", "--n", "4000"])
     assert res.exit_code == 0 and "abc: " in res.output and "mismatch = False" in res.output
     assert runner.invoke(app, ["assign", "no_such_experiment"]).exit_code != 0
     res = runner.invoke(app, ["demo", "--scale", "0.02", "--seed", "3", "--out", str(tmp_path)])

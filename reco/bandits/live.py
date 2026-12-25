@@ -124,11 +124,16 @@ def choose(
         if rng is None:
             raise ValueError("pass u or rng: the bandit keeps no random state of its own")
         u = float(rng.random())
-    probs = probabilities(state, floor, n_draws)
+    return draw(probabilities(state, floor, n_draws), u)
+
+
+def draw(probs: Mapping[str, float], u: float) -> Choice:
+    """Draw an arm from a probability vector with one uniform number. A serving process computes the
+    vector once per state (`probabilities`) and calls this per request."""
     names = list(probs)
     cdf = np.cumsum([probs[a] for a in names])
     arm = names[min(int(np.searchsorted(cdf, u * cdf[-1], side="right")), len(names) - 1)]
-    return Choice(arm, probs[arm], probs)
+    return Choice(arm, float(probs[arm]), dict(probs))
 
 
 def update(

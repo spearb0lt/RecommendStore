@@ -29,10 +29,8 @@ Next steps, in order:
 2. Verify and commit the Stage 7 and multi-task ranker work when the agents report; mount their
    commands in `reco/cli.py`, register their Lab documents (`DOC_KINDS` in
    `apps/api/recoapi/routers/lab.py`, `apps/web/src/lib/lab.ts`).
-3. Stage 6 leftover: wire the live policy-selection bandit into `services/recs.py` (steps are in
-   the Stage 6 note; it must respect experiments, which already choose the policy there).
-4. Stage 8 (MLOps stack; needs disk space), Stage 11, Stage 12.
-5. Leftovers listed as "Open" under each stage below (pre-commit config, RecTools cross-check,
+3. Stage 8 (MLOps stack; needs disk space), Stage 11, Stage 12.
+4. Leftovers listed as "Open" under each stage below (pre-commit config, RecTools cross-check,
    end-to-end browser test, image embeddings, deployment).
 
 ## Needs the user
@@ -54,8 +52,8 @@ Next steps, in order:
 | 13 | LLM choices: default Anthropic model, provider order, OpenRouter model, daily budget, default mode | They decide what your keys are spent on. Current defaults are in `configs/llm.yaml`: mode `off`, 600 requests a day, free tiers first | Any time |
 | 14 | Key variable names for the nine providers without a key | The names I chose are listed in `docs/llm.md`; a key under a different name will not be found | When you add a key |
 | 15 | 76 catalog items have no interaction at all | They can only be reached by content models; keep them or drop them at the next data build | Any time |
-| 16 | Live experiment defaults in `configs/experiments.yaml` | It ships a running A/A test on the home feed (both arms serve the same policy, so no shopper sees a difference) and a position-bias intervention that swaps two adjacent items on 10% of rail impressions. Both are what PLAN 9.3 asks for; set `status: draft` or `enabled: false` if you do not want them on the public site | Before the public launch |
-| 17 | Simulator and bandit choices | Whether the simulated world should leave out the test period; which shop the funnel rates are calibrated on (now a REES46 sample); the traffic floor, discount and surfaces of the live policy-selection bandit | Before the bandit goes live |
+| 16 | Live experiment defaults in `configs/experiments.yaml` | It ships a running A/A test on the trending rail (both arms serve the same policy, so no shopper sees a difference) and a position-bias intervention that swaps two adjacent items on 10% of rail impressions. Both are what PLAN 9.3 asks for; set `status: draft` or `enabled: false` if you do not want them on the public site | Before the public launch |
+| 17 | Simulator and bandit choices | Whether the simulated world should leave out the test period; which shop the funnel rates are calibrated on (now a REES46 sample); the live policy-selection bandit's surface (now the home feed), arms (now including plain popularity, which at the 5% floor serves a weaker feed to one visit in twenty), floor and half-life, all in `configs/bandits.yaml`; set `status: off` to switch it off | Before the public launch |
 
 ## Decisions log
 
@@ -403,9 +401,32 @@ item-item models here, the reverse of the order on real held-out data (Stage 2 a
 The cause has not been investigated; the simulator's assumed taste model is the likely one, so
 this says something about the simulator and nothing about the models.
 
-Open: the policy-selection bandit is not yet live in the API (the hook points are `serve()` in
-`apps/api/recoapi/services/recs.py` for the draw and a periodic job for the reward update; state
-table `bandit_state` exists); the multi-task ranker.
+**The policy-selection bandit is live** (`configs/bandits.yaml`, `reco/bandits/config.py`,
+`apps/api/recoapi/services/bandit.py`). The shipped selector owns the home feed with five arms
+(hybrid, hybrid + MMR, hybrid + calibration, RP3beta alone, most popular as the weak arm),
+Thompson sampling, a 5% floor per arm, a half-life of 2,000 observations, and a click on the rail
+within 30 minutes as the reward. Precedence on a surface: an explicit Lab choice, then a running
+experiment, then the bandit, then the default; crawlers and internal requests get no draw. The
+arm and the probability it was drawn with go into the impression. There is no separate job: a
+serving process counts the impressions whose window has closed at most every 30 seconds, in its
+own transaction with the arm rows locked, so nothing is counted twice. The shipped A/A test moved
+from the home feed to the trending rail to make room.
+
+Verified: 16 unit and 7 integration tests (the draw and its logged probability; rewards counted
+once and moving the probabilities to 95% / 5% when only one arm is ever clicked; the attribution
+window; forgetting; precedence; a failed settlement does not fail the request; the live Lab
+section), also against the local Postgres. On the running API fourteen requests with a browser
+user agent were served by all five arms, the draws and propensities are in `events_impression`,
+and `bandit_state` holds five rows. Those fourteen requests were mine, not visitors', and will be
+counted as unclicked impressions in the local database.
+
+Limits: the state is learned per request, not per visitor, so one visitor can see different
+policies on two visits; with several serving processes each re-reads the state every 30 seconds,
+so a new observation reaches the others with that delay; the reward of an impression is fixed
+when its window closes, a later purchase is not added. Whether the home feed, these arms, the
+floor and the half-life are the right choices is listed under "Needs the user".
+
+Open: the multi-task ranker (an agent is building it).
 
 ### Stage 9: Experimentation platform (2026-12-25)
 

@@ -1,0 +1,34 @@
+# Live bandits: which policy serves a request, learned from what shoppers do next.
+#
+# A selector owns one surface. On every logged request of that surface it draws one of its arms
+# (each a policy from configs/policies.yaml) and logs the probability it was drawn with. Clicks
+# attributed to the request are the reward. Precedence on a surface: an explicit policy choice in
+# the Lab, then a running experiment (configs/experiments.yaml), then the selector, then the
+# surface default. Crawlers and internal requests are never given a draw.
+#
+#   status              running | off
+#   algorithm           thompson | exp3
+#   floor               probability every arm keeps, so no arm is ever impossible (at most 1 / arms)
+#   half_life_updates   observations after which old evidence counts half; leave out to never forget
+#   reward              engagement (a click on the rail) | conversion (click, add to cart, purchase)
+#   window_minutes      how long an impression waits for its outcomes before it is counted
+#   refresh_seconds     how often a serving process re-reads the state and settles new outcomes
+#
+# Design and formulas: reco/bandits/live.py. What it has learned: the Bandits page of the Lab.
+
+policy_selection:
+  home_feed:
+    name: Which recommender serves the home feed
+    description: >
+      Five ways to fill "Picked for you": the hybrid pipeline, the same with a diversity re-ranker,
+      the same with calibration to the shopper's category mix, one item-to-item model alone, and
+      plain popularity as the weak arm a working bandit should starve.
+    surface: home_for_you
+    status: running
+    algorithm: thompson
+    arms: [for_you, for_you_mmr, for_you_calibrated, rp3beta, popular]
+    floor: 0.05
+    half_life_updates: 2000
+    reward: engagement
+    window_minutes: 30
+    refresh_seconds: 30

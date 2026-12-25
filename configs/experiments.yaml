@@ -33,18 +33,19 @@ position_bias:
     - empty_state
 
 experiments:
-  aa_home_for_you:
-    name: A/A test on the home feed
+  aa_home_trending:
+    name: A/A test on the trending rail
     description: >
       Both arms serve the surface's default policy. Nothing a shopper sees depends on the arm. It
       exercises assignment, exposure logging and the sample-ratio check on real requests, and its
-      metric table should show no difference.
-    surfaces: [home_for_you]
+      metric table should show no difference. It runs on the trending rail because the home feed
+      belongs to the policy-selection bandit (configs/bandits.yaml).
+    surfaces: [home_trending]
     status: running
     salt: aa-2026-12
     variants:
-      - {name: control, policy: for_you, weight: 1}
-      - {name: treatment, policy: for_you, weight: 1}
+      - {name: control, policy: trending, weight: 1}
+      - {name: treatment, policy: trending, weight: 1}
     primary_metric: ctr
     guardrails: [latency_ms, fallback_rate]
     planned_units: 2000
@@ -53,7 +54,8 @@ experiments:
     name: Hybrid against hybrid + MMR on the home feed
     description: >
       Does trading some relevance for variety (maximal marginal relevance) change click-through on
-      the personalised feed? A draft: it takes over home_for_you when the A/A test is stopped.
+      the personalised feed? A draft: while it runs it takes home_for_you over from the bandit,
+      because an experiment has precedence over a bandit on the same surface.
     surfaces: [home_for_you]
     status: draft
     salt: mmr-2026-12

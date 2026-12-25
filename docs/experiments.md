@@ -46,9 +46,13 @@ tolerantly, drops a broken definition, logs why and lists it under `problems` in
 An experiment never changes a surface's default policy. A visitor outside every experiment gets the
 default. A change to the file takes effect when the API process restarts.
 
-Shipped definitions: `aa_home_for_you` is **running**, an A/A test whose two arms both serve the
-default policy of `home_for_you`, so no shopper sees anything different; `hybrid_vs_mmr_home` and
+Shipped definitions: `aa_home_trending` is **running**, an A/A test whose two arms both serve the
+default policy of `home_trending`, so no shopper sees anything different; `hybrid_vs_mmr_home` and
 `similar_interleave_pdp` are drafts.
+
+Precedence on a surface: an explicit policy choice in the Lab, then a running experiment, then the
+policy-selection bandit (`configs/bandits.yaml`, which owns `home_for_you`), then the surface
+default. A draft experiment on the bandit's surface takes it over for as long as it runs.
 
 ## 2. Assignment and exposure
 

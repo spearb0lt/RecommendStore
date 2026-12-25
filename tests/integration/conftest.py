@@ -16,6 +16,7 @@ def api(tiny_ds, tiny_frames, tiny_catalog, tiny_engine, tmp_path):
     from recoapi.settings import Settings
     from recoapi.state import PersonaData
 
+    from reco.bandits.config import SelectorBook
     from reco.data.store import VAL
     from reco.experiments.config import ExperimentBook
 
@@ -56,7 +57,7 @@ def api(tiny_ds, tiny_frames, tiny_catalog, tiny_engine, tmp_path):
         state_overrides={
             "personas": personas,
             "lab_dir": tmp_path,
-            "extras": {"experiments": ExperimentBook()},
+            "extras": {"experiments": ExperimentBook(), "bandits": SelectorBook()},
         },
     )
     with TestClient(app, headers={"user-agent": "pytest-browser"}) as client:
