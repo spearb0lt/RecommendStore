@@ -521,3 +521,12 @@ pages: no hydration error.
 
 Open: the optional persona simulator (not built); the owner decisions in "Needs the user"
 items 13 and 14.
+
+### Stage 12: Polish and launch (started 2026-12-25)
+
+Written so far: `docs/architecture.md` (the shape of the system, a request step by step, a
+component map of the library, the API and the web app, the rules the code holds to and where each
+is enforced, the main decisions with their reasons, what runs where, what is not built). Every
+statement in it was checked against the code when it was written; the parts still in progress are
+marked. Open: the README in its final form (it needs the final result tables), model cards as
+documents, the demo video, the accessibility and performance pass, the clean-clone run.

@@ -69,8 +69,11 @@ configs/         policy and model configuration
 infra/           Docker Compose, dashboards
 notebooks/       Colab notebooks for GPU jobs
 tests/           unit and integration tests
-docs/            API contract, data card, model cards
+docs/            architecture, API contract, data card, experiments, LLM layer
 ```
+
+How the parts fit together, the rules the code holds to and the reasons for the main decisions:
+[docs/architecture.md](docs/architecture.md).
 
 ## Data and licence
 
