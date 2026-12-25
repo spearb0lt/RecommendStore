@@ -120,6 +120,32 @@ def test_position_bias_demo(results):
     assert pb["designated"] / pb["impressions"] == pytest.approx(pb["rate"], abs=0.01)
 
 
+def test_position_model_demo(results):
+    """At this scale the regression has 25 rounds and is not converged; the order of the methods
+    already holds."""
+    pm = results["position_model"]
+    by_key = {lg["key"]: lg for lg in pm["logging"]}
+    assert list(by_key) == ["greedy", "store", "shuffled"] and by_key["greedy"]["explore"] is None
+    assert by_key["store"]["explore"] == {
+        "temperature": 1.2,
+        "epsilon": 0.02,
+        "pool": 60,
+        "pool_per_slot": 4.0,
+    }
+    for key in ("greedy", "store"):
+        err = by_key[key]["max_abs_error"]
+        assert err["by_features"] < err["by_item"] - 0.01 < err["naive"]
+        rel = by_key[key]["relevance_by_position"]
+        assert rel[0] > rel[-1] + 0.2  # the confounding is there
+    flat = by_key["shuffled"]
+    assert max(flat["max_abs_error"][m] for m in ("naive", "by_item", "by_features")) < 0.04
+    assert abs(flat["relevance_by_position"][0] - flat["relevance_by_position"][-1]) < 0.02
+    store = by_key["store"]
+    assert store["quality_only"]["max_abs_error"] > store["max_abs_error"]["by_features"] + 0.015
+    assert store["plain_impressions"] + store["designated"] == pm["impressions"]
+    assert all(lg["curves"][m][0] == 1.0 for lg in pm["logging"] for m in lg["curves"])
+
+
 def test_the_lab_document_is_well_formed_and_labelled_simulated(results, tmp_path):
     doc = labdoc.build_document(results)
     assert doc["kind"] == "experiments" and doc["generated_at"].endswith("Z")
@@ -127,7 +153,9 @@ def test_the_lab_document_is_well_formed_and_labelled_simulated(results, tmp_pat
     assert {"label": SIMULATED_LABEL, "tone": "warning"} in data["badges"]
     assert data["title"] and data["summary"] and all(b["tone"] in TONES for b in data["badges"])
     ids = [s["id"] for s in data["sections"]]
-    assert ids == ["overview", "aa", "peeking", "interleaving", "srm", "position_bias", "method"]
+    assert ids == [
+        "overview", "aa", "peeking", "interleaving", "srm", "position_bias", "position_model", "method",
+    ]  # fmt: skip
     kinds = set()
     for sec in data["sections"]:
         assert sec["title"] and sec["text"] and sec["blocks"]

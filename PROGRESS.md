@@ -1233,6 +1233,50 @@ pages: no hydration error.
 Open: the optional persona simulator (not built); the owner decisions in "Needs the user"
 items 13 and 14.
 
+### Stage 11: Research extras (started 2026-12-26, open-ended)
+
+**Semantic IDs and generative retrieval.** Code, tests, notebook 05 and the policy `semantic_ids`
+(local profile only; the Lab lists it as "Not loaded on this deployment" until the model is saved)
+are in. The first training run was still going when this was written; results go to
+`docs/semantic-ids.md` section 4 and here. Not ticked.
+
+**A learned position-bias model (2026-12-26, simulated data).** The swap intervention of Stage 9
+measures the examination curve by moving tiles. This fits the same click model to the impressions
+nothing touched: `reco/experiments/position_model.py` has the standard EM (one relevance per item)
+and the regression-based EM of Wang et al., WSDM 2018 (relevance a boosted-tree function of
+features), both written from the paper's equations 1 and 2 and Algorithm 1, which were read from
+the PDF on that day. `simulate_personal_log` is the world it is checked on: a ranker that
+personalises, slates drawn by the store's own exploration rule (`draw_orders`, tested against
+`slate_log_prob`), the swap on a tenth of the impressions.
+
+Measured, 200,000 impressions per way of filling the slate, true curve 1 / position, largest gap
+over eight positions (`reco experiments demo`, seed 20261225):
+
+| How the slate is filled | Click rate | EM per item | Regression-based EM | Swap (20,000 designated) |
+|---|---|---|---|---|
+| Top of the ranking (never served) | 0.087 | 0.072 | 0.006 | 0.038 |
+| The store's exploration rule | 0.065 | 0.054 | 0.005 | 0.014 |
+| Uniformly shuffled | 0.004 | 0.003 | 0.006 | 0.062 |
+
+- Per item the fit is wrong under a personalised ranker, by almost as much as raw click rates:
+  an item sits higher for the shoppers who like it more. With the ranker's features it is right.
+  With one of the two features withheld it is off by 0.054 again. So the condition is that the
+  features hold what the slate was ordered by; the store logs exactly that
+  (`impressions.candidates`).
+- Two things had to be found out. With a free scale the regression drifted along the
+  `theta * gamma` ridge and was biased by 0.011 even on shuffled slates; fixing `theta_1 = 1`
+  removed it. And it converges slowly: the first version stopped after 20 rounds with the tail of
+  the curve 0.02 too low; 10 trees a round and up to 100 rounds reach 0.001 to 0.006.
+- Deviations from the paper, both stated in `docs/experiments.md` 5.1: `theta_1` fixed at 1, and
+  an explicit stopping rule. 10 trees a round is this project's choice (the paper gives depth 3
+  and shrinkage 0.2 only).
+- Tests: `tests/unit/test_position_model.py` (7) and one more in `test_experiments_demo.py`. The
+  Lab's Experiments page has the new section and an overview tile; the document takes 164 s to
+  build instead of about 40.
+- Open: not fitted to the live log (too few impressions); no interval; nothing reads the learned
+  curve yet (no debiased training or evaluation step). Ticked as a sub-item; MIPS beyond the
+  48,000-item catalog and constrained RL are not started.
+
 ### Stage 12: Polish and launch (started 2026-12-25)
 
 Written so far: `docs/architecture.md` (the shape of the system, a request step by step, a

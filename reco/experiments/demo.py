@@ -6,6 +6,8 @@
     interleaving  power of an A/B test against team-draft interleaving at equal traffic
     srm           the sample-ratio alarm fires on a broken split and stays quiet on a fair one
     position_bias swap interventions recover a known examination curve; click rates by position do not
+    position_model the same curve learned from untouched impressions: by item it is wrong under a
+                  personalised ranker, by the ranker's own features it is right
 
 `run_demo(seed)` returns plain numbers; `reco.experiments.labdoc` turns them into the Lab document.
 Each demonstration draws from its own child of the seed, so the numbers of one do not depend on the
@@ -22,11 +24,13 @@ from typing import Any
 import numpy as np
 from scipy import stats as sps
 
+from reco.experiments import position_model as pm
 from reco.experiments import simulate as sim
 from reco.experiments import stats as st
 from reco.experiments.assignment import assign_many
 from reco.experiments.config import Experiment, Variant
 from reco.experiments.position_bias import SwapCounts, examination_curve
+from reco.explore.sampler import ExploreConfig
 
 SEED = 20261225
 ALPHA = 0.05
@@ -436,16 +440,100 @@ def demo_position_bias(rng: np.random.Generator, scale: float = 1.0) -> dict[str
     }
 
 
+# ------------------------------------------------------------------ position bias, learned
+
+LOGGING = (
+    ("greedy", "Top of the ranking, no exploration (never served)", None),
+    ("store", "The store's exploration rule", ExploreConfig()),
+    ("shuffled", "Uniformly shuffled", ExploreConfig(temperature=5.0, epsilon=1.0)),
+)
+
+
+def demo_position_model(rng: np.random.Generator, scale: float = 1.0) -> dict[str, Any]:
+    """The examination curve learned from impressions no intervention touched, under three ways of
+    filling a slate from a personalised ranker's scores. Four estimates of the same known curve:
+    click rate by position, EM with one relevance per item, regression-based EM on the ranker's
+    features, and (from the designated tenth of the traffic) the swap intervention. Under the store's
+    rule the regression is fitted a second time with the taste column withheld: features that leave
+    out something the ranker ranked by must fail the way the item identifier does."""
+    n = max(20_000, round(200_000 * min(scale, 1.0)))
+    k, eta, rate_ = 8, 1.0, 0.10
+    rounds = 100 if scale >= 1.0 else 25
+    out: dict[str, Any] = {"impressions": n, "k": k, "eta_true": eta, "rate": rate_, "rounds": rounds}
+    logging: list[dict[str, Any]] = []
+    for key, label, explore in LOGGING:
+        log = sim.simulate_personal_log(rng, n, k=k, eta=eta, explore=explore, rate=rate_)
+        truth = log.examination / log.examination[0]
+        plain = ~log.designated
+        clicks = log.clicks[plain]
+        pos = np.broadcast_to(np.arange(k), clicks.shape)
+        by_item = pm.em_identifiers(*pm.count_table(log.item[plain], pos, clicks, log.n_items, k))
+        x = log.features[plain].reshape(-1, log.features.shape[2])
+        by_features, relevance = pm.regression_em(
+            x, pos.ravel(), clicks.ravel(), k, rounds=rounds, seed=int(rng.integers(0, 2**31 - 1))
+        )
+        d = log.designated
+        swap = examination_curve(
+            SwapCounts.from_arrays(log.pair[d], log.swapped[d], log.clicks[d], k - 1), ALPHA
+        )
+        curves = {
+            "naive": pm.naive_curve(clicks),
+            "by_item": by_item.relative,
+            "by_features": by_features.relative,
+            "swap": np.asarray(swap.relative),
+        }
+        # how well the learned relevance matches the truth where it matters for ranking: by tenth of its own value
+        predicted, actual = relevance.predict(x), log.relevance[plain].ravel()
+        tenth = np.argsort(np.argsort(predicted, kind="stable"), kind="stable") * 10 // len(predicted)
+        gap = [float(abs(predicted[tenth == b].mean() - actual[tenth == b].mean())) for b in range(10)]
+        entry: dict[str, Any] = {}
+        if key == "store":
+            partial, _ = pm.regression_em(
+                x[:, :1], pos.ravel(), clicks.ravel(), k, rounds=rounds, seed=int(rng.integers(0, 2**31 - 1))
+            )
+            entry["quality_only"] = {
+                "relative": [float(v) for v in partial.relative],
+                "max_abs_error": float(np.abs(partial.relative - truth).max()),
+                "rounds_used": partial.iterations,
+            }
+        logging.append(
+            entry
+            | {
+                "key": key,
+                "label": label,
+                "explore": explore.to_json() if explore else None,
+                "truth": [float(v) for v in truth],
+                "curves": {name: [float(v) for v in c] for name, c in curves.items()},
+                "max_abs_error": {name: float(np.abs(c - truth).max()) for name, c in curves.items()},
+                "relevance_by_position": [float(v) for v in log.relevance[plain].mean(axis=0)],
+                "plain_impressions": int(plain.sum()),
+                "designated": int(d.sum()),
+                "rounds_used": by_features.iterations,
+                "converged": by_features.converged,
+                "last_step": by_features.trace[-1],
+                "log_likelihood": {
+                    "by_item": by_item.log_likelihood,
+                    "by_features": by_features.log_likelihood,
+                },
+                "relevance_gap": float(max(gap)),
+            }
+        )
+    out["logging"] = logging
+    return out
+
+
 # ------------------------------------------------------------------ all of it
 
-DEMOS = ("aa", "power", "cuped", "peeking", "interleaving", "srm", "position_bias")
+DEMOS = ("aa", "power", "cuped", "peeking", "interleaving", "srm", "position_bias", "position_model")
 
 
 def run_demo(seed: int = SEED, scale: float = 1.0) -> dict[str, Any]:
-    """Every demonstration, each on its own child of `seed`. About a minute at scale 1."""
+    """Every demonstration, each on its own child of `seed`. About four minutes at scale 1, most of
+    it the learned position model."""
     fns = {
         "aa": demo_aa, "power": demo_power, "cuped": demo_cuped, "peeking": demo_peeking,
         "interleaving": demo_interleaving, "srm": demo_srm, "position_bias": demo_position_bias,
+        "position_model": demo_position_model,
     }  # fmt: skip
     children = np.random.SeedSequence(seed).spawn(len(DEMOS))
     out: dict[str, Any] = {"seed": seed, "scale": scale, "alpha": ALPHA, "seconds": {}}

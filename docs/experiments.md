@@ -276,10 +276,83 @@ explicitly. `reco experiments position-bias` estimates the curve from the live l
 `artifacts/experiments/`; `ExaminationCurve.weights(positions, clip=20)` gives the inverse-examination
 weights.
 
+### 5.1 The same curve learned from ordinary clicks
+
+The swap costs a little relevance on the impressions it touches. Wang et al. 2018 (the paper above,
+section 4.3, read on 2026-12-26) fit the same click model to untouched impressions by
+expectation-maximisation, and `reco/experiments/position_model.py` implements both of their
+algorithms. With hidden variables E (examined) and R (relevant), `theta_k = P(E=1 | k)` and
+`gamma = P(R=1)`:
+
+- expectation step (their equation 1): after a click both are 1; after no click
+  `P(E=1) = theta_k (1 - gamma) / (1 - theta_k gamma)` and
+  `P(R=1) = (1 - theta_k) gamma / (1 - theta_k gamma)`;
+- maximisation step (their equation 2): `theta_k` is the mean of `P(E=1)` over the impressions at
+  position `k`;
+- `em_identifiers`, the standard EM: `gamma` is one number per key (per item here), the mean of
+  `P(R=1)` over that key's impressions. It runs on a table of impressions and clicks per
+  (key, position), which is its sufficient statistic;
+- `regression_em`, their Algorithm 1: `gamma = sigmoid(F(x))` for a feature vector `x`. Each round
+  draws a binary label from `P(R=1)` for every impression and adds boosted trees to `F` on those
+  labels, starting from the current `F` (LightGBM; depth 3 and shrinkage 0.2 as in the paper; 10
+  trees a round, which the paper does not state).
+
+Two choices here are not from the paper. `theta_1` is fixed at 1: only the product
+`theta * gamma` is identified, and with a free scale the fit drifted along that ridge and a
+relevance that should have exceeded 1 saturated. And the stopping rule (the curve moved by less
+than 0.0002 for three rounds in a row, at most 100 rounds), because the paper says only "until
+convergence". Convergence is slow, since the trees follow a target that moves with them: on 2.2
+million rows, 3 trees a round needed about 300 rounds to come within 0.002 of the true curve and 10
+trees a round about 100; stopped after 20 rounds the tail of the curve was still 0.02 too low.
+
+**When it is right.** The model separates position from relevance only if the two are independent
+given what `gamma` may depend on. The paper states the weak form: the standard EM "requires that a
+document for a query appears in multiple positions", regression only that "similar feature vectors
+appear in different positions". For a recommender the sharper statement is this project's reading,
+checked below and not taken from the paper: one `gamma` per item is wrong whenever the ranker
+personalises (it shows an item higher to the shoppers who like it more), and a `gamma` over features
+is right when the features are what the slate was ordered by, since position then depends on the
+item through nothing else.
+
+**The check** (simulated; `demo_position_model`, in the Lab document). A catalog of 2,000 items;
+relevance is `sigmoid(-1.5 + quality[item] + taste[shopper, item])`; the ranker knows the quality
+and sees the taste with noise, and its score is their sum; 24 candidates a request, a slate of 8,
+true curve `1 / position`, 200,000 impressions for each way of filling the slate, of which a tenth
+are designated for the swap and left out of the three learned columns. Largest gap to the true
+curve over the eight positions:
+
+| How the slate is filled | Click rate by position | EM, one relevance per item | Regression-based EM | Swap (the designated tenth) |
+|---|---|---|---|---|
+| Top of the ranking, no exploration (never served) | 0.087 | 0.072 | 0.006 | 0.038 |
+| The store's exploration rule (temperature 1.2, floor 0.02) | 0.065 | 0.054 | 0.005 | 0.014 |
+| Uniformly shuffled | 0.004 | 0.003 | 0.006 | 0.062 |
+
+- Per item the curve is too steep by almost as much as the raw click rates, wherever the order
+  carries information; it is right only when the order is shuffled, where nothing needs
+  correcting.
+- With the ranker's two features the regression-based fit is within 0.006 everywhere, on nine
+  times the impressions the swap gets. The swap is unbiased, but at 20,000 designated impressions
+  its largest error was three to ten times larger (0.014 to 0.062; with 100,000 designated it was
+  0.018, section 6).
+- The condition is the features, not the exploration: with the taste column withheld the same
+  regression under the store's rule is off by 0.054, like the per-item fit. With both features it
+  is right even without exploration, because the other candidates of a request move an item up
+  and down the list.
+- The learned relevance is calibrated to within 0.012 (impressions cut into tenths by learned
+  relevance; largest difference between the mean learned and the mean true relevance of a tenth).
+
+**What this means for the store.** Every impression is logged with the pool its slate was drawn
+from and each candidate's score (`impressions.candidates`), and the exploration layer orders by
+nothing else, so those qualify as features. **It has not been run on the live log**: there are too
+few impressions for either method. The swap stays the reference, because its answer does not
+depend on having the right features; the learned model is the way to get a curve on rails where the
+swap is off (bundles, listings, search), which is untested.
+
 ## 6. The demonstrations
 
-`uv run reco experiments demo` writes `artifacts/lab/experiments.json` (about 40 seconds, seed
-20261225, every demonstration on its own child seed, so the document is reproducible). All of it
+`uv run reco experiments demo` writes `artifacts/lab/experiments.json` (164 seconds on the laptop
+while a model was training, most of it the learned position model; seed 20261225, every
+demonstration on its own child seed, so the document is reproducible). All of it
 is simulated. Headline numbers of the shipped seed:
 
 | Demonstration | Result |
@@ -291,6 +364,7 @@ is simulated. Headline numbers of the shipped seed:
 | Interleaving against A/B | 80% power at about 760 against 4,470 visitors (5.9 times) |
 | Sample-ratio alarm | false alarms 0.02% to 0.08% on a fair split; a 52/48 split is caught 69% of the time at 10,000 visitors and always at 50,000 |
 | Position bias | examination curve recovered within 0.018; naive curve off by 0.137 |
+| Position bias, learned without swaps | under the store's exploration rule: regression-based EM within 0.005, one relevance per item off by 0.054, click rates off by 0.065 |
 | Sample size, 3.0% to 3.6% conversion | 13,911 visitors per arm |
 
 ## 7. Commands and endpoints
@@ -328,4 +402,8 @@ section "Live experiments (real visitors, illustrative only)" built from the eve
 - Bundle and listing surfaces can run A/B experiments but not interleaving or the position swap.
 - The swap assumes the position-based model. It estimates examination relative to position 1 for
   the first `top_k` positions only.
+- The learned position model (5.1) assumes the same click model and, on top, that its features
+  hold everything the slate was ordered by. It has been checked on one simulated world only, has
+  no interval, and has not been fitted to the live log. Its curve is not used anywhere yet: no
+  training or evaluation step reads it.
 - Traffic: none of the live numbers mean anything at this store's scale.

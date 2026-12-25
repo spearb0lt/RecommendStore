@@ -1065,6 +1065,9 @@ Durations are my estimates for part-time work and will move **[D]**. Stages over
 - [ ] **Semantic IDs and generative retrieval (TIGER)**: quantise content embeddings into code tuples and train a sequence model to generate the next item's codes. Snap's GRID implements it on Amazon categories **[V]**; its licence is unverified **[U]**. Compare honestly against SASRec: a 2026 reproducibility study finds no semantic-ID design is universally best **[V]**.
 - [ ] **HSTU** (Meta, ICML 2024) on Colab; the repository asks for a 24 GB GPU **[V]**.
 - [ ] A learned position-bias model; MIPS at catalog scale; constrained RL.
+  - [x] A learned position-bias model: the standard EM and the regression-based EM of Wang et al. (WSDM 2018), checked on simulated logs against the known curve and the swap intervention (`reco/experiments/position_model.py`, `docs/experiments.md` 5.1, Lab page Experiments). Not fitted to the live log (too few impressions).
+  - [ ] MIPS at catalog scale. Exact search and HNSW over the item vectors are already measured on the 48,000-item catalog (`reco serve export-faiss`, Stage 5); nothing larger has been tried.
+  - [ ] Constrained RL.
 - [ ] A technical report or blog series.
 
 **Exit:** each extra is a self-contained notebook or module with a results table against the existing zoo.

@@ -45,6 +45,9 @@ def demo(
         f"52/48 flagged at 20,000 visitors    {srm['detect']['0.52'][srm['grid'].index(20_000)]['value']:.4f}"
     )
     typer.echo(f"examination curve, largest error    {pb['max_abs_error']:.4f}")
+    learned = next(lg for lg in results["position_model"]["logging"] if lg["key"] == "store")["max_abs_error"]
+    typer.echo(f"learned curve, regression-based EM  {learned['by_features']:.4f}")
+    typer.echo(f"learned curve, one value per item   {learned['by_item']:.4f}")
     typer.echo(f"wrote {path} in {sum(results['seconds'].values()):.0f} s")
 
 

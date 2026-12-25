@@ -527,6 +527,91 @@ def _position(r: dict[str, Any]) -> dict[str, Any]:
     )
 
 
+def _position_model(r: dict[str, Any]) -> dict[str, Any]:
+    pm = r["position_model"]
+    by_key = {lg["key"]: lg for lg in pm["logging"]}
+    store, greedy = by_key["store"], by_key["greedy"]
+    pos = list(range(1, pm["k"] + 1))
+    rows = [
+        {
+            "logging": lg["label"],
+            "naive": lg["max_abs_error"]["naive"],
+            "by_item": lg["max_abs_error"]["by_item"],
+            "by_features": lg["max_abs_error"]["by_features"],
+            "swap": lg["max_abs_error"]["swap"],
+            "rounds": lg["rounds_used"],
+            "gap": lg["relevance_gap"],
+        }
+        for lg in pm["logging"]
+    ]
+    part = store["quality_only"]
+    return section(
+        "position_model",
+        "Position bias: the same curve learned from ordinary clicks",
+        "The swap costs a little relevance on the impressions it touches. The curve can also be fitted to the "
+        "impressions nothing touched, by expectation-maximisation on the same click model (Wang, Golbandi, "
+        "Bendersky, Metzler and Najork, 2018): a click means examined and relevant; a non-click splits its blame "
+        "between the position and the item in proportion to the current estimates, and the estimates are updated "
+        "from those shares. What the relevance is allowed to depend on decides whether this works. With one "
+        "number per item it does not here, because this ranker personalises: it shows an item higher to the "
+        "shoppers who like it more, so within one item the higher impressions are also the more relevant ones. "
+        "With the relevance a boosted-tree function of the features the ranker ranked by (their regression-based "
+        "EM), position tells nothing more about relevance once the features are known, and the fit is right.\n\n"
+        f"Three ways of filling the slate from the same ranker, {pm['impressions']:,} impressions each, true curve "
+        f"1 / position. Under the store's exploration rule the regression-based fit is within "
+        f"{store['max_abs_error']['by_features']:.3f} of the truth at every position; one relevance per item is off by "
+        f"{store['max_abs_error']['by_item']:.3f}, little better than the click rate by position "
+        f"({store['max_abs_error']['naive']:.3f}).",
+        [
+            line(
+                "Examination relative to position 1, under the store's exploration rule",
+                "Position",
+                "Relative examination",
+                [
+                    series("Truth", pos, store["truth"]),
+                    series(
+                        "Regression-based EM on the ranker's features", pos, store["curves"]["by_features"]
+                    ),
+                    series("EM with one relevance per item", pos, store["curves"]["by_item"]),
+                    series("Click rate by position", pos, store["curves"]["naive"]),
+                ],
+            ),
+            table(
+                [
+                    ("logging", "How the slate is filled", "text"),
+                    ("naive", "Click rate by position", "number"),
+                    ("by_item", "EM, one relevance per item", "number"),
+                    ("by_features", "Regression-based EM", "number"),
+                    ("swap", "Swap intervention", "number"),
+                    ("rounds", "EM rounds", "integer"),
+                    ("gap", "Relevance gap", "number"),
+                ],
+                rows,
+                title="Largest gap to the true curve over the eight positions",
+                caption="The three learned columns use the nine tenths of the impressions that were not designated; the "
+                "swap column uses the designated tenth, so it is unbiased but noisier at this size. Relevance gap: "
+                "the impressions are cut into tenths by the relevance the regression gives them, and this is the "
+                "largest difference between the mean learned and the mean true relevance of a tenth.",
+            ),
+            note(
+                f"The condition is the features, not the exploration. With the taste the ranker saw withheld from the "
+                f"regression (item quality only), the same fit under the store's rule is off by {part['max_abs_error']:.3f}, "
+                f"like the per-item one. With both features it is right even with no exploration at all "
+                f"({greedy['max_abs_error']['by_features']:.3f}), because other candidates move an item up and down the "
+                "list. The store logs with every impression the pool its slate was drawn from and each candidate's "
+                "score, and an item's position depends on the item through nothing else, so those can be the "
+                "features. A log without them would need the swap.",
+            ),
+            note(
+                "Not run on the live log: it has too few impressions for either method, and nothing on this page is "
+                "measured on shoppers. The swap stays the reference because its answer does not depend on having "
+                "the right features.",
+                "neutral",
+            ),
+        ],
+    )
+
+
 def _method(r: dict[str, Any]) -> dict[str, Any]:
     ss = r["sample_size"]
     return section(
@@ -550,6 +635,11 @@ def _method(r: dict[str, Any]) -> dict[str, Any]:
                     ("Interleaving experiments", f"{r['interleaving']['reps']:,} per traffic level"),
                     ("Sample-ratio experiments", f"{r['srm']['reps']:,} per traffic level and split"),
                     ("Position-bias impressions", f"{r['position_bias']['impressions']:,}"),
+                    (
+                        "Learned position model",
+                        f"{r['position_model']['impressions']:,} impressions per way of filling the slate, "
+                        f"up to {r['position_model']['rounds']} EM rounds",
+                    ),
                     ("Run time", f"{sum(r['seconds'].values()):.0f} s"),
                 ],
                 title="This run",
@@ -566,6 +656,7 @@ def _method(r: dict[str, Any]) -> dict[str, Any]:
 def build_document(r: dict[str, Any]) -> dict[str, Any]:
     """The whole Lab document from the output of `demo.run_demo`."""
     aa, pk, il, srm, pb = r["aa"], r["peeking"], r["interleaving"], r["srm"], r["position_bias"]
+    learned = next(lg for lg in r["position_model"]["logging"] if lg["key"] == "store")
     at_20k = srm["grid"].index(20_000) if 20_000 in srm["grid"] else len(srm["grid"]) - 1
     ratio = il["traffic_ratio"]
     summary = (
@@ -573,8 +664,10 @@ def build_document(r: dict[str, Any]) -> dict[str, Any]:
         f"alpha = {aa['alpha']}; stopping at the first significant look raises that to {pct(pk['null']['naive'][-1]['value'])} "
         f"while the always-valid test stays at {pct(pk['null']['sequential'][-1]['value'])}; team-draft interleaving reaches "
         f"80% power with {f'{ratio:.1f} times' if ratio else 'far'} fewer visitors than an A/B test; a 52 / 48 split is "
-        f"flagged {pct(srm['detect']['0.52'][at_20k]['value'])} of the time at {srm['grid'][at_20k]:,} visitors; and swap "
-        f"interventions recover the examination curve to within {pb['max_abs_error']:.3f}."
+        f"flagged {pct(srm['detect']['0.52'][at_20k]['value'])} of the time at {srm['grid'][at_20k]:,} visitors; swap "
+        f"interventions recover the examination curve to within {pb['max_abs_error']:.3f}; and a position model fitted "
+        f"to untouched impressions recovers it to within {learned['max_abs_error']['by_features']:.3f} when its relevance "
+        "reads the ranker's own features."
     )
     overview = section(
         "overview",
@@ -625,6 +718,11 @@ def build_document(r: dict[str, Any]) -> dict[str, Any]:
                         f"{pb['max_abs_error']:.3f}",
                         f"largest gap to the truth ({pb['naive_max_abs_error']:.3f} for click rates)",
                     ),
+                    (
+                        "Curve learned without swaps",
+                        f"{learned['max_abs_error']['by_features']:.3f}",
+                        f"regression-based EM ({learned['max_abs_error']['by_item']:.3f} with one relevance per item)",
+                    ),
                 ]
             ),
             note(
@@ -634,7 +732,9 @@ def build_document(r: dict[str, Any]) -> dict[str, Any]:
             ),
         ],
     )
-    sections = [overview, _aa(r), _peeking(r), _interleaving(r), _srm(r), _position(r), _method(r)]
+    sections = [
+        overview, _aa(r), _peeking(r), _interleaving(r), _srm(r), _position(r), _position_model(r), _method(r),
+    ]  # fmt: skip
     return {
         "kind": KIND,
         "generated_at": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),

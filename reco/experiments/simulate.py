@@ -13,6 +13,8 @@ Three generators, all vectorised over replications:
                           separate lists (A/B) or as one team-draft interleaved list
     simulate_swap_log     a ranked list under the position-based click model with adjacent-swap
                           interventions and a known examination curve
+    simulate_personal_log a personalised ranker over a catalog, slates drawn by the store's exploration
+                          rule, the same click model: what a position-bias model must learn from
 
 This is separate from `reco.sim` (the shopper simulator behind bandits and off-policy evaluation):
 the experimentation platform must not depend on that package, and needs far less.
@@ -25,6 +27,7 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from reco.experiments.interleaving import team_draft_batch
+from reco.explore.sampler import ExploreConfig
 
 # ------------------------------------------------------------------ visitors of an A/B test
 
@@ -190,3 +193,116 @@ def simulate_swap_log(
     rel[idx, pair[idx]], rel[idx, pair[idx] + 1] = lower, upper
     clicks = rng.random((n, k), dtype=np.float32) < exam.astype(np.float32) * rel
     return SwapLog(designated, pair, swapped, clicks, exam, mean_rel.astype(np.float64))
+
+
+# ------------------------------------------------------------------ a personalised ranker's log
+
+
+@dataclass
+class PersonalLog:
+    item: np.ndarray  # [n, k] catalog item shown at each position
+    features: np.ndarray  # [n, k, 2] what the ranker knew of each shown item: its quality, the taste it saw
+    clicks: np.ndarray  # [n, k] bool, by displayed position
+    relevance: np.ndarray  # [n, k] the truth: click probability of the shown item when examined
+    designated: np.ndarray  # [n] bool
+    pair: np.ndarray  # [n] upper position of the drawn pair (meaningful where designated)
+    swapped: np.ndarray  # [n] bool
+    examination: np.ndarray  # [k] the truth, p_1 = 1
+    n_items: int
+
+
+def draw_orders(
+    rng: np.random.Generator, scores: np.ndarray, k: int, explore: ExploreConfig | None
+) -> np.ndarray:
+    """Slates for many requests at once: [n, m] scores to [n, k] candidate indices in slate order.
+
+    With `explore` it is the rule of `reco.explore.sampler.sample_slate`, position by position
+    without replacement: (1 - epsilon) * softmax(-rank / temperature) + epsilon / remaining. With
+    None the slate is the top k by score. The store never serves that (the exploration layer always
+    applies); it is here as the case a method must not be trusted on.
+    """
+    scores = np.asarray(scores, dtype=np.float64)
+    n, m = scores.shape
+    k = min(k, m)
+    best_first = np.argsort(-scores, axis=1, kind="stable")
+    if explore is None:
+        return best_first[:, :k]
+    rank = np.empty((n, m), dtype=np.int64)
+    np.put_along_axis(rank, best_first, np.broadcast_to(np.arange(m), (n, m)), axis=1)
+    weight = np.exp(-rank / explore.temperature)
+    alive = np.ones((n, m), dtype=bool)
+    rows = np.arange(n)
+    out = np.empty((n, k), dtype=np.int64)
+    for j in range(k):
+        soft = np.where(alive, weight, 0.0)
+        soft /= soft.sum(axis=1, keepdims=True)
+        p = (1.0 - explore.epsilon) * soft + alive * (explore.epsilon / (m - j))
+        cdf = np.cumsum(p, axis=1)
+        u = (1.0 - rng.random(n)) * cdf[:, -1]  # in (0, total], so a used candidate is never hit
+        choice = np.minimum((cdf < u[:, None]).sum(axis=1), m - 1)
+        out[:, j] = choice
+        alive[rows, choice] = False
+    return out
+
+
+def simulate_personal_log(
+    rng: np.random.Generator,
+    n: int,
+    k: int = 8,
+    candidates: int = 24,
+    n_items: int = 2000,
+    eta: float = 1.0,
+    explore: ExploreConfig | None = None,
+    rate: float = 0.1,
+    swap_prob: float = 0.5,
+    quality_sd: float = 1.0,
+    taste_sd: float = 1.0,
+    view_noise: float = 0.5,
+    base: float = -1.5,
+) -> PersonalLog:
+    """A personalised recommender's impression log with a known examination curve.
+
+    An item is as attractive to a shopper as its own quality plus that shopper's taste for it:
+
+        relevance = sigmoid(base + quality[item] + taste[shopper, item])
+
+    The ranker knows the quality and sees the taste with noise; its score is their sum. So an item
+    sits higher for the shoppers who like it more, which is the point of personalising and the
+    reason an item's identity is not enough to explain its clicks. Each request has `candidates`
+    distinct items; the slate of `k` is drawn from them by `draw_orders`. On a share `rate` of the
+    impressions one adjacent pair is drawn uniformly and its two items trade places with
+    probability `swap_prob`, as on the store. Clicks: P = examination[position] * relevance.
+    """
+    if candidates * 2 > n_items:
+        raise ValueError("the catalog must hold at least twice the candidates of a request")
+    exam = np.arange(1, k + 1, dtype=np.float64) ** (-eta)
+    quality = quality_sd * rng.standard_normal(n_items)
+    # distinct items per request: a random start and positive steps that sum to less than the catalog
+    steps = rng.integers(1, n_items // candidates, (n, candidates))
+    cand = (rng.integers(0, n_items, n)[:, None] + np.cumsum(steps, axis=1)) % n_items
+    taste = taste_sd * rng.standard_normal((n, candidates))
+    seen = taste + view_noise * rng.standard_normal((n, candidates))
+    order = draw_orders(rng, quality[cand] + seen, k, explore)
+    item = np.take_along_axis(cand, order, axis=1)
+    rel = 1.0 / (1.0 + np.exp(-(base + quality[item] + np.take_along_axis(taste, order, axis=1))))
+    feats = np.stack([quality[item], np.take_along_axis(seen, order, axis=1)], axis=2)
+    designated = rng.random(n) < rate
+    pair = rng.integers(0, k - 1, n)
+    swapped = designated & (rng.random(n) < swap_prob)
+    idx = np.flatnonzero(swapped)
+    for arr in (item, rel, feats):
+        upper = arr[idx, pair[idx]].copy()
+        arr[idx, pair[idx]] = arr[idx, pair[idx] + 1]
+        arr[idx, pair[idx] + 1] = upper
+    clicks = rng.random((n, k)) < exam * rel
+    return PersonalLog(
+        item=item.astype(np.int32),
+        features=feats.astype(np.float32),
+        clicks=clicks,
+        relevance=rel,
+        designated=designated,
+        pair=pair,
+        swapped=swapped,
+        examination=exam,
+        n_items=n_items,
+    )
