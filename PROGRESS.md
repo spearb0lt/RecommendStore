@@ -897,6 +897,23 @@ Stage 12 line stays unticked. What the runs found and what was done:
 | Listing: first-row photos were lazy | load delay about 0.9 s | the first four tiles of a grid load at once | not separable from the load noise yet |
 | Photo host needs a fresh connection | | optional `NEXT_PUBLIC_IMAGE_ORIGIN` adds a preconnect | |
 
+Visual regression (2026-12-25, about 22:10). `apps/web/e2e/visual.spec.ts` compares the first
+screen of six pages (home, a listing sorted by price, a product, cart and checkout with one
+product, the Lab; plus the home page in the dark theme) with committed baselines, at desktop and
+phone size: 14 pictures per operating system. The baselines are of the demo catalog, the only one
+whose pictures may be committed; recommendation rails are masked because they are sampled.
+Measured: the Windows set was compared three times after its creation, once across a restart of
+the demo server (a new database and new samples), with no difference above the 1% threshold. The
+Linux set was made by a manual run of the CI workflow (`update_visual`), which also compared it in
+the same run; it was downloaded, looked at and committed. CI compares against it from the next
+push on. Not covered: any page below its first screen, hover and open-menu states, the real
+catalog.
+
+The first baseline showed a defect that is also in the real store: the product breadcrumb named
+the department twice ("Home > Video Games > Video Games > Nintendo Switch > Consoles"), because a
+category path starts with its department (384 of 384 products sampled across the eight
+departments). The breadcrumb now starts below the department. Verified on the real store.
+
 Left as they are, with reasons: SEO scores 63 because the site sends `noindex, nofollow` on
 purpose (a research demo over a dataset-derived catalog should not be indexed); the product page
 shows 91 only because its metadata now streams into the body, where the audit does not look, and
