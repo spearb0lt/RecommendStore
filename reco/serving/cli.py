@@ -119,3 +119,35 @@ def export_faiss(
             f"{name}: {r['n_items']:,} x {r['dim']} ({r['metric']})  ms/query numpy {ms['numpy']} | flat "
             f"{ms['faiss_flat']} | hnsw {ms['faiss_hnsw']}  hnsw recall@10 {rec['faiss_hnsw@10']}"
         )
+
+
+@app.command()
+def pack(
+    out: Path = typer.Option(
+        None, help="Where to write it. Default: artifacts/pack/<profile> (gitignored, like all artifacts)."
+    ),
+    profile: str = typer.Option("live", help="The deployment profile whose models are packed."),
+    check: bool = typer.Option(
+        False, help="Verify an existing pack against its manifest and change nothing."
+    ),
+) -> None:
+    """Collect exactly the files an API process of a deployment profile reads: the catalog, the
+    models the profile publishes, the personas and the Lab documents. The directory has the layout
+    of the project root, to be mounted into the serving container or baked into a private image
+    (docs/deploy.md). It is derived from the dataset: never commit or publish it."""
+    from reco.serving import pack as packer
+
+    out = out or config.ARTIFACTS / "pack" / (profile or "all")
+    if check:
+        problems = packer.verify(out)
+        for problem in problems:
+            typer.echo(problem)
+        typer.echo(f"{out}: {'intact' if not problems else f'{len(problems)} problem(s)'}")
+        raise typer.Exit(1 if problems else 0)
+    manifest = packer.build(out, profile=profile)
+    typer.echo(
+        f"{len(manifest['files'])} files, {manifest['bytes'] / 1e6:.1f} MB, {len(manifest['models'])} models, "
+        f"dataset {manifest['dataset_version']} -> {out}"
+    )
+    for model in manifest["missing_models"]:
+        typer.echo(f"  not on this disk, so not packed: {model}")

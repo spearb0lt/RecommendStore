@@ -1,0 +1,16 @@
+# The build context of infra/docker/api.Dockerfile. Everything is ignored, and what the image
+# needs is listed. Data, artifacts, keys and the storefront can therefore never enter an image
+# by accident, whatever is lying in the working directory.
+*
+!pyproject.toml
+!uv.lock
+!README.md
+!LICENSE
+!reco/**
+!apps/api/**
+!configs/**
+!infra/docker/entrypoint.sh
+**/__pycache__
+**/*.pyc
+**/.env
+**/.env.*

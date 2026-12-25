@@ -743,7 +743,9 @@ laptop was also running an evaluation job and a reinforcement-learning job on th
    `RECO_PROFILE=live`, with the optional stack off, after 60 s of load: working set 404 MB, peak working
    set 662 MB, with 11 models loaded. The plan's budget is 450 MB resident for a 512 MB host. Windows trims
    working sets under memory pressure, so the lower figure is not a steady state. The measurement that
-   decides is a Linux container with a 512 MB limit, which belongs to the deployment stage.
+   decides is a Linux container with a 512 MiB limit. It was taken the same night (`docs/deploy.md`):
+   the container was killed for memory at first, and holds at a peak of 371 MiB after models are loaded
+   once, at start, and the freed heap is returned.
 
 **What the run did not cover.** Retraining: the model refresh job was not run on the real dataset (section
 10). A real rollback: the canary stayed healthy. Real visitors: none. More than one API process.
@@ -757,5 +759,5 @@ laptop was also running an evaluation job and a reinforcement-learning job on th
 | Evidently | Not used | The drift measures are native, behind an interface a second backend can implement. |
 | Alertmanager | Not built | Rules are evaluated and shown; nothing is sent. A laptop has nobody to page. |
 | Scheduled GitHub Actions job that refreshes the cheap models | Not built | It needs a live deployment and a place to publish artifacts, which do not exist yet. |
-| Memory of the live profile in a container | Not measured | Section 12, finding 8. |
+| Memory of the live profile in a container | Measured: peak 371 MiB under a 512 MiB limit | `docs/deploy.md`. Cold-start time and a real host are open. |
 | More than one API worker | Not supported by the rollout state | Canary windows and the shadow queue live in one process. |

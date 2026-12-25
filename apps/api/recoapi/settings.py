@@ -5,7 +5,7 @@ from __future__ import annotations
 from functools import lru_cache
 from typing import Literal
 
-from pydantic import Field
+from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from reco import config
@@ -42,6 +42,11 @@ class Settings(BaseSettings):
     # real | simulated | all: overrides `traffic` in configs/monitors.yaml for this process (a recorded
     # run on generated visitors reads `simulated`). Empty = what the file says.
     reco_monitor_traffic: str = ""
+    # Load every model the profile publishes at start, one after another, and return the freed
+    # memory to the system, so the process has its full size before the first request. Unset = on
+    # under the live profile (a small host must not load models under concurrent requests), off
+    # locally (a developer's API should start at once).
+    reco_preload_models: bool | None = None
     # Tracing, same profile. Empty = no tracing. The standard OpenTelemetry variable names.
     otel_exporter_otlp_endpoint: str = ""  # e.g. http://127.0.0.1:4318 (the `observability` profile)
     otel_service_name: str = "recommendstore-api"
@@ -50,6 +55,16 @@ class Settings(BaseSettings):
     @property
     def live(self) -> bool:
         return self.reco_profile == "live"
+
+    @field_validator("reco_preload_models", mode="before")
+    @classmethod
+    def _empty_is_unset(cls, value: object) -> object:
+        """`RECO_PRELOAD_MODELS=` with nothing after it, as .env.example ships it, means "not set"."""
+        return None if isinstance(value, str) and not value.strip() else value
+
+    @property
+    def preload_models(self) -> bool:
+        return self.live if self.reco_preload_models is None else self.reco_preload_models
 
     @property
     def origins(self) -> list[str]:

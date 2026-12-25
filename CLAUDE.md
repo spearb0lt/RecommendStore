@@ -87,6 +87,7 @@ Reviews 2023, eight departments. Store name: RecommendStore. Folder name stays `
 - `apps/api/recoapi/` FastAPI gateway. `apps/web/` Next.js storefront and Lab.
 - `configs/` policy and model YAML. `pipelines/` Dagster. `infra/` Compose, dashboards.
 - `notebooks/` Colab notebooks. `tests/` unit and integration. `docs/` cards and architecture.
+- `infra/docker/` the serving image. Data never enters it: `.dockerignore` is an allow-list.
 
 ## Commands
 
@@ -104,6 +105,8 @@ uv run --no-sync python -m reco ops measure-profile --profile live   # memory an
 uv run --no-sync python -m reco stream worker | models | report      # lake writer, dbt build, Lab page
 uv run --no-sync python -m reco pipeline run refresh | events        # the Dagster jobs, in-process
 uv run --no-sync python -m reco ops registry status                  # champion / challenger aliases
+uv run --no-sync python -m reco serve pack --profile live            # the files a live API reads -> artifacts/pack/live
+docker build -f infra/docker/api.Dockerfile -t recommendstore-api .  # serving image, no data (docs/deploy.md); needs 5 GB free
 uv run --no-sync python -m reco ops traffic --seconds 300 --rps 10   # SIMULATED visitors (needs INTERNAL_TOKEN)
 uv run --no-sync locust -f loadtest/locustfile.py --host http://127.0.0.1:8000 --headless -u 20 -t 90s --csv artifacts/ops/locust/run
 uv run --no-sync python -m reco ops locust-report --csv-prefix artifacts/ops/locust/run
@@ -126,7 +129,14 @@ Gotchas measured on this machine:
 - A deployment profile (`RECO_PROFILE`, `profiles:` in `configs/policies.yaml`) changes surface
   defaults and which saved models may load. `live` serves the compact pipeline (`ltr_lite`).
 - Under `RECO_PROFILE=live` the session cookie is `Secure`: a client on plain http never sends it
-  back and every request is a new visitor. Drive a local API under the local profile.
+  back and every request is a new visitor. Drive a local API under the local profile, or a
+  live-profile container with `reco ops loadtest --behind-tls`.
+- **A Docker image build costs 1 to 2.5 GB of C: for good** (Docker's disk file only grows). Two
+  builds filled the disk and crashed Docker Desktop on 2026-12-26. Check free space first, never
+  build under 5 GB free, and never while a heavy Python job runs. Never "Reset to factory
+  defaults": it wipes the owner's other projects.
+- A small host must not load models under concurrent requests: `ModelStore` loads each model once
+  (a lock), and the live profile preloads at start (`RECO_PRELOAD_MODELS`). Keep both.
 - Registry commands and pipeline steps read `RECO_PROFILE` and `RECO_ROLLOUT_FILE` like the
   gateway. A recorded run uses its own database, registry store and rollout file
   (`RECO_ROLLOUT_FILE`, `RECO_MONITOR_TRAFFIC=simulated`), never the development ones.

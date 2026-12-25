@@ -159,7 +159,7 @@ The full dated log, including decisions made by the owner, is in `PROGRESS.md` (
 | Laptop (RTX 3050, 4 GB) | Data build, classical models, the smaller neural models, evaluation, the API and the storefront, Postgres and Valkey in Docker Compose (`core` profile). The optional MLOps stack, one Compose profile at a time: Kafka (`streaming`), Jaeger (`tracing`), Prometheus and Grafana (`observability`); the stream worker, dbt, Feast, Dagster and the MLflow registry run as local processes (`docs/mlops.md`). |
 | Colab | Jobs that do not fit the laptop's disk or GPU: review text, the large benchmark month, heavier training. Each exists as a self-contained notebook generated from the library (`scripts/build_*_notebooks.py`); a test fails when a notebook drifts from the code. |
 | CI (GitHub Actions) | Lint, the commit guard, unit and integration tests against Postgres, training tests on CPU torch, the stream, warehouse, feature-store, pipeline, registry and tracing tests with a Kafka service container, web lint, type-check and build, browser tests on the demo store. |
-| Live demo | Not deployed yet. The design target is a free tier: static-friendly storefront, one small API container, a serverless Postgres. |
+| Live demo | Not deployed yet. The design target is a free tier: static-friendly storefront, one small API container, a serverless Postgres. The container image exists and was measured against a 512 MiB limit (`docs/deploy.md`). |
 
 Valkey is started by the `core` profile. The API does not use it; it is the online store of the
 feature store (`reco features refresh --online valkey`).

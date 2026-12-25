@@ -17,6 +17,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from starlette.responses import JSONResponse
 
 from reco.llm.layer import LlmLayer
+from reco.serving import heap
 from reco.serving.catalog import Catalog
 from reco.serving.engine import Engine, ModelStore
 from reco.serving.policy import PolicyBook, load_policies
@@ -79,8 +80,13 @@ def create_app(
         if engine is None:
             book = load_policies(profile=settings.reco_profile)
             eng = Engine(cat, book, ModelStore(only=book.published))
+            if settings.preload_models:
+                wanted = sorted(book.published or {m for p in book.policies.values() for m in p.models})
+                loaded = eng.models.preload(wanted)
+                log.info("preloaded %d of %d models", len(loaded), len(wanted))
         else:
             eng = engine
+        heap.release()  # what loading allocated and freed goes back to the system (reco/serving/heap.py)
         factory = session_factory or make_session_factory(make_engine(settings.database_url))
         state = AppState(settings=settings, catalog=cat, engine=eng, db=factory)
         state.personas = load_personas(None, cat)

@@ -364,3 +364,37 @@ def test_the_locust_file_parses_and_takes_its_mix_from_the_scenario():
         "name",
         "path",
     ]
+
+
+def test_behind_tls_returns_a_secure_cookie_that_an_http_client_would_keep_to_itself():
+    """A live-profile API marks its cookie Secure. Over plain http the client stores it and never
+    sends it; `behind_tls` makes the visitor return it, as a browser behind the host's proxy does."""
+    seen: list[str | None] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request.headers.get("cookie"))
+        headers = {}
+        if request.headers.get("cookie") is None:
+            headers["set-cookie"] = "rs_session=v1.abc; HttpOnly; Path=/; SameSite=lax; Secure"
+        return httpx.Response(200, json=[], headers=headers)
+
+    def drive(**options):
+        seen.clear()
+        result = lt.run(
+            "http://api.test",
+            threads=1,
+            seconds=0.5,
+            rps=200,
+            transport=httpx.MockTransport(handler),
+            **options,
+        )
+        return lt.summarise(result)
+
+    plain = drive()
+    assert plain["cookieless_visitors"] == 1 and all(c is None for c in seen)
+    carried = drive(behind_tls=True)
+    assert carried["cookieless_visitors"] == 0
+    assert seen[0] is None and len(seen) > 2 and all(c == "rs_session=v1.abc" for c in seen[1:])
+    # a new visitor starts without the previous one's cookie
+    restarted = drive(behind_tls=True, journeys_per_visitor=1)
+    assert restarted["visitors"] > 1 and seen.count(None) == restarted["visitors"]

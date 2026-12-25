@@ -8,8 +8,10 @@ Runs in the API process. Imports NumPy, SciPy and ONNX Runtime only; never PyTor
 from __future__ import annotations
 
 import hashlib
+import threading
 import time
 import uuid
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -116,6 +118,8 @@ class ModelStore:
         self.only = None if only is None else frozenset(only)
         self._models: dict[str, Recommender] = {}
         self._missing: dict[str, float] = {}
+        self._guard = threading.Lock()  # protects the creation of per-model locks
+        self._loading: dict[str, threading.Lock] = {}
 
     def put(self, name: str, model: Recommender) -> None:
         self._models[name] = model
@@ -140,9 +144,23 @@ class ModelStore:
             return self._models[name]
         if not self.has(name):
             return None
-        model = load_model(self.root / name)
-        self._models[name] = model
+        # One load per model, however many requests ask for it at once. Without the lock every
+        # request thread that arrives before the first load has finished reads the same archive
+        # again: the same work several times over, and several copies in memory at the worst moment.
+        with self._guard:
+            lock = self._loading.setdefault(name, threading.Lock())
+        with lock:
+            model = self._models.get(name)
+            if model is None:
+                model = load_model(self.root / name)
+                self._models[name] = model
         return model
+
+    def preload(self, names: Iterable[str]) -> list[str]:
+        """Load these models now, one after another, and return the ones that are present. A host
+        calls it at start, so the process has its full size before the first request and no request
+        pays for a load."""
+        return [name for name in names if self.get(name) is not None]
 
     def loaded(self) -> dict[str, Recommender]:
         return dict(self._models)

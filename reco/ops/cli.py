@@ -258,12 +258,35 @@ def loadtest(
     ),
     note: str = typer.Option("", help="The conditions of the run, in your words; shown on the results page."),
     seed: int = 0,
+    journeys_per_visitor: int = typer.Option(
+        0, min=0, help="A thread starts over as a new visitor after this many journeys. 0 = never."
+    ),
+    behind_tls: bool = typer.Option(
+        False,
+        help="For a live-profile API reached over plain http on this machine: send its Secure session "
+        "cookie back, as a browser behind the host's TLS proxy would.",
+    ),
 ) -> None:
     """Drive loadtest/scenario.py against a running API and write artifacts/lab/loadtest.json."""
     from reco.ops import loadtest as lt
     from reco.ops.labdoc import write_document
 
-    summary = lt.summarise(lt.run(base_url, threads=threads, seconds=seconds, rps=rps, seed=seed))
+    summary = lt.summarise(
+        lt.run(
+            base_url,
+            threads=threads,
+            seconds=seconds,
+            rps=rps,
+            seed=seed,
+            journeys_per_visitor=journeys_per_visitor,
+            behind_tls=behind_tls,
+        )
+    )
+    if summary["cookieless_visitors"]:
+        typer.echo(
+            f"note: {summary['cookieless_visitors']} of {summary['visitors']} visitors never sent a cookie back "
+            "(a Secure cookie over plain http): every request was a new visitor. See --behind-tls."
+        )
     typer.echo(
         f"{summary['requests']} requests in {summary['elapsed_s']} s = {summary['rps']} rps, "
         f"errors {summary['error_rate']:.1%}, statuses {summary['statuses']}"

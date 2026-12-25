@@ -6,7 +6,7 @@ what was measured, where the build deviated from the plan, and what is still ope
 ## Resume here
 
 Kept current so that a new session can continue without re-reading everything. Last update:
-2026-12-26, about 01:15 local.
+2026-12-26, about 02:00 local.
 
 Running in the background when this was written (a new session must check, they may have died):
 
@@ -15,19 +15,26 @@ Running in the background when this was written (a new session must check, they 
 | Evaluation queue after the ranker: ablation (done), cold start (running), FAISS and top-K exports, tracking sync, leaderboard, cards, gate report | `artifacts/logs/eval-queue.log` ends with `EVAL_QUEUE_DONE` | run the commands that are missing from the log, one at a time: `uv run --no-sync python -m reco eval cold-start`, `... serve export-faiss`, `... serve export-topk --models sasrec,twotower,rp3beta`, `... eval sync-tracking`, `... eval leaderboard`, `... eval cards`, `... ops gate-report` |
 | RL runs still owed at laptop scale (see the Stage 7 note), log `artifacts/logs/rl-owed.log`; the last step, `rl benchmark`, was running | the log ends with `RL_OWED_DONE`; `reco rl report` rewrites the two Lab documents | rerun the commands under "What is still owed" in `docs/rl.md`, one at a time; they continue from `artifacts/rl/cells/` |
 
-Not running (stopped on purpose to free memory and disk): every API and every web server.
-Containers up: Postgres (5433), Valkey (6380), Kafka (9092). Stopped: Jaeger, Prometheus, Grafana
-(their images are pulled; `docker compose ... --profile observability --profile tracing up -d`
-starts them again). The Postgres database `reco_loop` holds the recorded run of Stage 8 and can be
-dropped. The run's settings are in the gitignored `artifacts/loop/` (`env.sh`, its own registry
-store and rollout file). No agent is running.
+Not running: every API and every web server. **Docker Desktop is down**: on 2026-12-26 at about
+01:50 two builds of the serving image grew Docker's disk file to 43.96 GB, C: reached 0 MB free and
+`containerd` crashed with a bus error. The owner was told to press Quit, not "Reset to factory
+defaults". Do not start Docker while a heavy Python job is running. When it is started again:
+check that the containers `recommendstore-postgres-1` and `recommendstore-valkey-1` come up and
+that the databases `reco`, `reco_test`, `reco_loop` and `reco_container` are readable (the last
+two are disposable: the recorded Stage 8 run and the container measurement). The run's settings
+are in the gitignored `artifacts/loop/`. No agent is running.
+
+**Deleted on 2026-12-26 to free the disk, all regenerable:** `data/raw/amazon2023/5core/*.csv.gz`
+(1 GB, the public 5-core rating files; `reco data` downloads them again, about 4 minutes; nothing
+that runs today reads them, the processed and interim files are intact), `artifacts/pack/live`
+(`reco serve pack --profile live`), `apps/web/.next` (`npm run build`).
 
 Machine: the GPU is free. **Free disk on C: follows the Windows pagefile, which grows with
-committed memory.** During the recorded run it fell to 0.25 GB (an API, the web dev server, three
-extra containers and two CPU jobs at once) and came back to 4.6 GB when the servers and containers
-were stopped. Run at most one heavy job next to another, start one Compose profile at a time, and
-check `(Get-PSDrive C).Free` before starting anything large. A torch CUDA process commits about
-4 GB. Never set `CUDA_VISIBLE_DEVICES=-1` for a CPU run of torch on this machine (it crashes); pass
+committed memory, and Docker's disk file, which only ever grows.** A Docker image build costs 1 to
+2.5 GB of C: that does not come back when the image is removed. Check `(Get-PSDrive C).Free`
+before any build, and do not build with less than 5 GB free. Run at most one heavy job next to
+another and start one Compose profile at a time. A torch CUDA process commits about 4 GB. Never
+set `CUDA_VISIBLE_DEVICES=-1` for a CPU run of torch on this machine (it crashes); pass
 `--device cpu`.
 
 **The environment is half way through a dependency change.** `pyproject.toml` and `uv.lock` have
@@ -58,8 +65,9 @@ Next steps, in order:
 5. The official GRU4Rec check on the GPU, alone:
    `uv run --no-sync python -m reco train check-gru4rec --repo artifacts/external/GRU4Rec_PyTorch_Official`
    (hours; the clone is in the gitignored `artifacts/external/`). No result yet.
-6. Measure the live profile in a Linux container with a 512 MB limit (Stage 8 note, finding 8;
-   "Needs the user" item 21).
+6. Serving image (`docs/deploy.md`): once Docker is running again and the disk allows, run the
+   rebuilt image `recommendstore-api:local` once under `--memory=512m` to confirm the numbers
+   taken with mounted code, and measure the cold-start time. Both are listed as not measured.
 7. Stage 11, Stage 12, and the leftovers listed as "Open" under each stage (RecTools cross-check,
    image embeddings, Lighthouse on a quiet machine, deployment, the scheduled refresh job, which
    needs a live deployment).
@@ -88,10 +96,10 @@ Next steps, in order:
 | 18 | Rollout and monitoring choices | Yours to set: the promotion-gate thresholds and what counts as the champion (with `rp3beta` as champion and a 20% coverage allowance, coverage alone fails 11 of 16 models); whether a per-model gate suits merged pipelines; which surface shadows which policy (shipped: `pdp_similar` shadows `rp3beta`; a canary on `home_because_viewed` is defined but off); the monitor thresholds in `configs/monitors.yaml` | Any time |
 | 19 | Multi-task ranker: recalibrate before its probabilities are used as numbers? | The served model under-predicts cart by 27% and purchase by 29% on the simulator's test rows (ranking is unaffected). A fix is a retrain with a decaying learning rate or a recalibration step, about 20 minutes of CPU; it changes the published numbers, so it is your call. Also yours: whether a policy trained on simulated logs (`addons_multitask`) may be offered in the Lab of the public demo at all | Before the public launch |
 | 20 | RL choices | The diversity floor of the constrained preset (lowered from 0.9 to 0.6 after measuring 0.48 for the unconstrained revenue preset; 0.6 was still not reached), the balanced preset's weights and the novelty weight 2.0, and whether preset models trained on simulated data are served in the store once they are trained on the full catalog. RetailRocket is CC BY-NC-SA 4.0 (see item 11) | Stage 7 full-scale runs |
-| 21 | Size of the live API host | A real API process under the `live` profile on this laptop peaked at 662 MB of working set (404 MB after the load, 11 models), against the plan's 450 MB budget for a 512 MB host. The deciding measurement, a Linux container with a 512 MB limit, is still owed by me; if it does not fit, the choice is yours: a host with 1 GB, or a smaller default model set for the live site | Deployment |
+| 21 | How the serving pack reaches the live host | The API container was measured under a 512 MiB limit: peak 371 MiB, no error, after the fixes of 2026-12-26 (`docs/deploy.md`); before them it was killed for memory. So a 512 MB host fits. What is yours to decide is where the pack (catalog and models, 119 MB, derived from the dataset) lives: a private image in a private registry, or a private bucket the host pulls from. A public Hugging Face repository, as the plan first named, would publish files derived from a dataset without a stated licence | Deployment |
 | 22 | Experiments and bandit arms under the `live` profile | `configs/experiments.yaml` and `configs/bandits.yaml` are written for the full model set. Under the `live` profile the gateway now drops every definition that would send traffic to a policy whose models the profile withholds, and logs why. With the shipped files that removes the home-feed bandit (its arms are the full pipelines) and the draft MMR experiment; the A/A test, the position-bias swaps and the `pdp_similar` shadow stay. If you want a bandit or an experiment on the live site, it needs arms from the published models (for example `for_you_compact`, `rp3beta`, `popular`): which ones is your choice | Before the public launch |
 | 23 | The "similar items" rail is short of neighbours | On a third to a half of product pages the policy `similar` has fewer than twelve same-category neighbours and the fallback fills in (measured on simulated visitors, 2026-12-26). Options: a larger candidate list, or adding the text-embedding neighbours as a source. It changes what the rail shows, so it is a model decision | Any time |
-| 24 | Disk held by Docker | The Grafana image is 2 GB and Prometheus 0.4 GB; removing images does not shrink Docker's virtual disk until it is compacted, which restarts WSL and every container. Removing the images or compacting is yours to decide | Any time |
+| 24 | Disk held by Docker | Docker's disk file is 43.96 GB and only grows; on 2026-12-26 two image builds of mine filled C: and crashed Docker Desktop. About 20 GB inside it is reclaimable (images and build cache of several projects, the 2 GB Grafana image among them), but the file shrinks only when it is compacted, which restarts WSL and every container. Pruning other projects' images and compacting are yours to decide; until then I do not build images with less than 5 GB free | Now |
 
 ## Decisions log
 
@@ -930,6 +938,36 @@ on a cache lock held by the demo store; the job now stops the store first.
 Open after this part: the model refresh job on the real dataset; the local dependency sync and the
 full suites after it; the container measurement of the live profile; the scheduled refresh job
 (needs a live deployment).
+
+**Stage 8 follow-up and the first step of deployment: the serving image (2026-12-26, 01:20 to
+02:00).** Finding 8 of the recorded run asked for the measurement that decides: the API in a Linux
+container with a 512 MiB limit. Built for it: `infra/docker/api.Dockerfile` (core dependencies
+only, no data), `.dockerignore` as an allow-list, `reco serve pack` (exactly the files a
+profile's API reads, with a manifest of sizes and hashes; 48 files and 119 MB for `live`), and
+`docs/deploy.md`.
+
+| Measurement, `live` profile, `--memory=512m` | Result |
+|---|---|
+| First build, four concurrent visitors | Started healthy at 247 MiB, **killed by the kernel for memory within seconds** (`OOMKilled=true`) |
+| Engine alone, step by step, same image | imports 175 MB, catalog +142 MB (30 MB of it kept data), 12 models +97 MB: 417 MB resident, 100 threads |
+| After the fixes, started | 340 MiB in the container, 420 MB resident, 24 threads |
+| After 120 s at 10 requests a second, 4 visitors with histories | 1,199 requests, 0 errors, p95 114 ms; container peak 362 MiB |
+| After the Lab pages, `/metrics` and 60 s flat out with 8 threads | 1,448 requests, 0 errors; container peak 371 MiB; the limit was never reached |
+
+The fixes: a model is loaded once however many requests ask for it (a lock per model; before,
+every request that arrived during a load read the archive again); under `live` all published
+models are loaded at start (`RECO_PRELOAD_MODELS`); the freed heap is handed back after start-up
+loading (`reco/serving/heap.py`); the image caps heap arenas and thread pools. The 450 MB budget
+of PLAN 10.5 is met, by little, and the container has about 140 MiB of room under a 512 MiB limit.
+`docs/deploy.md` lists four further reductions that were not needed.
+
+Also: `reco ops loadtest --behind-tls` returns a `Secure` cookie over plain HTTP, as a browser
+behind a host's TLS proxy does, so a live-profile container can be driven with visitors that have
+a history. 18 new tests (the pack, the image definition, single loading, preload, the cookie).
+
+Not verified: the image after its last rebuild (the "after" numbers were taken with the first
+image and the changed code mounted over it); cold-start time; anything on a real host. **The
+second build filled the disk and crashed Docker Desktop**, see "Resume here".
 
 ### Stage 9: Experimentation platform (2026-12-25)
 

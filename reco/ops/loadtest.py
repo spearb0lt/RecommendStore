@@ -153,6 +153,7 @@ def run(
     user_agent: str | None = None,
     journeys_per_visitor: int = 0,
     headers: dict[str, str] | None = None,
+    behind_tls: bool = False,
 ) -> Result:
     """Drive the scenario against `base_url` for `seconds` with `threads` visitors at a time.
     `transport` lets a test answer the requests in-process.
@@ -160,7 +161,13 @@ def run(
     `user_agent` replaces the scenario's crawler user agent. With `journeys_per_visitor` above 0 a
     thread starts over as a new visitor (new cookie jar, empty memory) after that many journeys, so
     a run has many short visits and not a few endless ones; 0 keeps one visitor per thread.
-    `headers` are sent with every request (the simulated-visitor label)."""
+    `headers` are sent with every request (the simulated-visitor label).
+
+    `behind_tls` is for an API under the live profile that is reached over plain http on this
+    machine, a container before it has a host: its session cookie is marked `Secure`, which a
+    browser behind the host's TLS proxy sends back and an http client does not. With the flag the
+    visitor returns the cookie it was given, as that browser would. Never the default: against a
+    real host the client must behave as clients do."""
     scenario = scenario or load_scenario()
     agent = user_agent or scenario.USER_AGENT
     pacer = Pacer(rps)
@@ -190,16 +197,28 @@ def run(
                 sent[0] += sent[3]
                 sent[1] += int(sent[3] and "cookie" in request.headers)
 
-            def answered(response: httpx.Response, sent: list[int] = sent) -> None:
+            carried: dict[str, str] = {}  # behind_tls: the cookies this visitor was given
+
+            def answered(
+                response: httpx.Response, sent: list[int] = sent, carried: dict[str, str] = carried
+            ) -> None:
                 sent[2] += int(response.headers.get(SIMULATED_HEADER) == "1")
                 sent[3] = sent[3] or int("set-cookie" in response.headers)
+                if behind_tls:
+                    for raw in response.headers.get_list("set-cookie"):
+                        name, _, value = raw.split(";", 1)[0].partition("=")
+                        carried[name.strip()] = value.strip()
+
+            def carry(request: httpx.Request, carried: dict[str, str] = carried) -> None:
+                if carried and "cookie" not in request.headers:
+                    request.headers["cookie"] = "; ".join(f"{k}={v}" for k, v in carried.items())
 
             with httpx.Client(
                 base_url=base_url,
                 headers=sent_headers,
                 timeout=timeout,
                 transport=transport,
-                event_hooks={"request": [note], "response": [answered]},
+                event_hooks={"request": [carry, note], "response": [answered]},
             ) as http:
                 client = RecordingClient(http, per_thread[index], pacer, deadline)
                 while time.monotonic() < deadline and not (0 < journeys_per_visitor <= done):
