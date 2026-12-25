@@ -6,7 +6,7 @@ This module is pure: `Accumulator` is fed impressions and outcome counts by whoe
 database (`recoapi.services.monitors`), and `evaluate` applies configs/monitors.yaml.
 
     latency_p95_ms          per policy: p95 of the engine time logged with each impression
-    fallback_rate           per policy: share of impressions topped up by the fallback policy
+    fallback_rate           per policy: share of impressions whose slate the policy could not fill itself
     ctr, atc_rate           per policy and surface: impressions with a click (an add to cart) over
                             impressions; alarm on a relative drop against the previous window
     coverage                per policy: distinct items served / catalog size

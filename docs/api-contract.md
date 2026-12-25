@@ -123,12 +123,25 @@ not apply), plus `reco_monitor_age_seconds` and `reco_monitor_refresh_ok`. Rollo
 `reco_shadow_requests_total` (`outcome`: `scored`, `error`, `dropped`), `reco_shadow_seconds` and
 `reco_shadow_queue_depth`. The monitor gauges appear once the process has served a recommendation or a Lab document.
 
+`reco_empty_slates_total` is labelled `surface, reason`; `reason` is `not_applicable` (the rail has nothing to say
+for this request, for example no viewed item yet), `no_candidates` or `no_policy`.
+
 `GET /v1/ops/registry` reports what the gateway resolved from the model registry: `{enabled, state, detail,
 checked_at, resolved_at, store, defaults, challengers, applied, problems}`, or `{enabled: false, state: "off"}` when
 `RECO_REGISTRY_URI` is not set. `POST /v1/ops/registry/reload` reads the aliases again and applies them; it answers
 403 unless the request carries the value of `INTERNAL_TOKEN` in the header `X-Reco-Internal` (`docs/mlops.md`).
 
 ## Conventions that the shapes alone do not say
+
+- **Simulated visitors.** A request that carries the value of `INTERNAL_TOKEN` in the header
+  `X-Reco-Simulated` and creates a visitor creates it labelled as simulated; the label then travels
+  with every event of that visitor and is never changed. The gateway answers such a visitor with
+  `x-reco-simulated: 1`. A missing or wrong value labels nothing. Unlike `X-Reco-Internal`, the label
+  does not keep a visitor out of experiments, canaries or shadows: that is its purpose
+  (`docs/mlops.md`, section 5).
+- **Fallback.** The metric label `fallback` of `reco_slates_total` and the logged flag
+  `fallback_used` are true only when the policy's own candidates were fewer than the slate size, so
+  that part of what was shown came from the surface's fallback policy.
 
 - **Positions are 0-based.** `RecItem.position` is the index in the slate. In a paged listing the
   position of a tile is `(page - 1) * page_size + index`; send it back unchanged in events.

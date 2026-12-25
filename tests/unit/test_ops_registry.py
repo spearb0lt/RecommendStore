@@ -40,6 +40,45 @@ def test_config_hash_follows_everything_that_changes_what_is_served(book):
     assert len(base.config_hash()) == 16 and base.config()["params"] == {"mmr_lambda": 0.7}
 
 
+def test_an_alias_cannot_bring_in_a_policy_the_profile_does_not_publish():
+    """The live profile loads a short list of models. A champion or challenger alias naming a policy
+    that needs another model would serve without it, so it is refused. The profile's own default
+    may be such a policy (order_next keeps `next_item`): an alias that only repeats it is no change."""
+    live = load_policies(profile="live")
+    assert live.published is not None and "sasrec" not in live.published
+    defaults = defaults_of(live)
+    out = R.resolve(
+        [
+            entry(live, "home_for_you", R.CHAMPION, "for_you"),  # fourteen retrievers, most not published
+            entry(live, "home_because_viewed", R.CHALLENGER, "sasrec"),
+            entry(live, "pdp_similar", R.CHALLENGER, "rp3beta"),  # published: applies
+            entry(live, "order_next", R.CHAMPION, defaults["order_next"]),
+        ],
+        live,
+        defaults,
+        RolloutBook(),
+    )
+    assert out.defaults == defaults  # the profile's own default (the compact pipeline) stays
+    assert set(out.rollouts.rollouts) == {"pdp_similar"}
+    states = {(row["surface"], row["alias"]): row["state"] for row in out.applied}
+    assert states == {
+        ("home_for_you", "champion"): "refused",
+        ("home_because_viewed", "challenger"): "refused",
+        ("pdp_similar", "challenger"): "applied",
+        ("order_next", "champion"): "same",
+    }
+    assert set(live.get(defaults["order_next"]).models) - live.published  # it does need unpublished models
+    assert len(out.problems) == 2 and all("does not publish" in p for p in out.problems)
+    # without a profile nothing is withheld, so the same aliases apply
+    full = load_policies()
+    assert (
+        R.resolve(
+            [entry(full, "home_for_you", R.CHAMPION, "for_you_lite")], full, defaults_of(full), RolloutBook()
+        ).problems
+        == []
+    )
+
+
 def test_no_aliases_means_the_files_decide(book):
     files = RolloutBook({"pdp_similar": Rollout("pdp_similar", "rp3beta", "shadow")})
     out = R.resolve([], book, defaults_of(book), files)

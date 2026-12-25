@@ -37,6 +37,8 @@ def item(
     from reco.features import store as fs
 
     ids = [int(i) for i in items.split(",") if i.strip()]
+    if not ids:
+        raise typer.BadParameter("give at least one item id")
     store = fs.open_store(online=online)
     if not at:
         got = fs.online_item(store, ids)
@@ -58,6 +60,8 @@ def visitor(
     from reco.features import store as fs
 
     ids = [v.strip() for v in visitors.split(",") if v.strip()]
+    if not ids:
+        raise typer.BadParameter("give at least one visitor id")
     got = fs.online_visitor(fs.open_store(online=online), ids)
     for i, visitor_id in enumerate(got["visitor_id"]):
         values = ", ".join(f"{k} {got[k][i]}" for k in fs.VISITOR_FEATURES)

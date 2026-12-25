@@ -3,8 +3,7 @@
 #
 #   core           Postgres + Valkey            (always needed for the API)
 #   streaming      Kafka                        (event bus: API -> Kafka -> stream worker -> Parquet lake)
-#   mlops          MLflow                       (tracking server and registry)
-#   observability  Prometheus + Grafana         (dashboards and alerts; written, never started)
+#   observability  Prometheus + Grafana         (dashboards and alerts; the Grafana image is 2 GB)
 #   tracing        Jaeger                       (request traces from the API over OTLP)
 #
 #   docker compose -f infra/compose/docker-compose.yml --profile core up -d
@@ -75,10 +74,10 @@ services:
     volumes:
       - kafkadata:/var/lib/kafka/data
 
-  # --- observability: WRITTEN, NEVER STARTED (docs/mlops.md) ----------------------------------
-  # The two tags exist on Docker Hub (checked 2026-12-25) but the images were not pulled, for
-  # disk space. No OpenTelemetry collector: nothing in the API emits traces yet. The API runs on
-  # the host, so Prometheus scrapes host.docker.internal:8000. Both ports listen on loopback only;
+  # --- observability: started and checked on 2026-12-26 (docs/mlops.md, section 3) -------------
+  # Prometheus 3.17.0 loaded the configuration and the 32 rules, Grafana 13.4.1 the dashboard.
+  # Traces go to Jaeger (the `tracing` profile below), not through here. The API runs on the
+  # host, so Prometheus scrapes host.docker.internal:8000. Both ports listen on loopback only;
   # Grafana allows anonymous read-only viewing and keeps its default admin login, which is
   # acceptable only because of that loopback binding.
   #   docker compose -f infra/compose/docker-compose.yml --profile observability up -d

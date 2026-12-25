@@ -157,6 +157,41 @@ def test_online_store_serves_the_newest_closed_day(repo):
     assert visitors["clicks_7d"][2] is None
 
 
+def _valkey_answers(address: str = fs.VALKEY) -> bool:
+    import socket
+
+    host, _, port = address.partition(":")
+    try:
+        with socket.create_connection((host, int(port)), timeout=1.0) as sock:
+            sock.sendall(b"PING\r\n")
+            return sock.recv(16).startswith(b"+PONG")
+    except OSError:
+        return False
+
+
+@pytest.mark.skipif(not _valkey_answers(), reason=f"no Valkey at {fs.VALKEY} (the core Compose profile)")
+def test_online_store_on_valkey_serves_what_the_sqlite_store_serves(repo):
+    """Feast's Redis online store against Valkey (PLAN.md lists this as unverified until run). The
+    test uses a project name of its own, so its keys are apart from the store's, and removes them."""
+    import uuid
+
+    _, _, root = repo
+    store = fs.open_store(root / "feast-valkey", online="valkey", project=f"recotest{uuid.uuid4().hex[:10]}")
+    try:
+        fs.apply(store, root / "feast" / "data")
+        fs.materialize(store, end=D1 + timedelta(days=2, hours=12))
+        items = fs.online_item(store, [100, 200, 999])
+        assert (items["exposures_7d"][0], items["clicks_7d"][0], items["purchases_7d"][0]) == (3, 2, 1)
+        assert items["ctr_7d"][0] == pytest.approx(2 / 3)
+        assert (items["exposures_7d"][1], items["clicks_7d"][1]) == (1, 1)
+        assert items["exposures_7d"][2] is None
+        visitors = fs.online_visitor(store, ["va", "vb", "nobody"])
+        assert (visitors["clicks_7d"][0], visitors["revenue_cents_7d"][0]) == (2, 2500)
+        assert visitors["clicks_7d"][1] == 1 and visitors["clicks_7d"][2] is None
+    finally:
+        store.teardown()
+
+
 def test_definitions_and_unknown_store():
     with pytest.raises(ValueError, match="sqlite"):
         fs.open_store(online="memcached")

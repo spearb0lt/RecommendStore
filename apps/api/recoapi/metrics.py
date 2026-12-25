@@ -14,7 +14,12 @@ REC_LATENCY = Histogram(
     buckets=(0.001, 0.0025, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5),
 )  # fmt: skip
 REC_SERVED = Counter("reco_slates_total", "Slates served", ["surface", "policy", "fallback"])
-REC_EMPTY = Counter("reco_empty_slates_total", "Requests that produced no items", ["surface"])
+REC_EMPTY = Counter(
+    "reco_empty_slates_total",
+    "Requests that produced no items, by reason: not_applicable (the rail is hidden by design), "
+    "no_candidates, no_policy",
+    ["surface", "reason"],
+)
 OUTCOMES = Counter("reco_outcomes_total", "Outcome events recorded", ["event_type"])
 STREAM_EVENTS = Counter(
     "reco_stream_events_total",

@@ -48,9 +48,21 @@ Reviews 2023, eight departments. Store name: RecommendStore. Folder name stays `
 - **A learned ranker serves only with every retriever it was trained on.** A ranked policy's
   retriever list repeats the ranker's sources with the same `n`; with a source missing the engine
   serves the merged order. Train a second ranker for a smaller source set, never reuse one.
+- **Nothing routes traffic to a policy the deployment profile cannot serve as defined.** Registry
+  aliases, experiments, bandits and rollouts that need a model the profile withholds are refused
+  or dropped at load (`PolicyBook.withheld`, `not_routable`); only a surface's own profile default
+  may run without one of its models.
 - **The local MLOps stack is optional at every point.** Kafka, tracing and the registry are off
   unless their setting is set (`RECO_KAFKA_BOOTSTRAP`, `OTEL_EXPORTER_OTLP_ENDPOINT`,
   `RECO_REGISTRY_URI`); their packages are imported lazily. The live demo runs without them.
+- **Generated traffic that must look like people is labelled by the gateway.** `reco ops traffic`
+  sends `INTERNAL_TOKEN` in `X-Reco-Simulated`; the gateway then creates the visitor with
+  `is_simulated` and the label follows every event into the lake and the marts. Never drive a
+  recorded run with a plain user agent and no token: it is logged as people. Load tests
+  (`reco ops loadtest`, Locust) use a crawler user agent instead and are kept out of everything.
+- **Rows two requests can create at once are inserted with `recoapi.db.insert_ignore`** (content-
+  addressed bundles, cart lines, experiment assignments). SQLite cannot reproduce the race; test
+  such code on Postgres (`TEST_DATABASE_URL`).
 - Quote every path: the user profile path contains a space.
 
 ## Machine constraints (measured 2026-12-25)
@@ -60,7 +72,11 @@ Reviews 2023, eight departments. Store name: RecommendStore. Folder name stays `
 - 15 GB RAM. Use DuckDB for anything large; do not load whole rating files into memory.
 - Free disk on C: follows the Windows pagefile, which grows with committed memory. Three heavy
   Python jobs at once took the disk from 10 GB to under 1 GB free; stopping one gave it back. Run
-  at most one heavy job next to another. A torch CUDA process commits about 4 GB.
+  at most one heavy job next to another. A torch CUDA process commits about 4 GB. The API, the
+  web dev server, the observability containers and two CPU jobs together took it to 0.25 GB
+  (2026-12-26): start one Compose profile at a time and stop it when the check is done. The
+  Grafana image is 2 GB; `apps/web/.next/dev` grows to 0.5 GB and can be deleted; leftover
+  `next dev` node processes must be stopped by hand.
 - About 20 GB free disk. Stream and filter raw data; never store the 26 GB review files locally.
 - Docker Desktop must be started manually; it is not always running.
 
@@ -88,6 +104,9 @@ uv run --no-sync python -m reco ops measure-profile --profile live   # memory an
 uv run --no-sync python -m reco stream worker | models | report      # lake writer, dbt build, Lab page
 uv run --no-sync python -m reco pipeline run refresh | events        # the Dagster jobs, in-process
 uv run --no-sync python -m reco ops registry status                  # champion / challenger aliases
+uv run --no-sync python -m reco ops traffic --seconds 300 --rps 10   # SIMULATED visitors (needs INTERNAL_TOKEN)
+uv run --no-sync locust -f loadtest/locustfile.py --host http://127.0.0.1:8000 --headless -u 20 -t 90s --csv artifacts/ops/locust/run
+uv run --no-sync python -m reco ops locust-report --csv-prefix artifacts/ops/locust/run
 ```
 
 Gotchas measured on this machine:
@@ -106,6 +125,15 @@ Gotchas measured on this machine:
   group pins pandas below 3 (Feast) and protobuf below 7 (dbt) for the whole environment.
 - A deployment profile (`RECO_PROFILE`, `profiles:` in `configs/policies.yaml`) changes surface
   defaults and which saved models may load. `live` serves the compact pipeline (`ltr_lite`).
+- Under `RECO_PROFILE=live` the session cookie is `Secure`: a client on plain http never sends it
+  back and every request is a new visitor. Drive a local API under the local profile.
+- Registry commands and pipeline steps read `RECO_PROFILE` and `RECO_ROLLOUT_FILE` like the
+  gateway. A recorded run uses its own database, registry store and rollout file
+  (`RECO_ROLLOUT_FILE`, `RECO_MONITOR_TRAFFIC=simulated`), never the development ones.
+- Test files that import torch at module level carry `pytestmark = pytest.mark.train` on one line;
+  `tests/conftest.py` then skips importing them under `-m "not train"` (4 GB of commit each).
+- In CI, a background `uv run` holds the uv cache lock; stop it before the job ends or the
+  setup-uv post step times out.
 - The user's keys file contains non-assignment lines. `reco.config` parses it tolerantly and
   silently; never switch back to a parser that echoes unparsable lines.
 - Evaluation rule: tune on VAL (fit on TRAIN), refit on TRAIN+VAL, score TEST once, and save that

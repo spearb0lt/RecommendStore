@@ -38,6 +38,14 @@ FREE_SHIPPING_CENTS = 3500
 CHEAP_ADDON_MAX = 15.0
 CHEAPER_MAX_RATIO = 0.9  # a "cheaper alternative" costs at most this share of the saved item's price
 
+# Why a slate has no items. A rail that does not apply to this request (nothing to seed it with, free
+# shipping already reached) is hidden by design; the other two are failures and are what the
+# empty-slate alert counts.
+EMPTY_NOT_APPLICABLE = "not_applicable"
+EMPTY_NO_CANDIDATES = "no_candidates"
+EMPTY_NO_POLICY = "no_policy"
+EMPTY_REASONS = (EMPTY_NOT_APPLICABLE, EMPTY_NO_CANDIDATES, EMPTY_NO_POLICY)
+
 
 @dataclass
 class RecContext:
@@ -81,12 +89,13 @@ class Slate:
     rng_seed: int
     explore: ExploreConfig
     reward_preset: str | None
-    fallback_used: bool
+    fallback_used: bool  # the policy's own candidates were fewer than the slate; the fallback filled in
     latency_ms: float
     traces: list[dict[str, Any]] | None = None
     notes: list[str] = field(default_factory=list)
     swap: dict[str, Any] | None = None  # the logged swap decision, when the intervention was on
     interleave: dict[str, Any] | None = None  # team attribution, when two policies were interleaved
+    empty_reason: str | None = None  # why there are no items, when there are none (EMPTY_*)
 
     @property
     def simulated_training_data(self) -> bool:
@@ -385,7 +394,7 @@ class Engine:
         seed = self._seed(spec, ctx)
         notes: list[str] = []
 
-        def empty(reason: str) -> Slate:
+        def empty(reason: str, code: str) -> Slate:
             return Slate(
                 request_id=request_id, surface=ctx.surface, title=self._title(spec, seed), subtitle=spec.subtitle,
                 policy=policy or _NO_POLICY, requested_policy=requested, items=[], propensities=[], scores=[],
@@ -393,14 +402,15 @@ class Engine:
                 explore=SURFACES[ctx.surface].explore or (policy.explore if policy else ExploreConfig()),
                 reward_preset=ctx.reward_preset, fallback_used=False,
                 latency_ms=(time.perf_counter() - t0) * 1000, traces=[] if ctx.trace else None, notes=[reason],
+                empty_reason=code,
             )  # fmt: skip
 
         if policy is None:
-            return empty("no policy has its artifacts loaded")
+            return empty("no policy has its artifacts loaded", EMPTY_NO_POLICY)
         if spec.needs_seed and not seed:
-            return empty("nothing to seed this rail with")
+            return empty("nothing to seed this rail with", EMPTY_NOT_APPLICABLE)
         if spec.scope == "shipping_gap" and not (ctx.shipping_gap and ctx.shipping_gap > 0):
-            return empty("free shipping already reached")
+            return empty("free shipping already reached", EMPTY_NOT_APPLICABLE)
         if policy.id != requested:
             notes.append(f"{requested} is not available here; served by {policy.id}")
         missing = self.missing_models(policy.id)
@@ -435,7 +445,11 @@ class Engine:
         if ctx.candidate_prior is not None and ctx.candidates is not None:
             ids, scores, prior_note = self._blend_text_prior(ids, scores, ctx)
 
-        # fallback: top up from the fallback policy when the primary cannot fill the pool
+        # fallback: top up from the fallback policy when the primary cannot fill the pool. The pool is
+        # larger than the slate (the exploration layer draws from it), so a top-up alone says little:
+        # a same-category rail rarely has a pool's worth of neighbours and still fills its slate with
+        # them. `fallback_used` therefore means the policy's own candidates did not fill the *slate*.
+        own = len(ids)
         fallback_used = False
         fb_from: dict[int, str] = {}
         cur = policy
@@ -458,10 +472,10 @@ class Engine:
                     fb_from[int(i)] = fb.id
                 ids = np.concatenate([ids, f_ids])
                 scores = np.concatenate([scores, f_scores])
-                fallback_used = True
+                fallback_used = own < k
             cur = fb
         if len(ids) == 0:
-            return empty("no eligible candidates")
+            return empty("no eligible candidates", EMPTY_NO_CANDIDATES)
 
         ids, scores = ids[:pool_target], scores[:pool_target]
         merged_rank = {int(i): r for r, i in enumerate(ids)}

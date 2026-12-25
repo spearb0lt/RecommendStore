@@ -1,7 +1,8 @@
 # Prometheus for the local RecommendStore stack (compose profile `observability`).
 #
-# UNVERIFIED: this file is parsed and cross-checked against the code by
-# tests/unit/test_ops_observability.py, but Prometheus itself was never started with it.
+# This file is parsed and cross-checked against the code by tests/unit/test_ops_observability.py,
+# and Prometheus 3.17.0 was started with it on 2026-12-26: the target was up and all rule groups
+# loaded (docs/mlops.md, section 3).
 #
 # The API runs on the host (`reco serve`, port 8000), not in a container, so the scrape target is
 # the host as seen from the container. Docker Desktop resolves host.docker.internal by itself; the

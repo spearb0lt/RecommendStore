@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 from collections.abc import Iterator
+from typing import Any
 
 from sqlalchemy import create_engine, event
+from sqlalchemy.dialects import postgresql, sqlite
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 from sqlalchemy.pool import StaticPool
@@ -56,3 +58,14 @@ def session_scope(factory: sessionmaker[Session]) -> Iterator[Session]:
         raise
     finally:
         db.close()
+
+
+def insert_ignore(db: Session, model: Any, values: dict[str, Any]) -> None:
+    """INSERT ... ON CONFLICT DO NOTHING. For a row that two requests can create at the same moment
+    (an enrolment on a visitor's first two requests, a bundle that two visitors are offered at once):
+    reading first and inserting when nothing was found lets both insert, and the second commit then
+    fails the whole request. On Postgres the second insert waits for the first transaction and then
+    does nothing."""
+    dialect = db.get_bind().dialect.name
+    insert = postgresql.insert if dialect == "postgresql" else sqlite.insert
+    db.execute(insert(model).values(**values).on_conflict_do_nothing())

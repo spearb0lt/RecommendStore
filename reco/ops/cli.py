@@ -134,11 +134,10 @@ def gate_report() -> None:
 def _gate_policy(policy, surface: str) -> str:
     """Print the gate's verdict for every model a policy uses; return pass, fail or incomplete."""
     from reco.ops import gate as g
-    from reco.serving.policy import load_policies
 
     cfg = g.load_config()
     rows = g.load_rows()
-    champion, how = g.champion_model(cfg, load_policies(), surface)
+    champion, how = g.champion_model(cfg, _deployed_book(), surface)
     typer.echo(f"gate baseline: {cfg.baseline}; coverage is compared with {champion or 'none'} ({how})")
     verdicts = [g.check(model, rows, cfg, champion) for model in policy.models]
     for v in verdicts:
@@ -274,7 +273,101 @@ def loadtest(
             f"  {row['endpoint']:48s} n={row['requests']:4d} err={row['error_rate']:.1%} "
             f"p50={row['p50_ms']} p95={row['p95_ms']} p99={row['p99_ms']} ms"
         )
-    typer.echo(str(write_document(lt.lab_document(summary, note))))
+    lt.remember("runner", {"summary": summary, "note": note})
+    typer.echo(str(write_document(lt.lab_document(summary, note, lt.remembered("locust")))))
+
+
+@app.command("locust-report")
+def locust_report(
+    csv_prefix: str = typer.Option(
+        ..., help="The PREFIX given to `locust --headless --csv PREFIX` (PREFIX_stats.csv is read)."
+    ),
+    note: str = typer.Option("", help="The conditions of the run, in your words; shown on the results page."),
+) -> None:
+    """Put the result of a Locust run on the Lab's load-test page, next to this project's runner.
+
+    uv run --no-sync python -m locust -f loadtest/locustfile.py --host http://127.0.0.1:8000
+    --headless -u 20 -r 5 -t 90s --csv artifacts/ops/locust/run --only-summary"""
+    from reco.ops import loadtest as lt
+    from reco.ops.labdoc import write_document
+
+    found = lt.locust_summary(csv_prefix, note)
+    typer.echo(
+        f"Locust: {found['requests']} requests = {found['rps']} rps, errors {found['error_rate']:.1%}, "
+        f"p50 {found['overall']['p50_ms']} p95 {found['overall']['p95_ms']} p99 {found['overall']['p99_ms']} ms"
+    )
+    lt.remember("locust", found)
+    runner = lt.remembered("runner") or {}
+    typer.echo(str(write_document(lt.lab_document(runner.get("summary"), runner.get("note", ""), found))))
+
+
+@app.command()
+def traffic(
+    base_url: str = typer.Option("http://127.0.0.1:8000", help="The API to drive."),
+    threads: int = typer.Option(4, min=1, max=64, help="Visitors at a time."),
+    seconds: float = typer.Option(120.0, min=1.0, max=7200.0),
+    rps: float = typer.Option(8.0, min=0.1, help="Total request rate."),
+    journeys_per_visitor: int = typer.Option(
+        10, min=1, help="A thread starts over as a new visitor after this many journeys."
+    ),
+    seed: int = 0,
+) -> None:
+    """SIMULATED visitors for a recorded run of the MLOps loop: the load test's journeys, sent with a
+    user agent the API does not take for a crawler, so the requests are enrolled in experiments,
+    canaries and shadows. Every request carries the operator's token (INTERNAL_TOKEN, from the
+    environment or .env.local) in X-Reco-Simulated; the gateway labels the visitors it creates for
+    them, and every event they cause, as simulated. Without the token nothing is sent."""
+    import json
+
+    from reco import config
+    from reco.ops import loadtest as lt
+
+    token = config.local_setting("INTERNAL_TOKEN")
+    if not token:
+        typer.echo(
+            "refusing: INTERNAL_TOKEN is not set (environment or .env.local), so the gateway could not "
+            "label this traffic as simulated and it would be logged as people.",
+            err=True,
+        )
+        raise typer.Exit(2)
+    result = lt.run(
+        base_url,
+        threads=threads,
+        seconds=seconds,
+        rps=rps,
+        seed=seed,
+        user_agent=lt.SIMULATED_AGENT,
+        journeys_per_visitor=journeys_per_visitor,
+        headers={lt.SIMULATED_HEADER: token},
+    )
+    summary = lt.summarise(result)
+    typer.echo(
+        f"SIMULATED traffic: {summary['visitors']} visitors, {summary['requests']} requests in "
+        f"{summary['elapsed_s']} s, errors {summary['error_rate']:.1%}, statuses {summary['statuses']}, "
+        f"journeys {summary['journeys']}"
+    )
+    out = config.ARTIFACTS / "ops" / "traffic.json"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps({"simulated": True, **summary}, indent=1), encoding="utf-8")
+    typer.echo(str(out))
+    problems = []
+    if summary["cookieless_visitors"]:
+        problems.append(
+            f"{summary['cookieless_visitors']} of {summary['visitors']} visitors never sent a cookie back, so "
+            "the API saw every one of their requests as a new visitor (no history, no click attribution, no "
+            "stable canary side). The API marks its cookie Secure under RECO_PROFILE=live; over plain http "
+            "run it under the local profile."
+        )
+    if summary["labelled_visitors"] < summary["visitors"] - threads:  # a thread's last visitor may be cut off
+        problems.append(
+            f"only {summary['labelled_visitors']} of {summary['visitors']} visitors were answered as "
+            "simulated: the gateway did not accept the token (its INTERNAL_TOKEN differs or is empty), and "
+            "this traffic was logged as people."
+        )
+    for problem in problems:
+        typer.echo(f"NOT A VALID RUN: {problem}", err=True)
+    if problems:
+        raise typer.Exit(1)
 
 
 # ---------------------------------------------------------------------------------------
@@ -286,6 +379,30 @@ registry_app = typer.Typer(
     help="Champion and challenger as aliases in the MLflow model registry (docs/mlops.md).",
 )
 app.add_typer(registry_app, name="registry")
+
+
+def _deployed_book(profile: str = ""):
+    """The policy book as a gateway of this checkout reads it: RECO_PROFILE (environment, then
+    .env.local) picks the deployment profile, as it does for the API. Champion and challenger are
+    statements about a deployment, so the commands must see the defaults that deployment serves."""
+    from reco import config
+    from reco.serving.policy import load_policies
+
+    return load_policies(profile=profile or config.local_setting("RECO_PROFILE") or None)
+
+
+def _deployed_rollouts(book):
+    """The rollout plan a gateway of this checkout reads (RECO_ROLLOUT_FILE, else configs/rollout.yaml)."""
+    from pathlib import Path
+
+    from reco import config
+    from reco.ops.rollout import load_rollouts
+    from reco.serving.policy import SURFACES
+
+    defaults = {s: book.default_for(s) for s in SURFACES}
+    raw = config.local_setting("RECO_ROLLOUT_FILE")
+    path = Path(raw) if raw and Path(raw).is_file() else None
+    return defaults, load_rollouts(path=path, policies=set(book.policies), defaults=defaults, strict=False)
 
 
 def _registry(uri: str):
@@ -309,9 +426,8 @@ def registry_seed(
     """Register every surface's default policy and point `champion` at it where none is set.
     Never moves an existing alias."""
     from reco.ops import registry as r
-    from reco.serving.policy import load_policies
 
-    for row in r.seed_champions(_registry(uri), load_policies()):
+    for row in r.seed_champions(_registry(uri), _deployed_book()):
         typer.echo(
             f"  {row['surface']:22s} {row['policy_id']:16s} version {row['version']:<3d} {row['state']}"
         )
@@ -324,12 +440,9 @@ def registry_status(
     """Show the aliases and what a gateway started now would do with them. Writes the Lab page."""
     from reco.ops import registry as r
     from reco.ops.labdoc import write_document
-    from reco.ops.rollout import load_rollouts
-    from reco.serving.policy import SURFACES, load_policies
 
-    book = load_policies()
-    defaults = {s: book.default_for(s) for s in SURFACES}
-    rollouts = load_rollouts(policies=set(book.policies), defaults=defaults, strict=False)
+    book = _deployed_book()
+    defaults, rollouts = _deployed_rollouts(book)
     reg = _registry(uri)
     entries = reg.entries()
     resolution = r.resolve(entries, book, defaults, rollouts)
@@ -357,13 +470,15 @@ def registry_challenge(
     point `challenger` at it. Exit code: 0 pass, 1 fail (no alias is set), 2 incomplete."""
     from reco.ops import registry as r
     from reco.ops.rollout import fixed_order
-    from reco.serving.policy import load_policies
 
     surface = _surface(surface)
-    book = load_policies()
+    book = _deployed_book()
     spec = book.get(policy)
     if spec is None:
         raise typer.BadParameter(f"unknown policy {policy}")
+    if book.published is not None and (missing := sorted(set(spec.models) - book.published)):
+        typer.echo(f"{policy} uses {', '.join(missing)}, which this deployment profile does not publish.")
+        raise typer.Exit(1)
     if fixed_order(surface):
         typer.echo(f"{surface} is a bundle block or a listing: it has no shadow or canary.")
         raise typer.Exit(1)
@@ -394,10 +509,9 @@ def registry_promote(
     """Move `champion` to the challenger's version, after checking the gate again and that the
     registered configuration is the one this code has. Exit code: 0 pass, 1 fail, 2 incomplete."""
     from reco.ops import registry as r
-    from reco.serving.policy import load_policies
 
     surface = _surface(surface)
-    book = load_policies()
+    book = _deployed_book()
     reg = _registry(uri)
     challenger = next((e for e in reg.entries() if e.surface == surface and e.alias == r.CHALLENGER), None)
     if challenger is None:

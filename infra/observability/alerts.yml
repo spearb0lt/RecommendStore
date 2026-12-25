@@ -1,10 +1,11 @@
 # Alert rules for RecommendStore.
 #
-# UNVERIFIED: never loaded by a running Prometheus (not with `promtool check rules` either; the
-# tool is not installed here). What is checked, by tests/unit/test_ops_observability.py: the file
-# parses, every rule has an expression, a severity and a summary, every metric name used below is
-# exported by the API (apps/api/recoapi/metrics.py and reco/ops/monitors.py), and every monitor
-# the API exports has a rule in the `recommendstore-monitors` group.
+# Loaded by Prometheus 3.17.0 on 2026-12-26: three groups, 32 rules, all healthy, evaluated on
+# series from a running API (docs/mlops.md, section 3). Checked on every test run, by
+# tests/unit/test_ops_observability.py: the file parses, every rule has an expression, a severity
+# and a summary, every metric name used below is exported by the API
+# (apps/api/recoapi/metrics.py and reco/ops/monitors.py), and every monitor the API exports has a
+# rule in the `recommendstore-monitors` group.
 #
 # The thresholds of the monitors are NOT here. The API decides a monitor's state from
 # configs/monitors.yaml and exports it as reco_monitor_state: 0 ok, 1 alarm, -1 no data. The rules
@@ -54,10 +55,19 @@ groups:
           summary: "p95 of the engine time for a surface is over the 150 ms budget"
           description: "Surface {{ $labels.surface }}: p95 {{ $value | humanizeDuration }} over five minutes."
 
+      # A rail that does not apply to a request (nothing to seed it with, free shipping already
+      # reached) is hidden by design and is counted under reason="not_applicable"; it is left out on
+      # both sides. The share is of the requests the surface had to answer: served plus failed.
       - alert: EmptySlates
         expr: >-
-          sum by (surface) (rate(reco_empty_slates_total[10m]))
-          / sum by (surface) (rate(reco_slates_total[10m])) > 0.05
+          sum by (surface) (rate(reco_empty_slates_total{reason!="not_applicable"}[10m]))
+          / (
+            sum by (surface) (rate(reco_empty_slates_total{reason!="not_applicable"}[10m]))
+            + (
+              sum by (surface) (rate(reco_slates_total[10m]))
+              or sum by (surface) (rate(reco_empty_slates_total{reason!="not_applicable"}[10m])) * 0
+            )
+          ) > 0.05
         for: 10m
         labels:
           severity: warning

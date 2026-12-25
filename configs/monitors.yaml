@@ -16,7 +16,7 @@ monitors:
   min_impressions: 100        # fewer than this: "no data"
 
   max_latency_p95_ms: 150     # per policy, engine time (PLAN.md 10.5)
-  max_fallback_rate: 0.20     # per policy, impressions topped up by the fallback policy
+  max_fallback_rate: 0.20     # per policy, impressions whose slate the policy could not fill itself
   max_ctr_drop: 0.50          # per policy and surface, relative drop against the previous window
   max_atc_drop: 0.50
   min_coverage: 0.001         # per policy, distinct items served / catalog size

@@ -1,6 +1,6 @@
 """Offline checks of infra/observability: the files parse, and every metric name and every monitor
-name they mention is one the API exports. Nothing here starts Prometheus or Grafana; whether the
-stack runs is UNVERIFIED (docs/mlops.md)."""
+name they mention is one the API exports. Nothing here starts Prometheus or Grafana; the stack
+was started by hand on 2026-12-26 and what it showed is recorded in docs/mlops.md, section 3."""
 
 from __future__ import annotations
 
@@ -162,7 +162,7 @@ def test_label_values_in_rules_exist_in_the_request_path():
 def test_the_dashboard_parses_and_only_uses_exported_metrics():
     known = exported() | EXTERNAL
     dash = dashboard()
-    assert dash["uid"] == "recommendstore-overview" and "UNVERIFIED" in dash["description"]
+    assert dash["uid"] == "recommendstore-overview" and "Grafana 13.4.1" in dash["description"]
     panels = [p for p in dash["panels"] if p["type"] != "row"]
     assert len(panels) >= 30 and len({p["id"] for p in dash["panels"]}) == len(dash["panels"])
     used_monitors = set()

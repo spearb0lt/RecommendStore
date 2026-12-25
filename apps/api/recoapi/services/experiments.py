@@ -20,7 +20,6 @@ from typing import Any
 
 import numpy as np
 from sqlalchemy import and_, case, func, select
-from sqlalchemy.dialects import postgresql, sqlite
 from sqlalchemy.orm import Session
 
 from reco.experiments import ILLUSTRATIVE_LABEL, analysis
@@ -31,6 +30,7 @@ from reco.experiments.interleaving import NO_TEAM, TEAM_A, credit, team_draft
 from reco.experiments.position_bias import ExaminationCurve, SwapConfig, SwapCounts, examination_curve
 from reco.serving.engine import RecContext, Slate
 from reco.serving.policy import SURFACES, PolicySpec
+from recoapi.db import insert_ignore
 from recoapi.deps import Visitor
 from recoapi.models import Assignment, Impression, Outcome
 from recoapi.models import Experiment as ExperimentRow
@@ -56,6 +56,12 @@ def book(state: AppState) -> ExperimentBook:
         except Exception as exc:  # unreadable file: run without experiments
             log.warning("experiments are off: could not read the definitions (%s)", type(exc).__name__)
             found = ExperimentBook()
+        policies = state.engine.book
+        for exp in list(found.experiments.values()):
+            why = policies.not_routable([v.policy for v in exp.variants], exp.surfaces)
+            if why is not None:  # the deployment profile withholds a model an arm needs
+                del found.experiments[exp.id]
+                found.problems.append(f"{exp.id}: {why}")
         for problem in found.problems:
             log.warning("experiment definition dropped: %s", problem)
         state.extras[BOOK] = found
@@ -65,13 +71,6 @@ def book(state: AppState) -> ExperimentBook:
 def swap_config(state: AppState, surface: str) -> SwapConfig | None:
     """The position-swap settings for a surface, or None where the intervention does not run."""
     return book(state).swap_for(surface)
-
-
-def _insert_ignore(db: Session, model: Any, values: dict[str, Any]) -> None:
-    """INSERT ... ON CONFLICT DO NOTHING: two first requests of one visitor can race for the row."""
-    dialect = db.get_bind().dialect.name
-    insert = postgresql.insert if dialect == "postgresql" else sqlite.insert
-    db.execute(insert(model).values(**values).on_conflict_do_nothing())
 
 
 def _row_fields(exp: Experiment) -> dict[str, Any]:
@@ -100,7 +99,7 @@ def sync(state: AppState) -> bool:
                 row = db.get(ExperimentRow, exp.id)
                 if row is None:
                     started = stamp if exp.running else None
-                    _insert_ignore(
+                    insert_ignore(
                         db,
                         ExperimentRow,
                         {"id": exp.id, "created_at": stamp, "started_at": started, **fields},
@@ -164,7 +163,7 @@ def enrol(db: Session, state: AppState, me: Visitor, surface: str) -> Enrolment 
     if row is not None:  # the variant it names no longer exists
         row.variant = variant
     else:
-        _insert_ignore(
+        insert_ignore(
             db,
             Assignment,
             {

@@ -6,66 +6,63 @@ what was measured, where the build deviated from the plan, and what is still ope
 ## Resume here
 
 Kept current so that a new session can continue without re-reading everything. Last update:
-2026-12-25, about 23:35 local.
+2026-12-26, about 01:15 local.
 
 Running in the background when this was written (a new session must check, they may have died):
 
 | Job | How to check | If it died |
 |---|---|---|
-| Evaluation queue after the ranker: ablation, cold start, FAISS and top-K exports, tracking sync, leaderboard, cards, gate report (started 23:31) | `artifacts/logs/eval-queue.log` ends with `EVAL_QUEUE_DONE` | run the commands that are missing from the log, one at a time: `uv run --no-sync python -m reco eval ablation`, `... eval cold-start`, `... serve export-faiss`, `... serve export-topk --models sasrec,twotower,rp3beta`, `... eval sync-tracking`, `... eval leaderboard`, `... eval cards`, `... ops gate-report` |
-| RL runs still owed at laptop scale (see the Stage 7 note), log `artifacts/logs/rl-owed.log` | the log ends with `RL_OWED_DONE`; `reco rl report` rewrites the two Lab documents | rerun the commands under "What is still owed" in `docs/rl.md`, one at a time; they continue from `artifacts/rl/cells/` |
+| Evaluation queue after the ranker: ablation (done), cold start (running), FAISS and top-K exports, tracking sync, leaderboard, cards, gate report | `artifacts/logs/eval-queue.log` ends with `EVAL_QUEUE_DONE` | run the commands that are missing from the log, one at a time: `uv run --no-sync python -m reco eval cold-start`, `... serve export-faiss`, `... serve export-topk --models sasrec,twotower,rp3beta`, `... eval sync-tracking`, `... eval leaderboard`, `... eval cards`, `... ops gate-report` |
+| RL runs still owed at laptop scale (see the Stage 7 note), log `artifacts/logs/rl-owed.log`; the last step, `rl benchmark`, was running | the log ends with `RL_OWED_DONE`; `reco rl report` rewrites the two Lab documents | rerun the commands under "What is still owed" in `docs/rl.md`, one at a time; they continue from `artifacts/rl/cells/` |
 
-Not running (stopped on purpose to free memory; start them again when needed): the API on port
-8000, the storefront on port 3000, the demo API on 8010 and the production storefront on 3010.
-Containers up: Postgres (5433), Valkey (6380), Kafka (9092, the `streaming` profile). Jaeger (the
-`tracing` profile) was started, verified and stopped. No agent is running.
+Not running (stopped on purpose to free memory and disk): every API and every web server.
+Containers up: Postgres (5433), Valkey (6380), Kafka (9092). Stopped: Jaeger, Prometheus, Grafana
+(their images are pulled; `docker compose ... --profile observability --profile tracing up -d`
+starts them again). The Postgres database `reco_loop` holds the recorded run of Stage 8 and can be
+dropped. The run's settings are in the gitignored `artifacts/loop/` (`env.sh`, its own registry
+store and rollout file). No agent is running.
 
 Machine: the GPU is free. **Free disk on C: follows the Windows pagefile, which grows with
-committed memory**: three heavy Python jobs at once took the disk from 10 GB to 0.9 GB free, and
-stopping one gave it back at once. Run at most one heavy job next to another, and check
-`(Get-PSDrive C).Free` before starting anything large. A torch CUDA process commits about 4 GB.
-Never set `CUDA_VISIBLE_DEVICES=-1` for a CPU run of torch on this machine (it crashes); pass
+committed memory.** During the recorded run it fell to 0.25 GB (an API, the web dev server, three
+extra containers and two CPU jobs at once) and came back to 4.6 GB when the servers and containers
+were stopped. Run at most one heavy job next to another, start one Compose profile at a time, and
+check `(Get-PSDrive C).Free` before starting anything large. A torch CUDA process commits about
+4 GB. Never set `CUDA_VISIBLE_DEVICES=-1` for a CPU run of torch on this machine (it crashes); pass
 `--device cpu`.
 
-**The environment is half way through a dependency change.** `pyproject.toml` and `uv.lock` have a
-new group `mlops` (Kafka client, dbt, Feast, Dagster, Locust, OpenTelemetry). Its new packages are
-installed, but the four downgrades the lock asks for are not (pandas 3.1.2 to 2.3.3,
-prometheus-client, protobuf, python-dateutil), because a sync cannot replace files a running
-Python holds. When no `reco` or `python` job is running:
+**The environment is half way through a dependency change.** `pyproject.toml` and `uv.lock` have
+the group `mlops`. Its new packages are installed, but the four downgrades the lock asks for are
+not (pandas 3.1.2 to 2.3.3, prometheus-client, protobuf, python-dateutil), because a sync cannot
+replace files a running Python holds. CI runs on the locked versions and is green there. When no
+`reco` or `python` job is running:
 `export TMP="$(pwd -W)/.uvtmp" TEMP="$(pwd -W)/.uvtmp"; uv sync --group train --group mlops`,
 then `uv run --no-sync pytest tests/unit/test_feature_store.py` (its point-in-time test fails
-under pandas 3, as Feast's own pin predicts) and the whole suite.
+locally under pandas 3, as Feast's own pin predicts) and the whole suite.
 
 Next steps, in order:
 
 1. When the evaluation queue is done: read `artifacts/logs/eval-queue.log` for failures; write the
    ablation and cold-start numbers into the Stage 5 note; `reco eval export-markdown model_cards
-   --out docs/model-cards.md`; README result tables; rerun the notebook 05 self-test and regenerate
-   the notebooks (`scripts/build_*_notebooks.py`) if carried modules changed.
-2. The dependency sync above, then the full test suite (`-m "not train"`, `-m train`, and the
+   --out docs/model-cards.md`; README result tables; tick the Stage 4 and 5 lines that became
+   verified.
+2. Only then (it rewrites saved models and evaluation rows): `uv run --no-sync python -m reco
+   pipeline run refresh --max-users 0` on the real dataset. That is the one step of the Stage 8
+   loop that has not run on real data; record it and tick "The model refresh job run on the real
+   dataset".
+3. The dependency sync above, then the full test suite (`-m "not train"`, `-m train`, and the
    integration tests on Postgres with `TEST_DATABASE_URL`).
-3. One live session of the local MLOps profile, to verify what is only unit-tested so far and to
-   record the Stage 8 exit run. Start the API with `RECO_KAFKA_BOOTSTRAP=127.0.0.1:9092`,
-   `OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318`, `RECO_REGISTRY_URI=local`, an
-   `INTERNAL_TOKEN` and a high `RATE_LIMIT_PER_MINUTE`; start the `tracing` and `observability`
-   Compose profiles; run `reco stream worker`; drive traffic with Locust
-   (`loadtest/locustfile.py`, never run so far); then `reco pipeline run events`,
-   `reco stream report`, `reco ops registry seed | challenge | reload | promote`, and check
-   Prometheus targets and rules, the Grafana dashboard and the traces in Jaeger. Measure the
-   resident memory of a real API process under `RECO_PROFILE=live` (the engine alone measures
-   444 MB against the 450 MB budget). Then rewrite `docs/mlops.md` (it still says these parts are
-   not built) and tick the Stage 8 lines that the session verified.
-4. The official GRU4Rec check on the GPU, alone:
-   `uv run --no-sync python -m reco train check-gru4rec --repo artifacts/external/GRU4Rec_PyTorch_Official`
-   (hours; the clone is in the gitignored `artifacts/external/`). It was started once and stopped
-   for memory; there is no result yet.
-5. When `artifacts/logs/rl-owed.log` ends with `RL_OWED_DONE`: read it for failures, open the two
+4. When `artifacts/logs/rl-owed.log` ends with `RL_OWED_DONE`: read it for failures, open the two
    regenerated Lab documents, bring `docs/rl.md` up to date, tick only the Stage 7 sub-items the
    new results cover. Then, on the GPU: the full-catalog RL runs and `reco rl export-presets`
    ("Needs the user" item 20 decides whether they are served).
-6. Stage 11, Stage 12, and the leftovers listed as "Open" under each stage (RecTools cross-check,
-   image embeddings, Lighthouse on a quiet machine, visual regression, deployment, the scheduled
-   refresh job, which needs a live deployment).
+5. The official GRU4Rec check on the GPU, alone:
+   `uv run --no-sync python -m reco train check-gru4rec --repo artifacts/external/GRU4Rec_PyTorch_Official`
+   (hours; the clone is in the gitignored `artifacts/external/`). No result yet.
+6. Measure the live profile in a Linux container with a 512 MB limit (Stage 8 note, finding 8;
+   "Needs the user" item 21).
+7. Stage 11, Stage 12, and the leftovers listed as "Open" under each stage (RecTools cross-check,
+   image embeddings, Lighthouse on a quiet machine, deployment, the scheduled refresh job, which
+   needs a live deployment).
 
 ## Needs the user
 
@@ -91,6 +88,10 @@ Next steps, in order:
 | 18 | Rollout and monitoring choices | Yours to set: the promotion-gate thresholds and what counts as the champion (with `rp3beta` as champion and a 20% coverage allowance, coverage alone fails 11 of 16 models); whether a per-model gate suits merged pipelines; which surface shadows which policy (shipped: `pdp_similar` shadows `rp3beta`; a canary on `home_because_viewed` is defined but off); the monitor thresholds in `configs/monitors.yaml` | Any time |
 | 19 | Multi-task ranker: recalibrate before its probabilities are used as numbers? | The served model under-predicts cart by 27% and purchase by 29% on the simulator's test rows (ranking is unaffected). A fix is a retrain with a decaying learning rate or a recalibration step, about 20 minutes of CPU; it changes the published numbers, so it is your call. Also yours: whether a policy trained on simulated logs (`addons_multitask`) may be offered in the Lab of the public demo at all | Before the public launch |
 | 20 | RL choices | The diversity floor of the constrained preset (lowered from 0.9 to 0.6 after measuring 0.48 for the unconstrained revenue preset; 0.6 was still not reached), the balanced preset's weights and the novelty weight 2.0, and whether preset models trained on simulated data are served in the store once they are trained on the full catalog. RetailRocket is CC BY-NC-SA 4.0 (see item 11) | Stage 7 full-scale runs |
+| 21 | Size of the live API host | A real API process under the `live` profile on this laptop peaked at 662 MB of working set (404 MB after the load, 11 models), against the plan's 450 MB budget for a 512 MB host. The deciding measurement, a Linux container with a 512 MB limit, is still owed by me; if it does not fit, the choice is yours: a host with 1 GB, or a smaller default model set for the live site | Deployment |
+| 22 | Experiments and bandit arms under the `live` profile | `configs/experiments.yaml` and `configs/bandits.yaml` are written for the full model set. Under the `live` profile the gateway now drops every definition that would send traffic to a policy whose models the profile withholds, and logs why. With the shipped files that removes the home-feed bandit (its arms are the full pipelines) and the draft MMR experiment; the A/A test, the position-bias swaps and the `pdp_similar` shadow stay. If you want a bandit or an experiment on the live site, it needs arms from the published models (for example `for_you_compact`, `rp3beta`, `popular`): which ones is your choice | Before the public launch |
+| 23 | The "similar items" rail is short of neighbours | On a third to a half of product pages the policy `similar` has fewer than twelve same-category neighbours and the fallback fills in (measured on simulated visitors, 2026-12-26). Options: a larger candidate list, or adding the text-embedding neighbours as a source. It changes what the rail shows, so it is a model decision | Any time |
+| 24 | Disk held by Docker | The Grafana image is 2 GB and Prometheus 0.4 GB; removing images does not shrink Docker's virtual disk until it is compacted, which restarts WSL and every container. Removing the images or compacting is yours to decide | Any time |
 
 ## Decisions log
 
@@ -753,7 +754,7 @@ new:
 
 After the fixes: `tests/integration` passed 4 of 4 runs on SQLite and once on Postgres (85 tests).
 
-### Stage 8: MLOps, the parts that need no new container (2026-12-25, partly open)
+### Stage 8: MLOps (2026-12-25 and 2026-12-26, partly open)
 
 Built by an agent, then run and checked by me: `reco/ops/` (promotion gate, rollout rules,
 monitors, drift, load-test runner), `configs/gate.yaml`, `configs/rollout.yaml`,
@@ -861,6 +862,74 @@ loop once with real traffic (Locust, Prometheus and Grafana started for the firs
 API reloading the registry) and records it as the stage's exit; the rewrite of `docs/mlops.md`;
 the scheduled refresh job (needs a live deployment). No Stage 8 line in `PLAN.md` is ticked for
 this part until that session has run.
+
+**Stage 8, third part: the recorded run of the whole loop (2026-12-26, 00:00 to 01:00).** The
+exit of the stage. One API process under the local profile, on a database of its own
+(`reco_loop`), with Kafka, the registry, tracing, Prometheus and Grafana on, a rollout file of its
+own and simulated visitors. The full record, step by step, is `docs/mlops.md` section 12; the
+numbers that matter:
+
+| Step | Result |
+|---|---|
+| Registry: seed, challenge, reload | 18 champions; gate pass for `rp3beta` on `home_because_viewed` (NDCG@10 lower bound 0.00756 against a bar of 0.00442; coverage 0.6868 against 0.5564; p95 8.0 ms; 366 MB); the gateway applied it without a restart |
+| Simulated traffic, 300 s | 139 visitors, 2,966 requests, 0 errors; 2,658 impressions; 397 clicks, all attributed; 88 adds to cart. Every visitor and event labelled simulated |
+| Canary (30%) | 35 of 112 visitors on the challenger; 105 challenger requests, 1.0% errors, p95 4.3 ms; healthy |
+| Shadow on `pdp_similar` | 399 slates, 0% errors, overlap 70.9%, p95 8.8 ms |
+| Stream, lake, dbt (through the Dagster event job, 58 s) | 36,163 lake rows; 8 models, 22 tests pass; warehouse equals database exactly: 2,658 requests, 29,436 slot rows, 6,727 outcomes |
+| Prometheus 3.17.0, Grafana 13.4.1 | First start. Target up; 3 groups, 32 rules healthy; dashboard loaded, 36 of 39 panel queries had data, the other three fixed |
+| Jaeger 2.23.0 | 200 traces, 1,103 spans in 20 minutes, stages nested as designed |
+| Promotion | Gate pass; `champion` from `similar` (v1) to `rp3beta` (v2); the same process served the old one before the reload and the new one after; reload without the token answers 403 |
+| Second traffic run, 150 s | 72 visitors, 1,499 requests, 0 errors; `rp3beta` as champion, the file's canary challenger `itemknn` applied again |
+| Locust 2.48.0, first run | 20 users, 90 s: 2,913 requests, 0 failures, 32.7 a second, p50 63, p95 380, p99 630 ms, next to two CPU jobs |
+| Real API under the `live` profile | Working set 404 MB after 60 s of load, peak 662 MB, 11 models. The 450 MB budget is not met at peak on Windows ("Needs the user" item 21) |
+
+What the run found and what was changed because of it (all with tests):
+
+- **A real bug.** Two concurrent requests that showed the same bundle both inserted its
+  content-addressed row and one failed with HTTP 500. Now `INSERT ... ON CONFLICT DO NOTHING`
+  (`recoapi.db.insert_ignore`), also for cart lines. The regression test fails on Postgres with the
+  old code; SQLite cannot show it.
+- **Two runs were thrown away.** Under the `live` profile the cookie is `Secure`, so over plain
+  HTTP every request was a new visitor. The runner now detects visitors that never send a cookie
+  back and fails the run.
+- **Simulated visitors were logged as people** (the column existed, nothing set it). The gateway
+  now labels a visitor created by a request with the operator's token in `X-Reco-Simulated`; the
+  label follows every event into the lake and the marts; `reco ops traffic` refuses to run without
+  the token. The run was repeated from an empty database.
+- **Registry commands ignored the deployment profile.** They now read `RECO_PROFILE` and
+  `RECO_ROLLOUT_FILE` as the gateway does, and an alias may not bring in a policy whose models the
+  profile withholds.
+- **`fallback_used` meant nothing** (true whenever the exploration pool was topped up). It is now
+  true only when the policy's own candidates were fewer than the slate.
+- **Empty slates have a reason**; rails hidden by design no longer raise the alert.
+- **Experiments, bandits and rollouts ignored the deployment profile too.** Found while writing
+  this note, not by the run: under `live` the home-feed bandit would have replaced the compact
+  pipeline with arms that had lost their ranker. A definition that sends traffic to a policy whose
+  models the profile withholds is now dropped at load and logged (`PolicyBook.not_routable`); a
+  surface's own default under the profile is always allowed ("Needs the user" item 22).
+- The integration tests now start each test with an empty rate-limit window: the limiter is one
+  object per process, and the demo app's default limit (600 a minute) was reached once the tests
+  before it had become fast enough.
+- New settings: `RECO_ROLLOUT_FILE`, `RECO_MONITOR_TRAFFIC`. New commands: `reco ops traffic`,
+  `reco ops locust-report`. The Feast online store is verified on Valkey 9.
+
+Findings left as they are: the `similar` rail is short of same-category neighbours on a third to
+a half of product pages ("Needs the user" item 23); the live profile's memory (item 21).
+
+Deviations from the plan's exit line: the traffic was simulated visitors driven over HTTP, not the
+behaviour simulator of Stage 6; the run was on the local profile and a separate database; after a
+promotion the rollout file's own challenger applies again, because the registry names who and the
+file says how; and **retraining was not part of the run**: the model refresh job has run only on
+the synthetic dataset, and on the real one it waits for the Stage 5 evaluation queue.
+
+CI: the commit before this one was green in four jobs, among them the new job that runs the
+stream, warehouse, feature-store, pipeline, registry and tracing tests on the locked versions with
+a real Kafka broker (56 tests). The browser job's 72 tests passed and its clean-up step timed out
+on a cache lock held by the demo store; the job now stops the store first.
+
+Open after this part: the model refresh job on the real dataset; the local dependency sync and the
+full suites after it; the container measurement of the live profile; the scheduled refresh job
+(needs a live deployment).
 
 ### Stage 9: Experimentation platform (2026-12-25)
 

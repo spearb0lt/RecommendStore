@@ -196,5 +196,17 @@ def test_report_reads_the_lake_and_the_warehouse_as_they_are(built, tmp_path):
     empty = R.collect("127.0.0.1:1", tmp_path / "no-lake", tmp_path / "none.duckdb", tmp_path / "no-feast")
     assert empty["warehouse"]["state"] == "not built" and empty["dbt"] is None
     assert empty["features"]["views"] == {"item_activity_7d": None, "visitor_activity_7d": None}
+    # the page says when its rows come from simulated visitors, and whether all of them do
+    labels = [b["label"] for b in doc["data"]["badges"]]
+    flags = [(r["simulated"], r["only_simulated"]) for r in wh["policy_rows"]]
+    want = (
+        "All simulated data"
+        if all(only for _, only in flags)
+        else "Includes simulated data"
+        if any(some for some, _ in flags)
+        else None
+    )
+    assert labels == ["local MLOps profile", *([want] if want else [])]
+    assert [b["label"] for b in R.lab_document(empty)["data"]["badges"]] == ["local MLOps profile"]
     quiet = R.lab_document(empty)
     assert [s["id"] for s in quiet["data"]["sections"]] == ["stream", "lake", "models", "features"]

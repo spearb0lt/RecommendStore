@@ -38,6 +38,10 @@ class Settings(BaseSettings):
     reco_kafka_bootstrap: str = ""  # e.g. 127.0.0.1:9092 (the `streaming` Compose profile)
     # Model registry, same profile. Empty = the config files alone decide champion and challenger.
     reco_registry_uri: str = ""  # `local` = the project's MLflow store (artifacts/mlflow.db), or a URI
+    reco_rollout_file: str = ""  # a rollout definition file used instead of configs/rollout.yaml
+    # real | simulated | all: overrides `traffic` in configs/monitors.yaml for this process (a recorded
+    # run on generated visitors reads `simulated`). Empty = what the file says.
+    reco_monitor_traffic: str = ""
     # Tracing, same profile. Empty = no tracing. The standard OpenTelemetry variable names.
     otel_exporter_otlp_endpoint: str = ""  # e.g. http://127.0.0.1:4318 (the `observability` profile)
     otel_service_name: str = "recommendstore-api"

@@ -11,9 +11,10 @@ from sqlalchemy.orm import Session
 from reco.rerank.rules import PRESETS
 from reco.serving.bundles import BundleOffer as Offer
 from reco.serving.bundles import bundles_from_slate
-from reco.serving.engine import RecContext, Slate, stable_seed
+from reco.serving.engine import EMPTY_NO_CANDIDATES, RecContext, Slate, stable_seed
 from reco.serving.policy import SURFACES
 from recoapi import metrics
+from recoapi.db import insert_ignore
 from recoapi.deps import Visitor
 from recoapi.models import BundleOffer
 from recoapi.services import bandit, commerce, events, experiments, llm, monitors, rollout
@@ -52,7 +53,7 @@ def lab_choices(me: Visitor, surface: str) -> tuple[str | None, str | None, bool
 
 def _observe(slate: Slate) -> None:
     if not slate.items:
-        metrics.REC_EMPTY.labels(slate.surface).inc()
+        metrics.REC_EMPTY.labels(slate.surface, slate.empty_reason or EMPTY_NO_CANDIDATES).inc()
         return
     metrics.REC_LATENCY.labels(slate.surface, slate.policy.id).observe(slate.latency_ms / 1000.0)
     metrics.REC_SERVED.labels(slate.surface, slate.policy.id, str(slate.fallback_used).lower()).inc()
@@ -182,16 +183,19 @@ def serve(
             state.engine, slate, list(anchors), max_bundles=3 if spec.seed == "recent" else 2
         )
         for o in offers:
-            if db.get(BundleOffer, o.bundle_id) is None:
-                db.add(
-                    BundleOffer(
-                        bundle_id=o.bundle_id,
-                        anchor_item_id=o.anchor,
-                        addon_item_ids=list(o.addons),
-                        discount_pct=o.discount_pct,
-                        request_id=slate.request_id,
-                    )
-                )
+            # A bundle's id is a hash of its contents, so two visitors can be offered the same bundle in
+            # the same moment: the row is written by whichever request gets there first.
+            insert_ignore(
+                db,
+                BundleOffer,
+                {
+                    "bundle_id": o.bundle_id,
+                    "anchor_item_id": o.anchor,
+                    "addon_item_ids": list(o.addons),
+                    "discount_pct": o.discount_pct,
+                    "request_id": slate.request_id,
+                },
+            )
     if log:
         context: dict[str, Any] = {"history_len": len(shopper.history)}
         if is_bundle:

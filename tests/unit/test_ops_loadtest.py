@@ -95,6 +95,84 @@ def test_the_runner_plays_the_scenario_and_records_every_request():
     assert set(summary["statuses"]) <= {"200", "201", "202", "204"}
 
 
+def test_simulated_visitors_are_not_crawlers_and_are_replaced():
+    """`reco ops traffic`: a user agent the API does not take for a crawler, and many short visits."""
+    from recoapi import security
+
+    assert security.is_bot(load_scenario_agent()) and not security.is_bot(lt.SIMULATED_AGENT)
+    store = FakeStore()
+    result = go(store, threads=2, user_agent=lt.SIMULATED_AGENT, journeys_per_visitor=3)
+    assert set(store.agents) == {lt.SIMULATED_AGENT}
+    done = sum(result.journeys.values())
+    # every visitor plays at most three journeys, so there are at least a third as many visitors
+    assert result.visitors >= max(2, done // 3) and result.visitors > 2
+    assert lt.summarise(result)["visitors"] == result.visitors
+    assert go(FakeStore(), threads=2).visitors == 2  # the load test keeps one visitor per thread
+
+
+def test_a_run_whose_visitors_kept_no_cookie_is_reported():
+    """The API names a visitor by a cookie. Found on a recorded run: under the live profile the cookie
+    is Secure, a client on plain http never sends it back, and every request was a new visitor."""
+
+    class CookieStore(FakeStore):
+        def __init__(self, cookie: str) -> None:
+            super().__init__()
+            self.cookie = cookie
+            self.returned = 0
+
+        def __call__(self, request: httpx.Request) -> httpx.Response:
+            self.returned += int("rs_session" in request.headers.get("cookie", ""))
+            response = super().__call__(request)
+            response.headers["set-cookie"] = self.cookie
+            return response
+
+    kept = CookieStore("rs_session=abc.def; Path=/; HttpOnly; SameSite=lax")
+    result = go(kept, threads=2, journeys_per_visitor=3)
+    assert result.cookieless == 0 and kept.returned > 0
+
+    secure = CookieStore("rs_session=abc.def; Path=/; HttpOnly; SameSite=lax; Secure")
+    result = go(secure, threads=2, journeys_per_visitor=3)  # the base address is http://
+    # every visitor that got to a second request (the last one of a thread may be cut off by the clock)
+    assert secure.returned == 0 and result.visitors >= result.cookieless >= result.visitors - 2 > 0
+    assert lt.summarise(result)["cookieless_visitors"] == result.cookieless
+
+
+def load_scenario_agent() -> str:
+    return lt.load_scenario().USER_AGENT
+
+
+def test_the_traffic_command_refuses_without_the_operator_token(monkeypatch):
+    """Without INTERNAL_TOKEN the gateway cannot label the visitors, so nothing is sent."""
+    from typer.testing import CliRunner
+
+    from reco import config as reco_config
+    from reco.ops.cli import app
+
+    monkeypatch.setattr(reco_config, "local_setting", lambda name: None)
+    result = CliRunner().invoke(app, ["traffic", "--seconds", "1", "--base-url", "http://127.0.0.1:9"])
+    assert result.exit_code == 2 and "INTERNAL_TOKEN" in result.output
+
+
+def test_the_label_header_is_sent_and_its_echo_is_counted():
+    class Labelling(FakeStore):
+        def __init__(self) -> None:
+            super().__init__()
+            self.tokens: set[str] = set()
+
+        def __call__(self, request: httpx.Request) -> httpx.Response:
+            self.tokens.add(request.headers.get(lt.SIMULATED_HEADER, ""))
+            response = super().__call__(request)
+            if request.headers.get(lt.SIMULATED_HEADER) == "operator-token":
+                response.headers[lt.SIMULATED_HEADER] = "1"
+            return response
+
+    store = Labelling()
+    result = go(store, threads=2, journeys_per_visitor=3, headers={lt.SIMULATED_HEADER: "operator-token"})
+    assert store.tokens == {"operator-token"}
+    assert result.visitors >= result.labelled >= result.visitors - 2 > 0
+    assert go(Labelling(), threads=2, journeys_per_visitor=3).labelled == 0  # the load test sends no label
+
+
 def test_failures_are_counted_not_raised():
     result = go(FakeStore(fail={"/v1/search": 500, "/v1/items": 429}, unreachable="/v1/departments"))
     summary = lt.summarise(result)
@@ -176,6 +254,52 @@ def test_lab_document_states_the_conditions():
     assert "Conditions" not in dict(unpaced["data"]["sections"][1]["blocks"][0]["rows"])
 
 
+LOCUST_STATS = """Type,Name,Request Count,Failure Count,Median Response Time,Average Response Time,Min Response Time,Max Response Time,Average Content Size,Requests/s,Failures/s,50%,66%,75%,80%,90%,95%,98%,99%,99.9%,99.99%,100%
+GET,GET /v1/home,300,3,260,320.5,86.1,912.75,9000.0,3.5,0.03,260,330,420,460,600,700,760,870,910,910,910
+POST,POST /v1/events,700,0,43,50.2,12.0,371.2,20.0,8.2,0.0,43,53,63,72,91,100,130,150,370,370,370
+,Aggregated,1000,3,63,109.3,4.7,912.75,6498.5,11.7,0.03,63,97,130,160,260,380,510,630,900,910,910
+"""
+LOCUST_HISTORY = """Timestamp,User Count,Type,Name,Requests/s,Failures/s,50%,66%,75%,80%,90%,95%,98%,99%,99.9%,99.99%,100%,Total Request Count,Total Failure Count,Total Median Response Time,Total Average Response Time,Total Min Response Time,Total Max Response Time,Total Average Content Size
+1798226002,0,,Aggregated,0.000000,0.000000,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,N/A,0,0,0,0.0,0,0,0
+1798226003,5,GET,GET /v1/home,1.0,0.0,200,200,200,200,200,200,200,200,200,200,200,5,0,200,200.0,100,300,9000
+1798226050,20,,Aggregated,10.0,0.0,60,90,120,150,250,370,500,620,890,900,900,500,1,60,100.0,5,900,6000
+1798226092,20,,Aggregated,11.7,0.03,63,97,130,160,260,380,510,630,900,910,910,1000,3,63,109.3,4,912,6498
+"""
+
+
+def test_a_locust_run_is_read_from_its_csv_and_put_on_the_page(tmp_path):
+    """The column names are the ones Locust 2.48 writes (copied from a real run of the Locust file)."""
+    prefix = tmp_path / "run"
+    (tmp_path / "run_stats.csv").write_text(LOCUST_STATS, encoding="utf-8")
+    (tmp_path / "run_stats_history.csv").write_text(LOCUST_HISTORY, encoding="utf-8")
+    found = lt.locust_summary(prefix, note="twenty users on a busy laptop")
+    assert (found["requests"], found["users"], found["elapsed_s"], found["rps"]) == (1000, 20, 90.0, 11.7)
+    assert found["error_rate"] == pytest.approx(0.003)
+    assert found["overall"] == {
+        "endpoint": "all requests", "requests": 1000, "errors": 3, "error_rate": 0.003,
+        "p50_ms": 63.0, "p95_ms": 380.0, "p99_ms": 630.0, "max_ms": 912.75,
+    }  # fmt: skip
+    assert [r["endpoint"] for r in found["endpoints"]] == ["GET /v1/home", "POST /v1/events"]
+    assert found["endpoints"][0]["error_rate"] == pytest.approx(0.01)
+
+    alone = lt.lab_document(None, locust=found)
+    assert alone["kind"] == "loadtest" and [s["id"] for s in alone["data"]["sections"]] == ["locust"]
+    assert "1,000 requests" in alone["data"]["summary"]
+
+    runner = lt.summarise(go(FakeStore()))
+    both = lt.lab_document(runner, "a quiet machine", found)
+    assert [s["id"] for s in both["data"]["sections"]] == ["results", "locust", "conditions"]
+    assert "Locust, separately: 1,000 requests" in both["data"]["summary"]
+    section = both["data"]["sections"][1]
+    assert ["Conditions", "twenty users on a busy laptop"] in section["blocks"][2]["rows"]
+    assert section["blocks"][1]["rows"] == found["endpoints"]
+
+    with pytest.raises(FileNotFoundError):
+        lt.locust_summary(tmp_path / "missing")
+    with pytest.raises(ValueError, match="nothing to report"):
+        lt.lab_document(None)
+
+
 def test_the_scenario_uses_the_standard_library_only_and_its_weights_hold():
     scenario = lt.load_scenario()
     tree = ast.parse((LOADTEST / "scenario.py").read_text(encoding="utf-8"))
@@ -202,10 +326,11 @@ def test_the_scenario_uses_the_standard_library_only_and_its_weights_hold():
 
 
 def test_the_locust_file_parses_and_takes_its_mix_from_the_scenario():
-    """Locust is not installed, so the file is never imported here. UNVERIFIED beyond this."""
+    """Locust lives in the `mlops` dependency group, which the core test job does not install, so
+    the file is read here and never imported. A real run is recorded in docs/mlops.md, section 5."""
     source = (LOADTEST / "locustfile.py").read_text(encoding="utf-8")
     tree = ast.parse(source)
-    assert "UNVERIFIED" in ast.get_docstring(tree)
+    assert "scenario.py" in ast.get_docstring(tree)
     froms = {
         node.module: [a.name for a in node.names]
         for node in ast.walk(tree)

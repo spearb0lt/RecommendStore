@@ -36,6 +36,15 @@ from reco.ops.rollout import percentile
 
 SCENARIO = config.ROOT / "loadtest" / "scenario.py"
 
+# `reco ops traffic`: generated visitors. The user agent deliberately does NOT match the API's crawler
+# pattern, so these requests are enrolled in experiments, canaries and shadows, which is what a
+# recorded run of the MLOps loop needs. They are told apart from people by a label: every request
+# carries the operator's token in SIMULATED_HEADER, the gateway marks the visitor row it creates as
+# simulated, and every event the visitor causes carries `is_simulated`. The gateway answers a
+# labelled visitor with the same header set to 1, which is how a run checks that the label took.
+SIMULATED_AGENT = "RecommendStoreSimulatedVisitor/1.0 (generated traffic; not a person)"
+SIMULATED_HEADER = "x-reco-simulated"
+
 
 def load_scenario(path: Path | None = None) -> ModuleType:
     """Import loadtest/scenario.py by path (it is not part of the package)."""
@@ -127,6 +136,9 @@ class Result:
     base_url: str
     user_agent: str
     journeys: Counter = field(default_factory=Counter)
+    visitors: int = 0  # cookie jars used: one per thread, or more when visitors are replaced
+    cookieless: int = 0  # visitors that never sent a cookie back: each request was a new visitor to the API
+    labelled: int = 0  # visitors the API answered as simulated (SIMULATED_HEADER: 1) at least once
 
 
 def run(
@@ -138,10 +150,19 @@ def run(
     transport: httpx.BaseTransport | None = None,
     scenario: ModuleType | None = None,
     timeout: float = 15.0,
+    user_agent: str | None = None,
+    journeys_per_visitor: int = 0,
+    headers: dict[str, str] | None = None,
 ) -> Result:
-    """Drive the scenario against `base_url` for `seconds` with `threads` visitors. `transport`
-    lets a test answer the requests in-process."""
+    """Drive the scenario against `base_url` for `seconds` with `threads` visitors at a time.
+    `transport` lets a test answer the requests in-process.
+
+    `user_agent` replaces the scenario's crawler user agent. With `journeys_per_visitor` above 0 a
+    thread starts over as a new visitor (new cookie jar, empty memory) after that many journeys, so
+    a run has many short visits and not a few endless ones; 0 keeps one visitor per thread.
+    `headers` are sent with every request (the simulated-visitor label)."""
     scenario = scenario or load_scenario()
+    agent = user_agent or scenario.USER_AGENT
     pacer = Pacer(rps)
     started = time.monotonic()
     deadline = started + seconds
@@ -149,22 +170,55 @@ def run(
     journeys: Counter = Counter()
     lock = threading.Lock()
 
+    visitors = [0] * threads
+    cookieless = [0] * threads
+    labelled = [0] * threads
+
     def visitor(index: int) -> None:
         rng = random.Random(seed * 1000 + index)
-        memory = scenario.Memory(rng)
-        headers = {"user-agent": scenario.USER_AGENT}
-        with httpx.Client(base_url=base_url, headers=headers, timeout=timeout, transport=transport) as http:
-            client = RecordingClient(http, per_thread[index], pacer, deadline)
-            while time.monotonic() < deadline:
-                journey = scenario.choose(rng)
-                try:
-                    journey(client, memory)
-                except _Stop:
-                    break
-                except (KeyError, TypeError, AttributeError):
-                    continue  # a response that was not shaped as expected; the request itself is recorded
-                with lock:
-                    journeys[journey.__name__] += 1
+        sent_headers = {**(headers or {}), "user-agent": agent}
+        stopped = False
+        while not stopped and time.monotonic() < deadline:  # one pass per visitor
+            memory = scenario.Memory(rng)
+            visitors[index] += 1
+            done = 0
+            # [0] requests sent after the API had set a cookie, [1] those of them that carried one
+            # back, [2] responses that said "simulated", [3] whether a cookie has been set yet
+            sent = [0, 0, 0, 0]
+
+            def note(request: httpx.Request, sent: list[int] = sent) -> None:
+                sent[0] += sent[3]
+                sent[1] += int(sent[3] and "cookie" in request.headers)
+
+            def answered(response: httpx.Response, sent: list[int] = sent) -> None:
+                sent[2] += int(response.headers.get(SIMULATED_HEADER) == "1")
+                sent[3] = sent[3] or int("set-cookie" in response.headers)
+
+            with httpx.Client(
+                base_url=base_url,
+                headers=sent_headers,
+                timeout=timeout,
+                transport=transport,
+                event_hooks={"request": [note], "response": [answered]},
+            ) as http:
+                client = RecordingClient(http, per_thread[index], pacer, deadline)
+                while time.monotonic() < deadline and not (0 < journeys_per_visitor <= done):
+                    journey = scenario.choose(rng)
+                    done += 1
+                    try:
+                        journey(client, memory)
+                    except _Stop:
+                        stopped = True
+                        break
+                    except (KeyError, TypeError, AttributeError):
+                        continue  # a response that was not shaped as expected; the request itself is recorded
+                    with lock:
+                        journeys[journey.__name__] += 1
+            # The API names a visitor by a cookie. A client that never sent one back (a `Secure` cookie
+            # from an API reached over plain http stays in the jar) was a new visitor on every request:
+            # no history, no click attributed to the slate it came from, no stable side in a canary.
+            cookieless[index] += int(sent[0] > 0 and sent[1] == 0)
+            labelled[index] += int(sent[2] > 0)
 
     workers = [threading.Thread(target=visitor, args=(i,), name=f"loadtest-{i}") for i in range(threads)]
     for w in workers:
@@ -173,7 +227,19 @@ def run(
         w.join()
     elapsed = time.monotonic() - started
     samples = [s for rows in per_thread for s in rows]
-    return Result(samples, elapsed, threads, seconds, rps, base_url, scenario.USER_AGENT, journeys)
+    return Result(
+        samples,
+        elapsed,
+        threads,
+        seconds,
+        rps,
+        base_url,
+        agent,
+        journeys,
+        sum(visitors),
+        sum(cookieless),
+        sum(labelled),
+    )
 
 
 def _ms(seconds: float) -> float:
@@ -217,14 +283,172 @@ def summarise(result: Result) -> dict[str, Any]:
         "rps_target": result.rps_target,
         "base_url": result.base_url,
         "user_agent": result.user_agent,
+        "visitors": result.visitors,
+        "cookieless_visitors": result.cookieless,
+        "labelled_visitors": result.labelled,
     }
 
 
-def lab_document(summary: dict[str, Any], note: str = "") -> dict[str, Any]:
+STORE = config.ARTIFACTS / "ops" / "loadtest"  # the last result of each tool, kept for the Lab page
+
+
+def _number(text: str) -> float | None:
+    try:
+        return float(text)
+    except (TypeError, ValueError):
+        return None  # Locust writes N/A where it has no value
+
+
+def locust_summary(prefix: Path | str, note: str = "") -> dict[str, Any]:
+    """Read what `locust --headless --csv PREFIX` wrote (PREFIX_stats.csv, PREFIX_stats_history.csv)
+    into the shape of `summarise`. Locust reports percentiles rounded to its own buckets, so they are
+    approximate; the request and failure counts are exact."""
+    import csv
+
+    prefix = Path(prefix)
+    stats = prefix.with_name(prefix.name + "_stats.csv")
+    if not stats.is_file():
+        raise FileNotFoundError(f"{stats} does not exist: run locust with --headless --csv {prefix}")
+    with stats.open(encoding="utf-8", newline="") as fh:
+        table = list(csv.DictReader(fh))
+
+    def row(r: dict[str, str]) -> dict[str, Any]:
+        requests = int(_number(r["Request Count"]) or 0)
+        errors = int(_number(r["Failure Count"]) or 0)
+        return {
+            "endpoint": r["Name"],
+            "requests": requests,
+            "errors": errors,
+            "error_rate": errors / requests if requests else 0.0,
+            "p50_ms": _number(r["50%"]),
+            "p95_ms": _number(r["95%"]),
+            "p99_ms": _number(r["99%"]),
+            "max_ms": round(_number(r["Max Response Time"]) or 0.0, 2),
+        }
+
+    total = next((r for r in table if r["Name"] == "Aggregated"), None)
+    if total is None:
+        raise ValueError(f"{stats} has no Aggregated row")
+    overall = {**row(total), "endpoint": "all requests"}
+    users, elapsed = None, None
+    history = prefix.with_name(prefix.name + "_stats_history.csv")
+    if history.is_file():
+        with history.open(encoding="utf-8", newline="") as fh:
+            ticks = [r for r in csv.DictReader(fh) if r.get("Name") == "Aggregated"]
+        stamps = [t for t in (_number(r["Timestamp"]) for r in ticks) if t is not None]
+        counts = [int(u) for u in (_number(r["User Count"]) for r in ticks) if u is not None]
+        users = max(counts) if counts else None
+        elapsed = max(stamps) - min(stamps) if len(stamps) > 1 else None
+    return {
+        "tool": "locust",
+        "requests": overall["requests"],
+        "elapsed_s": round(elapsed, 1) if elapsed is not None else None,
+        "rps": round(_number(total["Requests/s"]) or 0.0, 2),
+        "error_rate": overall["error_rate"],
+        "overall": overall,
+        "endpoints": sorted(
+            (row(r) for r in table if r["Name"] != "Aggregated"), key=lambda r: r["endpoint"]
+        ),
+        "users": users,
+        "note": note,
+        "source": stats.name,
+    }
+
+
+def remember(name: str, payload: dict[str, Any]) -> Path:
+    """Keep the last result of one tool (`runner` or `locust`) so the page can show both."""
+    import json
+
+    STORE.mkdir(parents=True, exist_ok=True)
+    path = STORE / f"{name}.json"
+    path.write_text(json.dumps(payload, indent=1), encoding="utf-8")
+    return path
+
+
+def remembered(name: str) -> dict[str, Any] | None:
+    import json
+
+    path = STORE / f"{name}.json"
+    return json.loads(path.read_text(encoding="utf-8")) if path.is_file() else None
+
+
+def _locust_section(locust: dict[str, Any], columns: list[dict[str, Any]]) -> dict[str, Any]:
+    overall = locust["overall"]
+    conditions = [
+        ["Tool", "Locust, headless, from loadtest/locustfile.py (the same journeys and weights)"],
+        ["Users", str(locust["users"]) if locust.get("users") is not None else "not recorded"],
+        ["Duration", f"{locust['elapsed_s']:g} s" if locust.get("elapsed_s") is not None else "not recorded"],
+        [
+            "Pacing",
+            "each user waits 0.5 to 2 seconds between journeys; the rate is what those users produced",
+        ],
+    ]
+    if locust.get("note"):
+        conditions.insert(0, ["Conditions", locust["note"]])
+    return {
+        "id": "locust",
+        "title": "The same mix under Locust",
+        "text": "Locust is the tool the plan names. It plays loadtest/scenario.py with its own users and its own "
+        "clock, so its figures are a second measurement, not a copy of the one above. Its percentiles are "
+        "rounded to Locust's reporting buckets.",
+        "blocks": [
+            {
+                "type": "cards",
+                "items": [
+                    {"label": "Requests", "value": f"{locust['requests']:,}"},
+                    {"label": "Requests per second", "value": f"{locust['rps']:g}"},
+                    {"label": "Error rate", "value": f"{locust['error_rate']:.1%}"},
+                    {"label": "p50", "value": f"{overall['p50_ms']:g} ms"},
+                    {"label": "p95", "value": f"{overall['p95_ms']:g} ms"},
+                    {"label": "p99", "value": f"{overall['p99_ms']:g} ms"},
+                ],
+            },
+            {
+                "type": "table",
+                "title": "Per endpoint (Locust)",
+                "columns": columns,
+                "rows": locust["endpoints"],
+            },
+            {"type": "kv", "rows": conditions},
+        ],
+    }
+
+
+def lab_document(
+    summary: dict[str, Any] | None, note: str = "", locust: dict[str, Any] | None = None
+) -> dict[str, Any]:
     """The Lab document `loadtest` (docs/lab-documents.md). `note` states the conditions of the run
-    in the operator's words (what else the machine was doing)."""
+    in the operator's words (what else the machine was doing). `summary` is the result of this
+    project's runner, `locust` the result of a Locust run (`locust_summary`); either may be absent,
+    not both."""
     from reco.ops.labdoc import col, document
 
+    if summary is None and locust is None:
+        raise ValueError("nothing to report: neither a runner result nor a Locust result")
+    columns = [
+        col("endpoint", "Endpoint"),
+        col("requests", "Requests", "integer"),
+        col("error_rate", "Errors", "percent"),
+        col("p50_ms", "p50 (ms)", "number"),
+        col("p95_ms", "p95 (ms)", "number"),
+        col("p99_ms", "p99 (ms)", "number"),
+        col("max_ms", "Slowest (ms)", "number"),
+    ]
+    if summary is None:
+        assert locust is not None
+        text = (
+            f"Locust: {locust['requests']:,} requests ({locust['rps']:g} a second), "
+            f"{locust['error_rate']:.1%} errors."
+        )
+        return document(
+            "loadtest",
+            {
+                "title": "Load test",
+                "summary": text,
+                "badges": [{"label": "Synthetic traffic", "tone": "warning"}],
+                "sections": [_locust_section(locust, columns)],
+            },
+        )
     paced = summary["rps_target"] and summary["rps_target"] > 0
     pacing = (
         f"paced at {summary['rps_target']:g} requests a second in total"
@@ -252,15 +476,6 @@ def lab_document(summary: dict[str, Any], note: str = "") -> dict[str, Any]:
     )
     if note:
         text += f" {note[:1].upper() + note[1:]}."
-    columns = [
-        col("endpoint", "Endpoint"),
-        col("requests", "Requests", "integer"),
-        col("error_rate", "Errors", "percent"),
-        col("p50_ms", "p50 (ms)", "number"),
-        col("p95_ms", "p95 (ms)", "number"),
-        col("p99_ms", "p99 (ms)", "number"),
-        col("max_ms", "Slowest (ms)", "number"),
-    ]
     data = {
         "title": "Load test",
         "summary": text,
@@ -314,4 +529,10 @@ def lab_document(summary: dict[str, Any], note: str = "") -> dict[str, Any]:
             },
         ],
     }
+    if locust is not None:
+        data["sections"].insert(1, _locust_section(locust, columns))
+        data["summary"] += (
+            f" Locust, separately: {locust['requests']:,} requests ({locust['rps']:g} a second), "
+            f"{locust['error_rate']:.1%} errors."
+        )
     return document("loadtest", data)

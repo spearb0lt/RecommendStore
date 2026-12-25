@@ -362,3 +362,48 @@ class _Visitor:
     def __init__(self, visitor_id: str) -> None:
         self.user = _User(visitor_id)
         self.id = visitor_id
+
+
+def test_a_profile_that_withholds_models_drops_the_definitions_that_need_them(api, monkeypatch):
+    """The shipped experiment, bandit and rollout files are written for every model. A gateway
+    under the `live` profile must not let them send traffic to a policy that cannot serve there:
+    the bandit on the home feed would otherwise replace the compact pipeline, the profile's own
+    choice, with arms that have lost their ranker."""
+    from recoapi.services import bandit as bandit_service
+    from recoapi.services import experiments as experiments_service
+    from recoapi.services import rollout as rollout_service
+
+    from reco.serving.policy import load_policies
+
+    state = api.app_state
+    services = (bandit_service, experiments_service, rollout_service)
+
+    def books(profile):
+        monkeypatch.setattr(state.engine, "book", load_policies(profile=profile))
+        for svc in services:
+            monkeypatch.delitem(state.extras, svc.BOOK, raising=False)
+        found = [svc.book(state) for svc in services]
+        for svc in services:  # leave nothing of this profile behind for the next call
+            state.extras.pop(svc.BOOK, None)
+        return found
+
+    selectors, experiments, rollouts = books(None)
+    full = (set(selectors.selectors), set(experiments.experiments), set(rollouts.rollouts))
+    assert all(full) and not selectors.problems + experiments.problems + rollouts.problems
+
+    selectors, experiments, rollouts = books("live")
+    live = state.engine.book
+    assert live.published is not None
+    dropped = [p for b in (selectors, experiments, rollouts) for p in b.problems]
+    assert dropped and all("does not publish" in p for p in dropped)
+    # the home-feed bandit is one of them: its arms are the full pipelines
+    assert selectors.running_on("home_for_you") is None and set(selectors.selectors) < full[0]
+    # what is left sends traffic only to policies the profile can serve as defined
+    for sel in selectors.selectors.values():
+        assert live.not_routable(sel.arms, [sel.surface]) is None
+    for exp in experiments.experiments.values():
+        assert live.not_routable([v.policy for v in exp.variants], exp.surfaces) is None
+    for surface, rollout in rollouts.rollouts.items():
+        assert live.not_routable([rollout.challenger], [surface]) is None
+    # and something is left: the profile does not switch experimentation off wholesale
+    assert experiments.experiments and rollouts.rollouts

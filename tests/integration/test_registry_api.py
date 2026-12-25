@@ -143,3 +143,30 @@ def test_a_changed_challenger_starts_with_a_clean_rollback_window(api):
     assert (
         rollout_service.health(state, moved).tripped is None
     )  # the old challenger's failures are not held against it
+
+
+def test_a_run_can_bring_its_own_rollout_file(api, tmp_path):
+    """RECO_ROLLOUT_FILE replaces configs/rollout.yaml; a path that is no file falls back to it."""
+    state = api.app_state
+    plan = tmp_path / "rollout.yaml"
+    plan.write_text(
+        "rollouts:\n  home_trending:\n    challenger: popular\n    mode: canary\n    share: 0.25\n",
+        encoding="utf-8",
+    )
+    kept = state.extras.pop(rollout_service.BOOK)
+    try:
+        state.settings.reco_rollout_file = str(plan)
+        found = rollout_service.book(state).on("home_trending")
+        assert found is not None and (found.challenger, found.mode, found.share) == (
+            "popular",
+            "canary",
+            0.25,
+        )
+
+        state.extras.pop(rollout_service.BOOK)
+        state.settings.reco_rollout_file = str(tmp_path / "missing.yaml")
+        shipped = rollout_service.book(state)  # configs/rollout.yaml as committed: no canary is on
+        assert all(r.mode != "canary" for r in shipped.rollouts.values())
+    finally:
+        state.settings.reco_rollout_file = ""
+        state.extras[rollout_service.BOOK] = kept

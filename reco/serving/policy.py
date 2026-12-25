@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Literal
@@ -212,6 +213,33 @@ class PolicyBook:
 
     def get(self, policy_id: str) -> PolicySpec | None:
         return self.policies.get(policy_id)
+
+    def withheld(self, policy_id: str) -> tuple[str, ...]:
+        """The models of a policy that the deployment profile does not publish. A profile that
+        lists its models loads no others, so such a policy would serve without them: a pipeline
+        loses its ranker, a single-model policy answers through its fallback. Empty when the policy
+        can serve as defined, and always empty without a profile."""
+        policy = self.policies.get(policy_id)
+        if policy is None or self.published is None:
+            return ()
+        return tuple(sorted(set(policy.models) - self.published))
+
+    def not_routable(self, policy_ids: Iterable[str], surfaces: Iterable[str] = ()) -> str | None:
+        """Why a definition that sends traffic of `surfaces` to these policies must not run under
+        the deployment profile, or None. Experiments, bandits and rollouts are written once, for the
+        full model set; under a profile that withholds models an arm would be served by something
+        else than what its name says, and the comparison would be between policies nobody defined.
+        A surface's own default under the profile is always allowed (that is the profile's
+        decision); a definition may not introduce a policy the profile cannot serve."""
+        own = {self.default_for(s) for s in surfaces if s in SURFACES}
+        for pid in dict.fromkeys(policy_ids):
+            missing = self.withheld(pid)
+            if missing and pid not in own:
+                return (
+                    f"sends traffic to the policy {pid}, which uses {', '.join(missing)}: this deployment "
+                    "profile does not publish " + ("that model" if len(missing) == 1 else "those models")
+                )
+        return None
 
 
 def parse_policies(doc: dict[str, Any], profile: str | None = None) -> PolicyBook:

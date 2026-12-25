@@ -113,7 +113,7 @@ Other texts use 0.001; that figure was **not verified** against its source here.
 | `conversion` | share of visitors with a purchase | Welch |
 | `revenue_per_user` | attributed revenue per visitor | Welch |
 | `latency_ms` (guardrail) | latency per request | ratio of means, delta method |
-| `fallback_rate` (guardrail) | requests served by the fallback policy | ratio of means, delta method |
+| `fallback_rate` (guardrail) | requests whose slate the policy could not fill from its own candidates, so the fallback policy filled in | ratio of means, delta method |
 
 Only outcomes attributed to an impression of the experiment count. A tile clicked twice in one
 impression is one click.
@@ -308,6 +308,11 @@ uv run reco experiments position-bias         # the examination curve from live 
 section "Live experiments (real visitors, illustrative only)" built from the event log.
 
 ## 8. Limits
+
+- **Deployment profiles.** The definitions are written for the full model set. Under a profile that
+  publishes fewer models (`live`), an experiment with an arm whose policy needs a withheld model is
+  dropped when the gateway loads the file, and the log says why; it does not appear in the Lab
+  there. With the shipped file that is the draft MMR experiment on the home feed.
 
 - Starting, stopping and editing an experiment is a file change and a restart. There is no admin
   API, on purpose: the Lab is public.

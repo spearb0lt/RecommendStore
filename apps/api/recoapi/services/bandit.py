@@ -57,6 +57,12 @@ def book(state: AppState) -> SelectorBook:
         except Exception as exc:  # unreadable file: run without bandits
             log.warning("bandits are off: could not read the definitions (%s)", type(exc).__name__)
             found = SelectorBook()
+        policies = state.engine.book
+        for sel in list(found.selectors.values()):
+            why = policies.not_routable(sel.arms, [sel.surface])
+            if why is not None:  # the deployment profile withholds a model an arm needs
+                del found.selectors[sel.id]
+                found.problems.append(f"{sel.id}: {why}")
         for problem in found.problems:
             log.warning("bandit definition dropped: %s", problem)
         state.extras[BOOK] = found

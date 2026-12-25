@@ -167,6 +167,32 @@ def test_item_vectors_are_read_only_for_rerankers_that_compare_items(tiny_engine
     assert asked == [1, 1]
 
 
+def test_a_profile_refuses_definitions_that_need_models_it_withholds():
+    """Experiments, bandits and rollouts are written for the full model set. Under a profile that
+    publishes fewer models, an arm that needs a withheld one would be served by something else than
+    its name says, so such a definition must not run there."""
+    full, live = load_policies(), load_policies(profile="live")
+    assert full.withheld("for_you") == () and full.not_routable(["for_you", "sasrec"]) is None
+    # the full pipeline needs the neural retrievers and the full ranker; the live profile has neither
+    missing = live.withheld("for_you")
+    assert missing and set(missing) <= set(live.get("for_you").models) and not set(missing) & live.published
+    why = live.not_routable(["popular", "for_you"], ["home_for_you"])
+    assert why is not None and "for_you" in why and "does not publish" in why
+    # what the profile publishes in full may be routed to, alone or together
+    assert live.withheld("rp3beta") == () and live.withheld("for_you_compact") == ()
+    assert live.not_routable(["rp3beta", "itemknn", "popular", "for_you_compact"], ["pdp_similar"]) is None
+    # a surface's own default under the profile is the profile's decision, even when it runs degraded;
+    # the same policy on another surface is not
+    degraded = [s for s in SURFACES if live.withheld(live.default_for(s))]
+    assert degraded, "the shipped live profile keeps at least one default that runs without a model"
+    surface = degraded[0]
+    policy = live.default_for(surface)
+    assert live.not_routable([policy], [surface]) is None
+    other = next(s for s in SURFACES if live.default_for(s) != policy)
+    assert live.not_routable([policy], [other]) is not None
+    assert live.withheld("no-such-policy") == ()  # unknown ids are another check's business
+
+
 def test_shipped_profiles_point_at_policies_that_exist():
     local, live = load_policies(profile="local"), load_policies(profile="live")
     assert set(local.policies) == set(live.policies)
@@ -271,12 +297,20 @@ def test_personalised_slate_reflects_the_shopper_taste_group(tiny_engine, tiny_d
     assert in_group >= 8
 
 
-def test_no_history_falls_back_and_seeded_rails_hide(tiny_engine):
+def test_no_history_falls_back_and_seeded_rails_hide(tiny_engine, tiny_ds):
     slate = tiny_engine.recommend(RecContext(surface="home_for_you", seed=1))
     assert len(slate.items) == 12 and not slate.fallback_used  # its own trending retriever still answers
     knn = tiny_engine.recommend(RecContext(surface="home_for_you", policy_id="itemknn", seed=1, trace=True))
     assert len(knn.items) == 12 and knn.fallback_used  # a history-only model has nothing to say
     assert all(any(s["note"] and "fallback" in s["note"] for s in t["stages"]) for t in knn.traces)
+    # the flag is about the slate, not the pool behind it: a policy that fills its slate and only
+    # needs the fallback to fill the larger pool the exploration layer draws from is not "on fallback"
+    warm = tiny_engine.recommend(
+        RecContext(
+            surface="home_for_you", policy_id="itemknn", history=_history(tiny_ds, 4), seed=1, trace=True
+        )
+    )
+    assert len(warm.items) == 12 and not warm.fallback_used
     for surface in (
         "pdp_similar",
         "home_because_viewed",
@@ -285,11 +319,12 @@ def test_no_history_falls_back_and_seeded_rails_hide(tiny_engine):
         "wishlist_cheaper",
         "order_next",
     ):
-        assert tiny_engine.recommend(RecContext(surface=surface)).items == []
-    assert (
-        tiny_engine.recommend(RecContext(surface="cart_shipping_filler", cart=[1], shipping_gap=0.0)).items
-        == []
-    )
+        hidden = tiny_engine.recommend(RecContext(surface=surface))
+        # hidden by design, which the empty-slate alert must not take for a failure
+        assert hidden.items == [] and hidden.empty_reason == "not_applicable"
+    filler = tiny_engine.recommend(RecContext(surface="cart_shipping_filler", cart=[1], shipping_gap=0.0))
+    assert filler.items == [] and filler.empty_reason == "not_applicable"
+    assert slate.empty_reason is None  # a slate with items has no reason to be empty
 
 
 def test_cheaper_alternatives_are_the_same_type_and_clearly_cheaper(tiny_engine):

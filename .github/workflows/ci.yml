@@ -218,3 +218,11 @@ jobs:
             demo-api.log
             demo-web.log
           retention-days: 7
+      # `uv run` holds a lock on the uv cache for as long as the demo API runs. The post step of
+      # setup-uv prunes that cache when it saves a new one, waits five minutes for the lock and
+      # fails the job (seen on the first run after uv.lock changed). So stop both servers first.
+      - name: Stop the demo store
+        if: always()
+        run: |
+          pkill -f "reco serve demo" || true
+          pkill -f "next" || true

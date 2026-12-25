@@ -68,7 +68,8 @@ def _warehouse(path: Path) -> dict[str, Any]:
         if "fct_policy_surface_daily" in present:
             cur = con.execute(
                 """
-                SELECT surface, policy_id, bool_or(is_simulated) AS simulated, sum(slates) AS slates,
+                SELECT surface, policy_id, bool_or(is_simulated) AS simulated,
+                       bool_and(is_simulated) AS only_simulated, sum(slates) AS slates,
                        sum(items_shown) AS items_shown, sum(clicks) AS clicks, sum(purchases) AS purchases,
                        sum(slates_clicked) / sum(slates) AS slate_ctr,
                        sum(latency_ms_mean * slates) / sum(slates) AS latency_ms_mean,
@@ -429,6 +430,9 @@ def lab_document(found: dict[str, Any]) -> dict[str, Any]:
             ],
         }
     )
+    rows = wh.get("policy_rows") or []
+    any_simulated = any(r.get("simulated") for r in rows)
+    all_simulated = bool(rows) and all(r.get("only_simulated") for r in rows)
     summary = (
         f"{lake_rows:,} rows in the lake; warehouse {wh['state']}"
         + (f" with {len(wh['tables'])} models" if wh["state"] == "built" else "")
@@ -437,7 +441,19 @@ def lab_document(found: dict[str, Any]) -> dict[str, Any]:
     data = {
         "title": "Event pipeline",
         "summary": summary,
-        "badges": [{"label": "local MLOps profile", "tone": "neutral"}],
+        "badges": [
+            {"label": "local MLOps profile", "tone": "neutral"},
+            *(
+                [
+                    {
+                        "label": "All simulated data" if all_simulated else "Includes simulated data",
+                        "tone": "warning",
+                    }
+                ]
+                if any_simulated
+                else []
+            ),
+        ],
         "sections": sections,
     }
     return document("pipeline", data)

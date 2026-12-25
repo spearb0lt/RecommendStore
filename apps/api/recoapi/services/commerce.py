@@ -11,6 +11,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from reco.serving.bundles import price_bundle, split_discount
+from recoapi.db import insert_ignore
 from recoapi.models import BundleOffer, CartLine, Order, OrderLine, User
 from recoapi.state import AppState
 
@@ -176,8 +177,13 @@ def add_line(
 ) -> CartLine:
     line = db.get(CartLine, (user.id, item_id))
     if line is None:
-        line = CartLine(user_id=user.id, item_id=item_id, quantity=0, added_at=datetime.now(UTC))
-        db.add(line)
+        # two taps on "add to cart" arrive as two requests: both may find no line
+        insert_ignore(
+            db,
+            CartLine,
+            {"user_id": user.id, "item_id": item_id, "quantity": 0, "added_at": datetime.now(UTC)},
+        )
+        line = db.get(CartLine, (user.id, item_id))
     line.quantity = min(99, line.quantity + quantity)
     if request_id and not line.source_request_id:
         line.source_request_id, line.source_position = request_id, position

@@ -19,6 +19,7 @@ configs/monitors.yaml says so (`traffic`), and the Lab document then carries a b
 
 from __future__ import annotations
 
+import dataclasses
 import json
 import logging
 import threading
@@ -77,6 +78,11 @@ def config(state: AppState) -> MonitorConfig:
         except Exception as exc:
             log.warning("configs/monitors.yaml was not used (%s); default thresholds apply", exc)
             found = MonitorConfig()
+        override = getattr(state.settings, "reco_monitor_traffic", "").strip()
+        if override in ("real", "simulated", "all"):
+            found = dataclasses.replace(found, traffic=override)
+        elif override:
+            log.warning("RECO_MONITOR_TRAFFIC must be real, simulated or all; the file's setting is used")
         state.extras[CONFIG] = found
     return found
 

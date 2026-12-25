@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hmac
 import time
 from collections import defaultdict, deque
 from collections.abc import Iterator
@@ -72,8 +73,11 @@ def set_session_cookie(response: Response, state: AppState, visitor_id: str) -> 
     )
 
 
-def new_anonymous(db: Session) -> User:
-    user = User(id=security.new_visitor_id(), kind="anonymous", lab={})
+SIMULATED_HEADER = "x-reco-simulated"
+
+
+def new_anonymous(db: Session, simulated: bool = False) -> User:
+    user = User(id=security.new_visitor_id(), kind="anonymous", lab={}, is_simulated=simulated)
     db.add(user)
     db.flush()
     return user
@@ -84,7 +88,15 @@ def current_visitor(request: Request, response: Response, db: Db, state: State) 
     visitor_id = security.verify(request.cookies.get(s.cookie_name), s.session_secret)
     user = db.get(User, visitor_id) if visitor_id else None
     if user is None:
-        user = new_anonymous(db)
+        # A generated visitor (`reco ops traffic`) says so by sending the operator's token in
+        # X-Reco-Simulated. The label is given once, when the visitor row is made, and then travels
+        # with every event the visitor causes; a visitor that exists is never relabelled. Unlike
+        # X-Reco-Internal it does not take the request out of experiments, canaries and shadows:
+        # exercising those is what generated traffic is for.
+        simulated = bool(s.internal_token) and hmac.compare_digest(
+            request.headers.get(SIMULATED_HEADER, ""), s.internal_token
+        )
+        user = new_anonymous(db, simulated=simulated)
         # Committed at once, not with the rest of the request. Parts of the request path work in
         # transactions of their own (the experiment mirror, the bandit's settle run), and a request
         # that already holds an uncommitted write would make them wait for it: on SQLite, where one
@@ -97,6 +109,8 @@ def current_visitor(request: Request, response: Response, db: Db, state: State) 
         last = user.last_seen_at if user.last_seen_at.tzinfo else user.last_seen_at.replace(tzinfo=UTC)
         if (stamp - last).total_seconds() > 300:
             user.last_seen_at = stamp
+    if user.is_simulated:
+        response.headers[SIMULATED_HEADER] = "1"  # the sender can check that its traffic is labelled
     internal = bool(s.internal_token) and request.headers.get("x-reco-internal") == s.internal_token
     return Visitor(user=user, is_bot=security.is_bot(request.headers.get("user-agent")), is_internal=internal)
 

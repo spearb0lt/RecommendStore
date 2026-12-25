@@ -156,17 +156,17 @@ The full dated log, including decisions made by the owner, is in `PROGRESS.md` (
 
 | Environment | What runs |
 |---|---|
-| Laptop (RTX 3050, 4 GB) | Data build, classical models, the smaller neural models, evaluation, the API and the storefront, Postgres and Valkey in Docker Compose (`core` profile). |
+| Laptop (RTX 3050, 4 GB) | Data build, classical models, the smaller neural models, evaluation, the API and the storefront, Postgres and Valkey in Docker Compose (`core` profile). The optional MLOps stack, one Compose profile at a time: Kafka (`streaming`), Jaeger (`tracing`), Prometheus and Grafana (`observability`); the stream worker, dbt, Feast, Dagster and the MLflow registry run as local processes (`docs/mlops.md`). |
 | Colab | Jobs that do not fit the laptop's disk or GPU: review text, the large benchmark month, heavier training. Each exists as a self-contained notebook generated from the library (`scripts/build_*_notebooks.py`); a test fails when a notebook drifts from the code. |
-| CI (GitHub Actions) | Lint, the commit guard, unit and integration tests against Postgres, training tests on CPU torch, web lint, type-check and build. |
+| CI (GitHub Actions) | Lint, the commit guard, unit and integration tests against Postgres, training tests on CPU torch, the stream, warehouse, feature-store, pipeline, registry and tracing tests with a Kafka service container, web lint, type-check and build, browser tests on the demo store. |
 | Live demo | Not deployed yet. The design target is a free tier: static-friendly storefront, one small API container, a serverless Postgres. |
 
-Valkey is started by the `core` profile but the API does not use it yet; it is reserved for the
-feature store and caching of the MLOps stage.
+Valkey is started by the `core` profile. The API does not use it; it is the online store of the
+feature store (`reco features refresh --online valkey`).
 
 ## 7. Not built yet
 
-The MLOps stack of PLAN section 12 beyond what the API does in-process (Kafka event path, feature
-store, orchestration, model registry server, dashboards) is **in progress** and partly waits for
-disk space on the development machine. Deployment waits for hosting accounts. Both are listed with
-their reasons under "Needs the user" in `PROGRESS.md`.
+The local MLOps stack of PLAN section 12 is built and was run end to end once, on simulated
+visitors (`docs/mlops.md`, section 12). Open there: the model refresh pipeline on the real dataset,
+Alertmanager, the scheduled refresh job. Deployment waits for hosting accounts. Both are listed
+with their reasons under "Needs the user" and "Resume here" in `PROGRESS.md`.

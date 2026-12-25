@@ -157,7 +157,9 @@ def gate_models(
 
     cfg = g.load_config()
     rows = g.load_rows()
-    champion, how = g.champion_model(cfg, load_policies(), surface)
+    champion, how = g.champion_model(
+        cfg, load_policies(profile=config.local_setting("RECO_PROFILE") or None), surface
+    )
     verdicts = {name: g.check(name, rows, cfg, champion) for name in models}
     everyone = [g.check(name, rows, cfg, champion) for name in sorted(rows)]
     page = write_document(g.lab_document(everyone, rows, cfg, champion, how, dataset_version))
@@ -252,7 +254,9 @@ def publish(registry: Any | None = None, uri: str | None = None) -> list[dict[st
     from reco.ops import registry as r
     from reco.serving.policy import load_policies
 
-    return r.seed_champions(registry or r.Registry(uri), load_policies())
+    return r.seed_champions(
+        registry or r.Registry(uri), load_policies(profile=config.local_setting("RECO_PROFILE") or None)
+    )
 
 
 # ---------------------------------------------------------------------------------------

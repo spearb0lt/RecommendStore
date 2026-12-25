@@ -137,10 +137,14 @@ def definitions(data_dir: Path) -> dict[str, Any]:
     }
 
 
-def open_store(repo_dir: Path | None = None, online: str = "sqlite", valkey: str = VALKEY) -> Any:
+def open_store(
+    repo_dir: Path | None = None, online: str = "sqlite", valkey: str = VALKEY, project: str = PROJECT
+) -> Any:
     """A FeatureStore whose registry and SQLite files live under `repo_dir` (default artifacts/feast).
 
     online = "sqlite" (a file, nothing to run) or "valkey" (the Compose `core` profile's cache).
+    `project` is the name Feast prefixes its online keys with; a test passes one of its own so it
+    shares a Valkey with the store's real keys without touching them.
     """
     from feast import FeatureStore, RepoConfig
     from feast.infra.offline_stores.dask import DaskOfflineStoreConfig
@@ -158,7 +162,7 @@ def open_store(repo_dir: Path | None = None, online: str = "sqlite", valkey: str
     else:
         raise ValueError(f"unknown online store {online!r}; use 'sqlite' or 'valkey'")
     cfg = RepoConfig(
-        project=PROJECT,
+        project=project,
         provider="local",
         registry=(repo_dir / "registry.db").as_posix(),
         online_store=online_config,

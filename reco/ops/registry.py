@@ -84,6 +84,20 @@ def _usable(entry: Entry, book: PolicyBook) -> str | None:
     return None
 
 
+def _withheld(entry: Entry, book: PolicyBook) -> str | None:
+    """Why moving a surface to this policy is refused under a deployment profile, or None. A profile
+    that lists its models loads no others, so the policy would serve without the missing ones: a
+    pipeline loses its ranker, a single-model policy answers through its fallback. A profile's own
+    default may be such a policy (that is the profile's decision); an alias may not introduce one."""
+    missing = book.withheld(entry.policy_id)
+    if not missing:
+        return None
+    return (
+        f"names the policy {entry.policy_id}, which uses {', '.join(missing)}: this deployment profile "
+        "does not publish " + ("that model" if len(missing) == 1 else "those models")
+    )
+
+
 def resolve(
     entries: list[Entry],
     book: PolicyBook,
@@ -109,6 +123,9 @@ def resolve(
             out.problems.append(f"{entry.surface}: the champion alias {why}")
         elif defaults.get(entry.surface) == entry.policy_id:
             row.update(state="same", detail="already the default in configs/policies.yaml")
+        elif (why := _withheld(entry, book)) is not None:
+            row.update(state="refused", detail=why)
+            out.problems.append(f"{entry.surface}: the champion alias {why}")
         else:
             row["detail"] = f"replaces the file default {defaults.get(entry.surface)}"
             defaults[entry.surface] = entry.policy_id
@@ -118,7 +135,7 @@ def resolve(
         row = {**entry.to_json(), "state": "applied", "detail": ""}
         if entry.surface not in SURFACES:
             row.update(state="ignored", detail="unknown surface")
-        elif (why := _usable(entry, book)) is not None:
+        elif (why := _usable(entry, book)) is not None or (why := _withheld(entry, book)) is not None:
             row.update(state="refused", detail=why)
             out.problems.append(f"{entry.surface}: the challenger alias {why}")
         elif fixed_order(entry.surface):

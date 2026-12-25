@@ -8,6 +8,16 @@ import pytest
 from fastapi.testclient import TestClient
 
 
+@pytest.fixture(autouse=True)
+def _clean_rate_limit_window():
+    """The rate limiter is one object for the whole process and every test client has the same
+    address. Without this, a test of an app with the default limit (the demo app, 600 a minute)
+    fails when the tests before it happened to send that many requests within the same minute."""
+    from recoapi import deps
+
+    deps._limiter._hits.clear()
+
+
 @pytest.fixture()
 def api(tiny_ds, tiny_frames, tiny_catalog, tiny_engine, tmp_path):
     from recoapi.db import Base, make_engine, make_session_factory
@@ -52,6 +62,8 @@ def api(tiny_ds, tiny_frames, tiny_catalog, tiny_engine, tmp_path):
         reco_kafka_bootstrap="",  # never a real broker from a developer's .env.local
         otel_exporter_otlp_endpoint="",  # and never a real collector
         reco_registry_uri="",  # nor a real registry
+        reco_rollout_file="",  # nor a rollout plan of a local run
+        reco_monitor_traffic="",  # nor a run's choice of which traffic the monitors read
         internal_token="test-internal-token",
     )
     app = create_app(

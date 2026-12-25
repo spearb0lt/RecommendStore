@@ -35,6 +35,7 @@ import threading
 import time
 from dataclasses import dataclass
 from datetime import datetime
+from pathlib import Path
 from typing import Any
 
 from sqlalchemy import select
@@ -67,6 +68,20 @@ def champions(state: AppState) -> dict[str, str]:
     return {surface: state.engine.book.default_for(surface) for surface in SURFACES}
 
 
+def _definitions_path(state: AppState) -> Path | None:
+    """RECO_ROLLOUT_FILE, when set: a run that needs its own rollout plan (a recorded canary, say)
+    uses a file of its own and leaves configs/rollout.yaml as shipped. A path that is not a file
+    is an error in the setting, so it is logged and the shipped file is used."""
+    raw = getattr(state.settings, "reco_rollout_file", "").strip()
+    if not raw:
+        return None
+    path = Path(raw)
+    if not path.is_file():
+        log.warning("RECO_ROLLOUT_FILE does not name a file; using configs/rollout.yaml")
+        return None
+    return path
+
+
 def book(state: AppState) -> RolloutBook:
     """The rollout definitions, loaded once per process from configs/rollout.yaml. A broken
     definition is dropped and logged; it never takes a recommendation request down."""
@@ -74,11 +89,20 @@ def book(state: AppState) -> RolloutBook:
     if found is None:
         try:
             found = load_rollouts(
-                policies=set(state.engine.book.policies), defaults=champions(state), strict=False
+                path=_definitions_path(state),
+                policies=set(state.engine.book.policies),
+                defaults=champions(state),
+                strict=False,
             )
         except Exception as exc:  # unreadable file: run without rollouts
             log.warning("rollouts are off: could not read the definitions (%s)", type(exc).__name__)
             found = RolloutBook()
+        policies = state.engine.book
+        for surface, rollout in list(found.rollouts.items()):
+            why = policies.not_routable([rollout.challenger], [surface])
+            if why is not None:  # the deployment profile withholds a model the challenger needs
+                del found.rollouts[surface]
+                found.problems.append(f"{surface}: {why}")
         for problem in found.problems:
             log.warning("rollout definition dropped: %s", problem)
         state.extras[BOOK] = found
@@ -197,7 +221,7 @@ def recommend(state: AppState, ctx: RecContext, plan: Plan | None) -> Slate:
         metrics.CANARY_REQUESTS.labels(ctx.surface, "challenger", "failed").inc()
         _record(state, rollout, True, (time.perf_counter() - t0) * 1000.0)
         return engine.recommend(dataclasses.replace(ctx, policy_id=None))
-    # a slate topped up by the fallback, or served by another policy because the challenger's
+    # a slate the fallback had to fill, or one served by another policy because the challenger's
     # artifacts are missing, is not the challenger working
     degraded = slate.policy.id != rollout.challenger or (bool(slate.items) and slate.fallback_used)
     plan.outcome = "degraded" if degraded else "served"

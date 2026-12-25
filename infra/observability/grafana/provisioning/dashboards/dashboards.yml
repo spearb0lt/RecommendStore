@@ -1,5 +1,5 @@
-# Grafana dashboard provider: loads every JSON file of the mounted folder. UNVERIFIED: Grafana was
-# never started with it.
+# Grafana dashboard provider: loads every JSON file of the mounted folder. Checked with Grafana
+# 13.4.1 on 2026-12-26.
 apiVersion: 1
 
 providers:

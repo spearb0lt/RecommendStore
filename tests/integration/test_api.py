@@ -621,3 +621,96 @@ def test_ops_endpoints(api):
     text = api.get("/metrics").text
     assert "reco_slates_total" in text and "reco_http_requests_total" in text
     assert "/v1/recommendations" in text  # the route template, never a raw path with ids in it
+
+
+def test_visitors_offered_the_same_bundle_at_the_same_moment_all_get_their_page(api):
+    """A bundle's id is a hash of its contents, so concurrent first visits write the same rows. Found
+    by simulated traffic on Postgres: the second commit failed and its visitor got a 500."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    from fastapi.testclient import TestClient
+    from recoapi.models import BundleOffer
+    from sqlalchemy import func, select
+
+    def first_visit(_: int) -> tuple[int, list[str]]:
+        client = TestClient(api.app, headers={"user-agent": "pytest-browser"})  # its own cookie jar
+        block = client.get("/v1/recommendations", params={"surface": "pdp_bundle", "item_id": 42})
+        return block.status_code, [b["bundle_id"] for b in block.json().get("bundles") or []]
+
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        results = list(pool.map(first_visit, range(32)))
+    assert [status for status, _ in results] == [200] * 32
+    offered = [bundle_id for _, ids in results for bundle_id in ids]
+    # the same bundle went to several visitors, or the test did not exercise what it is about
+    assert len(offered) > len(set(offered)) > 0
+    offered = set(offered)
+    with api.factory() as session:
+        stored = session.execute(
+            select(BundleOffer.bundle_id, func.count()).group_by(BundleOffer.bundle_id)
+        ).all()
+    assert offered <= {row[0] for row in stored} and all(n == 1 for _, n in stored)
+
+
+def test_two_taps_on_add_to_cart_make_one_line(api):
+    from concurrent.futures import ThreadPoolExecutor
+
+    item = api.get("/v1/home").json()["rails"][0]["items"][0]["item"]["id"]
+
+    def tap(_: int) -> int:
+        return api.post("/v1/cart/lines", json={"item_id": item, "quantity": 1}).status_code
+
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        statuses = list(pool.map(tap, range(4)))
+    assert set(statuses) == {200}
+    lines = api.get("/v1/cart").json()["lines"]
+    assert [line["item"]["id"] for line in lines] == [item] and 1 <= lines[0]["quantity"] <= 4
+
+
+def test_generated_visitors_are_labelled_only_with_the_operator_token(api):
+    """`reco ops traffic` sends the operator's token in X-Reco-Simulated. The gateway labels the
+    visitor it creates, the label travels with the visitor's events, and nobody else can set it."""
+    from fastapi.testclient import TestClient
+    from recoapi.models import Impression, User
+    from sqlalchemy import select
+
+    def visitor(headers: dict[str, str]) -> TestClient:
+        return TestClient(api.app, headers={"user-agent": "pytest-browser", **headers})
+
+    generated = visitor({"x-reco-simulated": "test-internal-token"})
+    first = generated.get("/v1/home")
+    assert first.status_code == 200 and first.headers.get("x-reco-simulated") == "1"
+    rid = first.json()["rails"][0]["request_id"]
+
+    guesser = visitor({"x-reco-simulated": "not-the-token"})
+    assert "x-reco-simulated" not in guesser.get("/v1/home").headers
+
+    person = visitor({})
+    assert "x-reco-simulated" not in person.get("/v1/home").headers
+    # a visitor that exists is never relabelled, whatever a later request carries
+    again = person.get("/v1/home", headers={"x-reco-simulated": "test-internal-token"})
+    assert "x-reco-simulated" not in again.headers
+
+    with api.factory() as session:
+        flags = [u.is_simulated for u in session.execute(select(User).order_by(User.created_at)).scalars()]
+        assert sorted(flags) == [False, False, True]
+        row = session.execute(select(Impression).where(Impression.request_id == rid)).scalar_one()
+        # labelled, and still an ordinary visitor to experiments, canaries and shadows
+        assert row.is_simulated is True and row.is_internal is False and row.is_bot is False
+
+
+def test_a_run_can_choose_which_traffic_the_monitors_read(api):
+    from recoapi.services import monitors
+
+    state = api.app_state
+    kept = state.extras.pop(monitors.CONFIG, None)
+    try:
+        assert monitors.config(state).traffic == "real"  # configs/monitors.yaml as shipped
+        for value, expected in (("simulated", "simulated"), ("all", "all"), ("nonsense", "real")):
+            state.extras.pop(monitors.CONFIG, None)
+            state.settings.reco_monitor_traffic = value
+            assert monitors.config(state).traffic == expected
+    finally:
+        state.settings.reco_monitor_traffic = ""
+        state.extras.pop(monitors.CONFIG, None)
+        if kept is not None:
+            state.extras[monitors.CONFIG] = kept

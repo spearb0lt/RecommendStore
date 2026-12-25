@@ -1,11 +1,13 @@
 """Locust load test for the RecommendStore API.
 
-    uvx locust -f loadtest/locustfile.py --host http://127.0.0.1:8000
+    uv run --no-sync locust -f loadtest/locustfile.py --host http://127.0.0.1:8000 \
+        --headless -u 20 -t 90s --csv artifacts/ops/locust/run
+    reco ops locust-report --csv-prefix artifacts/ops/locust/run     # adds the result to the Lab page
 
-UNVERIFIED: Locust is not a dependency of this project and was not installed on the machine this
-file was written on, so it has never been run. What is checked (tests/unit/test_ops_loadtest.py):
-the file parses, and it takes its journeys and their weights from scenario.py, which the
-dependency-free runner `reco ops loadtest` does run.
+Locust is in the `mlops` dependency group (2.48.0). Run on 2026-12-26 with 20 users for 90 seconds:
+2,913 requests, no failure (docs/mlops.md, section 5). The journeys and their weights come from
+scenario.py, which the dependency-free runner `reco ops loadtest` plays as well; a test checks
+that this file takes its mix from there (tests/unit/test_ops_loadtest.py).
 
 The API limits each client address to RATE_LIMIT_PER_MINUTE requests a minute (600 by default).
 A load test from one machine exceeds that at once and then measures 429 responses. Start the API
