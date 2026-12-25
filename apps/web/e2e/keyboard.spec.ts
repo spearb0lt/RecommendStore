@@ -2,7 +2,11 @@ import { expect, test, type Page } from "./store";
 
 /** What the keyboard focus is on, and whether it shows a focus ring. */
 async function focused(page: Page) {
-  return page.evaluate(() => {
+  return page.evaluate(async () => {
+    // With reduced motion a transition lasts 0.01 ms, not zero: it ends on the next frame. A style
+    // read in the same frame as the key press can still see the starting value (it did, on a slow
+    // CI machine), so wait for two painted frames first.
+    await new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done())));
     const el = document.activeElement as HTMLElement | null;
     if (!el || el === document.body) return null;
     // The focus indicator is the global 2 px outline, or the 2 px ring (a spread-only box shadow)
