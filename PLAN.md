@@ -969,7 +969,7 @@ Durations are my estimates for part-time work and will move **[D]**. Stages over
 
 - [ ] Co-purchase, RP3beta, EASE, iALS, BPR, Mult-VAE, LightGCN; text and image embedding neighbours.
 - [x] The policy registry and pipeline (section 7.1); exporters to top-K tables and FAISS indexes. (Exporters run on the final models 2026-12-26; HNSW recall@10 is 0.58 to 0.61 for the softmax-trained sequence models, which serving does not use: it scores exactly.)
-- [ ] All surfaces in section 4.2 wired to real policies.
+- [x] All surfaces in section 4.2 wired to real policies. (2026-12-26, real models, local profile: each of the 18 surfaces served by its own default policy in 40 of 40 requests, no fallback; `reco ops measure-profile --profile local`, 1.2 GB resident with 18 models.)
 - [x] Lab: policy switcher, inspector, side-by-side, leaderboard, model cards.
 - [ ] Same-budget tuning for every model; results on the leaderboard.
 

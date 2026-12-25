@@ -69,8 +69,11 @@ locally under pandas 3, as Feast's own pin predicts) and the whole suite.
 Next steps, in order:
 
 1. Done 2026-12-26: ablation and cold-start tables in the Stage 5 note, `docs/model-cards.md`,
-   README results. Still to tick after a live check: "All surfaces wired to real policies" and the
-   ranker's contributions in the inspector.
+   README results; all 18 surfaces served by their own default on the real models
+   (`reco ops measure-profile --profile local`: no fallback, p95 1 to 40 ms, 1.2 GB resident). The
+   ranker's contributions come back from the real engine for every item of the home feed (checked
+   in a script); seeing them in the Lab inspector in a browser with the real ranker is still owed
+   before that roadmap line is ticked.
 2. Only then (it rewrites saved models and evaluation rows): `uv run --no-sync python -m reco
    pipeline run refresh --max-users 0` on the real dataset. That is the one step of the Stage 8
    loop that has not run on real data; record it and tick "The model refresh job run on the real
