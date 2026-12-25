@@ -674,6 +674,7 @@ export const LAB_DOC_KINDS = [
   "ope",
   "bandits",
   "presets",
+  "rl",
   "experiments",
   "simulator",
   "model_cards",
@@ -682,6 +683,10 @@ export const LAB_DOC_KINDS = [
   "cold_start",
   "complements",
   "health",
+  "monitors",
+  "gate",
+  "drift",
+  "loadtest",
 ] as const;
 export type LabDocKind = (typeof LAB_DOC_KINDS)[number];
 

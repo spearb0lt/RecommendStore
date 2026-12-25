@@ -955,8 +955,8 @@ Durations are my estimates for part-time work and will move **[D]**. Stages over
 - [x] API: catalog, search, session, cart, wishlist, checkout, recommendations (served by the Stage 2 baselines), event ingest.
 - [ ] Design system as tokens and components; product tile; all pages in section 4.1 except the Lab.
 - [x] Impression and outcome logging exactly as in section 11.2, including the exploration layer and propensities, from the first recommendation ever served.
-- [ ] Persona switcher.
-- [ ] End-to-end test: browse, search, add to cart, wishlist, check out.
+- [x] Persona switcher.
+- [x] End-to-end test: browse, search, add to cart, wishlist, check out.
 - [ ] **Deploy the walking skeleton**: frontend to Vercel, database to Neon, API to the two candidate hosts. Measure cold start and memory. Choose the host.
 
 **Exit:** a public URL where a stranger can shop end to end; events arrive with propensities; Lighthouse scores meet section 5.4.
@@ -1007,9 +1007,20 @@ Durations are my estimates for part-time work and will move **[D]**. Stages over
 - [ ] Kafka event path and stream worker; Parquet lake; dbt models over events.
 - [ ] Feast feature definitions; point-in-time correctness test.
 - [ ] Dagster assets for the pipelines in section 12.1, with the promotion gate.
+  - [x] The promotion gate itself: a pure function and commands with exit codes (`reco ops gate`, `gate-report`, `promote`).
+  - [ ] Dagster assets that call it.
 - [ ] MLflow registry with aliases; shadow and canary in the gateway.
+  - [x] Shadow and canary in the gateway, with automatic rollback of a canary (`configs/rollout.yaml`).
+  - [ ] MLflow registry with aliases.
 - [ ] Prometheus, Grafana, OpenTelemetry; the monitors in section 12.3; drift reports.
+  - [x] Monitors computed from the event log, on `/metrics` and in the Lab (section 12.3 except the two below).
+  - [ ] Monitors for dead image links and for memory per policy.
+  - [x] Drift report (`reco ops drift`).
+  - [ ] Prometheus and Grafana: configuration, alert rules and a dashboard are written; the containers were never started.
+  - [ ] OpenTelemetry.
 - [ ] Locust load test with a results page.
+  - [x] Load test with a results page in the Lab, from the project's own runner (`reco ops loadtest`).
+  - [ ] The Locust file is written but has never been run (Locust is not installed).
 - [ ] Scheduled GitHub Actions job that refreshes the cheap models on the live site.
 
 **Exit:** a recorded run of the whole loop: simulated traffic, events, features, retraining, gate, shadow, canary, promotion, dashboards.

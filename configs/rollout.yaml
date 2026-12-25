@@ -1,0 +1,43 @@
+# Champion / challenger rollouts (PLAN.md 12.2).
+#
+# The champion of a surface is its default policy in configs/policies.yaml (`surfaces:`). This file
+# names a challenger per surface and how it is exposed:
+#
+#   mode: shadow   the challenger scores a copy of each request after the live slate is built; its
+#                  slate is logged to the table `events_shadow` and never shown to anyone
+#   mode: canary   `share` of visitors (sticky, by a salted hash of the visitor id) is served the
+#                  challenger; the impression is tagged; the canary turns itself off when the
+#                  challenger's error rate or p95 latency crosses the `rollback` thresholds
+#   mode: off      nothing happens
+#
+# Precedence in the request path: explicit policy > running experiment > bandit > canary > default.
+# Shadow copies only requests that were served by the plain default. Crawlers and internal requests
+# take no part. Bundle blocks and listings cannot be rolled out this way.
+#
+# The file is read once per process: an edit takes effect at the next restart. A definition that
+# does not validate is dropped with a warning and serving carries on without it.
+#
+# Shipped state: one shadow, no canary. Which surface shadows which policy is the owner's choice.
+
+shadow:
+  queue_size: 256        # shadow requests waiting for the one worker thread; a full queue drops the request
+
+rollouts:
+  pdp_similar:
+    challenger: rp3beta  # against the champion `similar` (ItemKNN merged with RP3beta)
+    mode: shadow
+    sample: 1.0          # share of eligible requests that are copied (shadow only)
+
+  # A canary, shipped OFF. To run it: check the gate (`reco ops promote --surface home_because_viewed`),
+  # set `mode: canary`, restart the API. Write "off" in quotes or bare: YAML reads a bare off as false,
+  # and the loader takes that as off.
+  home_because_viewed:
+    challenger: rp3beta  # against the champion `similar`
+    mode: "off"
+    share: 0.05          # share of visitors served the challenger (canary only), at most 0.5
+    salt: c1             # change it to re-draw who is in the canary
+    rollback:
+      min_requests: 50   # challenger requests before the thresholds are judged
+      window: 200        # ... over the last this many challenger requests
+      max_error_rate: 0.05   # exceptions, fallback slates, requests the challenger could not serve
+      max_p95_ms: 150        # engine time for one slate (PLAN.md 10.5)

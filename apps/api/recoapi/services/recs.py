@@ -16,7 +16,7 @@ from reco.serving.policy import SURFACES
 from recoapi import metrics
 from recoapi.deps import Visitor
 from recoapi.models import BundleOffer
-from recoapi.services import bandit, commerce, events, experiments, llm
+from recoapi.services import bandit, commerce, events, experiments, llm, monitors, rollout
 from recoapi.services.shopper import Shopper, load_shopper
 from recoapi.state import AppState
 
@@ -132,6 +132,11 @@ def serve(
     swap = experiments.swap_config(state, surface) if log and not explicit and not trace else None
     # The policy-selection bandit decides only what nobody else has: no explicit policy, no experiment.
     draw = bandit.choose(state, me, surface) if log and not explicit and enrolment is None else None
+    # Champion / challenger rollout, last in line: explicit policy > experiment > bandit > canary > default.
+    # A shadow copies only requests that end up served by the plain default.
+    undecided = log and not explicit and enrolment is None and draw is None
+    plan = rollout.plan(state, me, surface) if undecided else None
+    monitors.attach(state)  # binds the monitor gauges to this process once; computes nothing here
     shipping_gap = None
     if spec.scope == "shipping_gap":
         shipping_gap = commerce.dollars(commerce.price_cart(db, state, me.user).free_shipping_remaining_cents)
@@ -146,7 +151,10 @@ def serve(
         anchor_item=anchor_item,
         exclude=set(exclude or ()),
         k=(2 if spec.seed == "anchor" else 4) if is_bundle else k,
-        policy_id=explicit or (enrolment.policy_id if enrolment else None) or (draw.arm if draw else None),
+        policy_id=explicit
+        or (enrolment.policy_id if enrolment else None)
+        or (draw.arm if draw else None)
+        or (plan.policy_id if plan else None),
         reward_preset=preset,
         shipping_gap=shipping_gap,
         trace=trace,
@@ -158,7 +166,7 @@ def serve(
         if enrolment is not None and enrolment.interleave:
             slate = experiments.interleaved_slate(state, ctx, enrolment)
         else:
-            slate = state.engine.recommend(ctx)
+            slate = rollout.recommend(state, ctx, plan)  # the engine, with a canary's challenger watched
     _observe(slate)
     offers: list[Offer] = []
     if is_bundle and slate.items:
@@ -181,11 +189,14 @@ def serve(
             context["bundles"] = [o.bundle_id for o in offers]
         if draw is not None:  # the arm and the probability it was drawn with: the bandit's reward join key
             context["bandit"] = draw.to_log()
+        if plan is not None and plan.to_log() is not None:  # which side of the canary this visitor is on
+            context["rollout"] = plan.to_log()
         events.log_impression(
             db, state, me, slate, page_type=PAGE_OF.get(surface.split("_", 1)[0], "other"), anchor_item=anchor_item, cart=shopper.cart,
             extra_context=context,
             experiment=enrolment.tag if enrolment else None,
         )  # fmt: skip
+        rollout.shadow(state, me, ctx, slate, plan)  # queues a copy for the challenger; never waits
     out = rec_response(state, slate, offers, llm_mode=llm_mode, anchor_item=anchor_item)
     if is_bundle:
         out["items"] = out["items"] if offers else []

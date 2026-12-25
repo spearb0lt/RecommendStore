@@ -1,0 +1,13 @@
+# Grafana dashboard provider: loads every JSON file of the mounted folder. UNVERIFIED: Grafana was
+# never started with it.
+apiVersion: 1
+
+providers:
+  - name: recommendstore
+    folder: RecommendStore
+    type: file
+    disableDeletion: true
+    allowUiUpdates: false
+    updateIntervalSeconds: 60
+    options:
+      path: /var/lib/grafana/dashboards

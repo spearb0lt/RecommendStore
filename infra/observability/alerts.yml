@@ -1,0 +1,297 @@
+# Alert rules for RecommendStore.
+#
+# UNVERIFIED: never loaded by a running Prometheus (not with `promtool check rules` either; the
+# tool is not installed here). What is checked, by tests/unit/test_ops_observability.py: the file
+# parses, every rule has an expression, a severity and a summary, every metric name used below is
+# exported by the API (apps/api/recoapi/metrics.py and reco/ops/monitors.py), and every monitor
+# the API exports has a rule in the `recommendstore-monitors` group.
+#
+# The thresholds of the monitors are NOT here. The API decides a monitor's state from
+# configs/monitors.yaml and exports it as reco_monitor_state: 0 ok, 1 alarm, -1 no data. The rules
+# of the second group only fire on state 1, so a threshold is changed in one place.
+# "no data" (-1) never fires: a quiet store is not an incident.
+
+groups:
+  - name: recommendstore-api
+    rules:
+      - alert: ApiDown
+        expr: up{job="recommendstore-api"} == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "The API does not answer the scrape"
+          description: "Prometheus could not read /metrics from {{ $labels.instance }} for two minutes."
+
+      - alert: ApiServerErrors
+        expr: >-
+          sum(rate(reco_http_requests_total{status=~"5.."}[5m]))
+          / sum(rate(reco_http_requests_total[5m])) > 0.02
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "More than 2% of HTTP requests end in a 5xx"
+          description: "Share of 5xx responses over five minutes: {{ $value | humanizePercentage }}."
+
+      - alert: ApiSlowRequests
+        expr: >-
+          histogram_quantile(0.95, sum by (le, route) (rate(reco_http_request_seconds_bucket[5m]))) > 0.5
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "p95 of an HTTP route is over 500 ms"
+          description: "Route {{ $labels.route }}: p95 {{ $value | humanizeDuration }} over five minutes."
+
+      - alert: RecommendationsSlow
+        expr: >-
+          histogram_quantile(0.95, sum by (le, surface) (rate(reco_recommend_seconds_bucket[5m]))) > 0.15
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "p95 of the engine time for a surface is over the 150 ms budget"
+          description: "Surface {{ $labels.surface }}: p95 {{ $value | humanizeDuration }} over five minutes."
+
+      - alert: EmptySlates
+        expr: >-
+          sum by (surface) (rate(reco_empty_slates_total[10m]))
+          / sum by (surface) (rate(reco_slates_total[10m])) > 0.05
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "A surface returns empty slates"
+          description: "Surface {{ $labels.surface }}: {{ $value | humanizePercentage }} of its requests produced no items."
+
+      - alert: FallbackServing
+        expr: >-
+          sum by (surface) (rate(reco_slates_total{fallback="true"}[10m]))
+          / sum by (surface) (rate(reco_slates_total[10m])) > 0.2
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "A surface is served by its fallback"
+          description: "Surface {{ $labels.surface }}: {{ $value | humanizePercentage }} of its slates came from the fallback."
+
+      # process_resident_memory_bytes is exported by prometheus-client on Linux only. On the Windows
+      # development machine the series does not exist and this rule never fires.
+      - alert: ApiMemoryHigh
+        expr: process_resident_memory_bytes{job="recommendstore-api"} > 450 * 1024 * 1024
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "The API process holds more than 450 MB"
+          description: "Resident size {{ $value | humanize1024 }}B. The serving image is planned to fit hosts with 512 MB (PLAN.md)."
+
+  - name: recommendstore-monitors
+    rules:
+      - alert: MonitorsNotRefreshing
+        expr: reco_monitor_refresh_ok == 0
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "The recommender monitors could not be computed"
+          description: "The last refresh raised. The exported monitor values are the last good ones, or absent."
+
+      - alert: MonitorsStale
+        expr: reco_monitor_age_seconds > 900
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "The recommender monitors are older than 15 minutes"
+          description: "Age {{ $value | humanizeDuration }}. They are recomputed when /metrics is scraped; check the scrape."
+
+      - alert: MonitorLatencyP95Ms
+        expr: reco_monitor_state{monitor="latency_p95_ms"} == 1
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "A policy's p95 engine time is over its budget"
+          description: "Policy {{ $labels.policy }}: over max_latency_p95_ms (configs/monitors.yaml) in the monitor window."
+
+      - alert: MonitorFallbackRate
+        expr: reco_monitor_state{monitor="fallback_rate"} == 1
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "A policy is falling back too often"
+          description: "Policy {{ $labels.policy }}: the fallback served more than max_fallback_rate of its impressions."
+
+      - alert: MonitorCtr
+        expr: reco_monitor_state{monitor="ctr"} == 1
+        for: 30m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Click-through rate dropped against the previous window"
+          description: "Policy {{ $labels.policy }} on {{ $labels.surface }}: the rate fell by more than max_ctr_drop."
+
+      - alert: MonitorAtcRate
+        expr: reco_monitor_state{monitor="atc_rate"} == 1
+        for: 30m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Add-to-cart rate dropped against the previous window"
+          description: "Policy {{ $labels.policy }} on {{ $labels.surface }}: the rate fell by more than max_atc_drop."
+
+      - alert: MonitorCoverage
+        expr: reco_monitor_state{monitor="coverage"} == 1
+        for: 1h
+        labels:
+          severity: warning
+        annotations:
+          summary: "A policy shows too small a part of the catalog"
+          description: "Policy {{ $labels.policy }}: the share of the catalog shown in the window is below min_coverage."
+
+      - alert: MonitorPopularityPercentile
+        expr: reco_monitor_state{monitor="popularity_percentile"} == 1
+        for: 1h
+        labels:
+          severity: warning
+        annotations:
+          summary: "A policy shows only the head of the catalog"
+          description: "Policy {{ $labels.policy }}: the mean popularity percentile of the items shown is above max_popularity_percentile."
+
+      - alert: MonitorColdItemShare
+        expr: reco_monitor_state{monitor="cold_item_share"} == 1
+        for: 1h
+        labels:
+          severity: warning
+        annotations:
+          summary: "No cold items are being shown"
+          description: "The share of shown slots holding an item with fewer than five training interactions is at or below min_cold_item_share."
+
+      - alert: MonitorMinPropensity
+        expr: reco_monitor_state{monitor="min_propensity"} == 1
+        for: 10m
+        labels:
+          severity: critical
+        annotations:
+          summary: "A logged propensity is below the exploration floor"
+          description: "Policy {{ $labels.policy }} on {{ $labels.surface }}: the smallest position-0 propensity is below min_propensity. Off-policy estimates from these logs would carry very large weights."
+
+      - alert: MonitorEssRatio
+        expr: reco_monitor_state{monitor="ess_ratio"} == 1
+        for: 30m
+        labels:
+          severity: warning
+        annotations:
+          summary: "The effective sample size of the logged propensities collapsed"
+          description: "Policy {{ $labels.policy }} on {{ $labels.surface }}: Kish effective sample size of the 1/p weights, divided by the impressions, is below min_ess_ratio."
+
+      - alert: MonitorSrmPValue
+        expr: reco_monitor_state{monitor="srm_p_value"} == 1
+        for: 15m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Sample ratio mismatch in a running experiment"
+          description: "Experiment {{ $labels.experiment }}: visitors per arm do not match the configured split. Do not read its results until this is explained."
+
+      - alert: MonitorShadowErrorRate
+        expr: reco_monitor_state{monitor="shadow_error_rate"} == 1
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "A shadow challenger is failing"
+          description: "Surface {{ $labels.surface }}: the shadow raised or fell back on more than max_shadow_error_rate of its requests."
+
+      - alert: MonitorShadowDropRate
+        expr: reco_monitor_state{monitor="shadow_drop_rate"} == 1
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "The shadow queue is dropping requests"
+          description: "More than max_shadow_drop_rate of the shadow requests found the queue full. Lower the shadow's sample in configs/rollout.yaml."
+
+      - alert: MonitorCanaryRolledBack
+        expr: reco_monitor_state{monitor="canary_rolled_back"} == 1
+        for: 0m
+        labels:
+          severity: critical
+        annotations:
+          summary: "A canary rolled itself back"
+          description: "Surface {{ $labels.surface }}: the canary crossed its error-rate or latency limit. It stays off until the API restarts or the rollout is reset."
+
+      - alert: MonitorDriftFeaturesInAlarm
+        expr: reco_monitor_state{monitor="drift_features_in_alarm"} == 1
+        for: 0m
+        labels:
+          severity: info
+        annotations:
+          summary: "The stored drift report has features at the shift level"
+          description: "The last `reco ops drift` report compares periods of one dataset, so this does not change until the report is rebuilt. See the Lab page Drift."
+
+  - name: recommendstore-rollout
+    rules:
+      # The same fact as MonitorCanaryRolledBack, read from the gauge the request path sets at the
+      # moment of the rollback, so it does not wait for the next monitor refresh.
+      - alert: CanaryRolledBack
+        expr: reco_canary_state == 2
+        for: 0m
+        labels:
+          severity: critical
+        annotations:
+          summary: "A canary is rolled back"
+          description: "Surface {{ $labels.surface }}: reco_canary_state is 2 (0 off, 1 running, 2 rolled back)."
+
+      - alert: CanaryRollbackHappened
+        expr: increase(reco_canary_rollbacks_total[30m]) > 0
+        for: 0m
+        labels:
+          severity: warning
+        annotations:
+          summary: "A canary turned itself off in the last 30 minutes"
+          description: "Surface {{ $labels.surface }}. This one also survives an API restart that resets the gauge."
+
+      - alert: CanaryChallengerFailing
+        expr: >-
+          sum by (surface) (rate(reco_canary_requests_total{arm="challenger", outcome=~"failed|degraded"}[10m]))
+          / sum by (surface) (rate(reco_canary_requests_total{arm="challenger"}[10m])) > 0.05
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "A canary's challenger arm fails or degrades on more than 5% of its requests"
+          description: "Surface {{ $labels.surface }}: {{ $value | humanizePercentage }}. The in-process window should roll it back; this fires if it has not."
+
+      - alert: ShadowDropping
+        expr: >-
+          sum(rate(reco_shadow_requests_total{outcome="dropped"}[10m]))
+          / sum(rate(reco_shadow_requests_total[10m])) > 0.1
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "More than 10% of shadow requests are dropped"
+          description: "The bounded shadow queue is full: the worker cannot keep up. {{ $value | humanizePercentage }} dropped."
+
+      - alert: ShadowQueueBackedUp
+        expr: reco_shadow_queue_depth > 128
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "The shadow queue is more than half full"
+          description: "{{ $value }} requests are waiting (the shipped queue holds 256)."
+
+      - alert: ShadowSlow
+        expr: >-
+          histogram_quantile(0.95, sum by (le, surface) (rate(reco_shadow_seconds_bucket[10m]))) > 0.15
+        for: 15m
+        labels:
+          severity: info
+        annotations:
+          summary: "A shadow challenger's p95 engine time is over 150 ms"
+          description: "Surface {{ $labels.surface }}: p95 {{ $value | humanizeDuration }}. Visitors do not wait for it, but it would not pass the latency budget if promoted."

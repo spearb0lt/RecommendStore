@@ -309,3 +309,33 @@ class Outcome(Base):
     is_bot: Mapped[bool] = mapped_column(Boolean, default=False)
     is_internal: Mapped[bool] = mapped_column(Boolean, default=False)
     is_simulated: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
+class ShadowEvent(Base):
+    """What a challenger would have shown for a live request (shadow mode). Never shown to anyone.
+
+    `live_request_id` names the impression the shopper actually got. It is not a foreign key: the
+    shadow row is written by a background worker in its own transaction and may land first."""
+
+    __tablename__ = "events_shadow"
+    __table_args__ = (
+        Index("ix_shadow_surface_ts", "surface", "ts"),
+        Index("ix_shadow_live_request", "live_request_id"),
+    )
+
+    id: Mapped[int] = mapped_column(BigIntPk, primary_key=True, autoincrement=True)
+    ts: Mapped[datetime] = mapped_column(TZDateTime(), default=now)
+    live_request_id: Mapped[str] = mapped_column(String(32))
+    surface: Mapped[str] = mapped_column(String(40))
+    champion_policy: Mapped[str] = mapped_column(String(64))  # the policy that served the shopper
+    challenger_policy: Mapped[str] = mapped_column(String(64))  # the policy named in configs/rollout.yaml
+    served_by: Mapped[str] = mapped_column(String(64), default="")  # what scored it (a fallback may)
+    slate: Mapped[list[dict[str, Any]]] = mapped_column(Json)  # [{item, position, score, propensity}]
+    exploration: Mapped[dict[str, Any]] = mapped_column(Json)
+    rng_seed: Mapped[int] = mapped_column(BigInteger, default=0)
+    k: Mapped[int] = mapped_column(Integer, default=0)  # length of the slate the shopper saw
+    overlap_at_k: Mapped[float | None] = mapped_column(Float, nullable=True)  # shared items / shown items
+    latency_ms: Mapped[float] = mapped_column(Float, default=0.0)
+    fallback_used: Mapped[bool] = mapped_column(Boolean, default=False)
+    error: Mapped[str | None] = mapped_column(String(80), nullable=True)  # exception type, if scoring failed
+    is_simulated: Mapped[bool] = mapped_column(Boolean, default=False)

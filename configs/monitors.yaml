@@ -1,0 +1,48 @@
+# Recommender monitors (PLAN.md 12.3) and drift thresholds.
+#
+# Read by the API (`recoapi.services.monitors`: the gauges on /metrics and the Lab document
+# `monitors`) and by `reco ops drift`. Each monitor has one of three states: ok, alarm, no data.
+# The alert rules in infra/observability/alerts.yml fire on the exported state, so a threshold is
+# set here and nowhere else.
+#
+# Every threshold is a first default, not a tuned value. With a handful of visitors almost every
+# monitor reports "no data"; that is the correct reading, not a fault.
+
+monitors:
+  window_hours: 24            # the monitors look at this much of the event log
+  refresh_seconds: 60         # recomputed at most this often (on a /metrics scrape or a Lab view), never per request
+  max_rows: 20000             # impressions whose slates are read for the slate statistics, most recent first
+  traffic: real               # real | simulated | all. Crawlers and internal requests never count.
+  min_impressions: 100        # fewer than this: "no data"
+
+  max_latency_p95_ms: 150     # per policy, engine time (PLAN.md 10.5)
+  max_fallback_rate: 0.20     # per policy, impressions topped up by the fallback policy
+  max_ctr_drop: 0.50          # per policy and surface, relative drop against the previous window
+  max_atc_drop: 0.50
+  min_coverage: 0.001         # per policy, distinct items served / catalog size
+  max_popularity_percentile: 0.98   # per policy, mean popularity percentile of served items (1 = most popular)
+  head_exempt: [popular, trending, category_popular]   # baselines that serve the head by design: not judged on the two above
+  min_cold_item_share: 0.0    # whole store: alarm when the share of cold items shown is at or below this
+  # The two below guard off-policy evaluation. Under the shipped exploration (uniform floor 0.02 over a
+  # pool of 60 on rails, 0.01 over 200 on listings) the smallest propensity at position 0 is 0.00033
+  # and 0.00005, and the expected ESS ratio is about 0.024 and 0.010. The thresholds sit below what
+  # the weakest exploration the loader accepts (floor 0.005) would give, so an alarm means the
+  # logged propensities are smaller than any allowed setting explains.
+  min_propensity: 0.00002     # per policy and surface, smallest logged propensity of a sampled slot
+  min_ess_ratio: 0.005        # per policy and surface, Kish effective sample size of 1/propensity at position 0, over impressions
+  max_shadow_error_rate: 0.05
+  max_shadow_drop_rate: 0.10
+  min_shadow_requests: 20
+
+# Drift report (`reco ops drift`): the training period against the validation and test periods.
+drift:
+  sample_rows: 200000         # interactions sampled per period for the numeric features
+  bins: 10                    # PSI bins, cut at the reference period's quantiles
+  psi_alarm: 0.25             # PSI at or above this is an alarm; 0.10 to 0.25 is reported as "moderate"
+  psi_moderate: 0.10
+  ks_alarm: 0.10              # Kolmogorov-Smirnov D at or above this, and p below `alpha`
+  tv_alarm: 0.10              # total variation distance at or above this, and chi-square p below `alpha`
+  alpha: 0.01
+  auc_alarm: 0.70             # domain-classifier AUC at or above this (0.5 = the periods cannot be told apart)
+  embedding_rows: 4000        # interactions sampled per period for the domain classifier
+  seed: 20261225

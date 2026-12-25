@@ -35,6 +35,8 @@ from recoapi.routers import recs as recs_router
 from recoapi.routers import session as session_router
 from recoapi.routers import simulator as simulator_router
 from recoapi.services import llm as llm_service
+from recoapi.services import monitors as monitors_service
+from recoapi.services import rollout as rollout_service
 from recoapi.settings import Settings, get_settings
 from recoapi.state import AppState, load_personas
 
@@ -94,7 +96,9 @@ def create_app(
             log.warning("could not snapshot policies: %s", type(exc).__name__)
         llm_service.install(state, llm)
         app.state.reco = state
+        monitors_service.attach(state)  # the monitor gauges are on /metrics from the first scrape
         yield
+        rollout_service.shutdown(state)  # stops the shadow worker thread
         llm_service.shutdown(state)
 
     app = FastAPI(

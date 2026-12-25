@@ -5,6 +5,7 @@ export const LAB_DOC_TITLES: Record<LabDocKind, string> = {
   ope: "Off-policy evaluation",
   bandits: "Bandits",
   presets: "Reward presets",
+  rl: "Reinforcement learning",
   experiments: "Experiments",
   simulator: "Simulator",
   model_cards: "Model cards",
@@ -13,6 +14,10 @@ export const LAB_DOC_TITLES: Record<LabDocKind, string> = {
   cold_start: "Cold start",
   complements: "Complements and bundles",
   health: "System health",
+  monitors: "Recommender monitors",
+  gate: "Promotion gate",
+  drift: "Drift",
+  loadtest: "Load test",
 };
 
 export function isLabDocKind(value: string): value is LabDocKind {

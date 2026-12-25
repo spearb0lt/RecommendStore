@@ -1,9 +1,11 @@
 # Lab documents
 
-Every analytical page in the Lab (off-policy evaluation, bandits, reward presets, experiments,
-simulator, model cards, data card, ablation, cold start, complements, health) is rendered from one generic document format,
+Every analytical page in the Lab (off-policy evaluation, bandits, reward presets, reinforcement learning, experiments,
+simulator, model cards, data card, ablation, cold start, complements, health, monitors, promotion gate, drift, load
+test) is rendered from one generic document format,
 so a new analysis needs no new frontend code. The Python side writes these documents to
-`artifacts/lab/<kind>.json`; the API serves them at `GET /v1/lab/docs/{kind}`.
+`artifacts/lab/<kind>.json`; the API serves them at `GET /v1/lab/docs/{kind}`. Two kinds are not files: `health` and
+`monitors` are built by the API from its own state and the event log each time they are requested.
 
 ```jsonc
 {

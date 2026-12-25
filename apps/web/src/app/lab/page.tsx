@@ -15,6 +15,7 @@ const DESCRIPTIONS: Record<string, string> = {
   "/lab/docs/ope": "Estimated policy values with intervals, effective sample size and estimator agreement.",
   "/lab/docs/bandits": "Regret curves and replay results for the bandit policies.",
   "/lab/docs/presets": "One model family trained under different rewards, measured side by side.",
+  "/lab/docs/rl": "Policy gradient and offline RL on simulated logs: true value against what the logs claim.",
   "/lab/docs/experiments": "A/B and interleaving status, plus A/A, power and peeking demonstrations.",
   "/lab/docs/simulator": "Policies run against simulated shoppers: cumulative reward and regret.",
   "/lab/docs/model_cards": "Data, split, metrics and known limitations for each model.",
@@ -23,6 +24,10 @@ const DESCRIPTIONS: Record<string, string> = {
   "/lab/docs/cold_start": "New shoppers after 0 to 5 clicks, and items nobody has bought yet.",
   "/lab/docs/complements": "Can a model put back an item taken out of a basket? Plus the bundle rule, measured.",
   "/lab/docs/health": "Latency, error rate, model versions, drift and propensity monitors.",
+  "/lab/docs/monitors": "Click-through, coverage, popularity, propensities and rollouts: ok, alarm or no data.",
+  "/lab/docs/gate": "Which models pass the promotion rules, and which checks could not be made.",
+  "/lab/docs/drift": "How far the validation and test periods moved from the training period.",
+  "/lab/docs/loadtest": "Requests per second, error rate and latency percentiles per endpoint.",
   "/lab/llm": "Switch the LLM layer between off, light and full for this session.",
   "/lab/assistant": "A conversational assistant that searches the store for you (full mode only).",
 };

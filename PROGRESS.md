@@ -6,7 +6,7 @@ what was measured, where the build deviated from the plan, and what is still ope
 ## Resume here
 
 Kept current so that a new session can continue without re-reading everything. Last update:
-2026-12-25, about 18:30 local.
+2026-12-25, about 19:40 local.
 
 Running in the background when this was written (a new session must check, they may have died):
 
@@ -16,7 +16,7 @@ Running in the background when this was written (a new session must check, they 
 | API on port 8000, storefront on port 3000 | `curl localhost:8000/healthz`, open `localhost:3000` | `uv run --no-sync python -m reco serve api --port 8000`; `npm run dev -- --port 3000` in `apps/web` |
 | Stage 7 agent (RL R1 to R4, reward presets): `reco/rl/`, `tests/unit/test_rl*`, `docs/rl.md`, `scripts/build_rl_notebooks.py`, notebook 06. Uncommitted until verified | `git status`; `uv run --no-sync pytest tests/unit -q -k rl` | Read what exists, finish it from PLAN.md 8.2, 8.3 and Stage 7. It must not be mounted in `reco/cli.py` until its tests pass |
 | Multi-task ranker agent (model 19): `reco/train/multitask.py`, `reco/rank/multitask*.py`, `tests/unit/test_multitask*`, `docs/multitask-ranker.md`, notebook 07. Uncommitted until verified | `git status` | Finish it from PLAN.md section 7 (model 19) |
-| Stage 8 agent, in-process parts only (promotion gate, shadow and canary in the gateway, recommender monitors, drift report, load test): `reco/ops/`, `configs/gate.yaml`, `configs/rollout.yaml`, `configs/monitors.yaml`, `apps/api/recoapi/services/rollout.py` and `monitors.py`, `infra/observability/`, `loadtest/`, `docs/mlops.md`, `tests/**/test_ops*`, `test_rollout_api.py`, `test_monitors_api.py`. Uncommitted until verified | `git status` | Finish it from PLAN.md section 12; the containers (Kafka, Dagster, Feast, MLflow server, Prometheus, Grafana) wait for disk space |
+| Stage 8 agent: finished, verified and committed (see the Stage 8 note) | | |
 
 Next steps, in order:
 
@@ -39,7 +39,7 @@ Next steps, in order:
 | # | Item | Why it cannot be done for you | Needed by |
 |---|---|---|---|
 | 1 | Accounts for the live demo (Vercel, Neon, and one API host) | Creating accounts and entering credentials is yours to do | Deployment |
-| 2 | Free disk space: about 60 GB for Stage 8, and some of it now | Measured 2026-12-25 18:25: 6.8 GB free on C:. The project's own files are small (`artifacts/` 0.8 GB, `data/` 1.6 GB). The space went to the Windows pagefile, which grew to 20 GB because training plus test runs hold about 31 GB of committed memory; it shrinks again after a reboot. If the disk fills, training crashes. The large things on the disk are not this project's and I did not touch them: Docker images and build cache of other projects (about 25 GB reclaimable by `docker system df`), the uv package cache (36 GB, shared with your other projects), the Hugging Face cache (19 GB), old session scratch folders under `%LOCALAPPDATA%\Temp\claude` (5.7 GB). A container of another project, `bermudes-s3`, is restarting in a loop | Now, and before Stage 8 |
+| 2 | Free disk space: about 60 GB for Stage 8, and some of it now | Measured 2026-12-25 18:25: 6.8 GB free on C:; at 18:52 only 3.4 GB, because the pagefile grew from 20 GB to 23.4 GB while the Mult-VAE refit held 7.5 GB of committed memory (measured per process). At 19:20 it was 0.2 GB free with the pagefile at 26.3 GB (16 Python processes at once: training, the API and the agents' experiments); I deleted the web build cache (`apps/web/.next`, 0.74 GB, rebuilt on demand) to get to 1.2 GB and limited the agents to one process at a time. **A reboot gives the pagefile space back (about 20 GB); nothing else I am allowed to delete does.** If space runs out again the next things to go are re-downloadable project inputs: `data/raw/amazon2023/5core` (1.0 GB). The project's own files are small (`artifacts/` 0.8 GB, `data/` 1.6 GB). The space went to the Windows pagefile, which grew to 20 GB because training plus test runs hold about 31 GB of committed memory; it shrinks again after a reboot. If the disk fills, training crashes. The large things on the disk are not this project's and I did not touch them: Docker images and build cache of other projects (about 25 GB reclaimable by `docker system df`), the uv package cache (36 GB, shared with your other projects), the Hugging Face cache (19 GB), old session scratch folders under `%LOCALAPPDATA%\Temp\claude` (5.7 GB). A container of another project, `bermudes-s3`, is restarting in a loop | Now, and before Stage 8 |
 | 3 | Purpose of the empty `Semantic Models` folder | Unknown; left untouched | Any time |
 | 4 | Accent colour: keep cobalt `#2b5cff`? | A design choice that is yours; cobalt is in use until you say otherwise | Any time |
 | 5 | Takedown contact address for the data-attribution page | It must be an address you want published; the page has a placeholder (`apps/web/src/app/data-attribution/page.tsx`) | Before the public launch |
@@ -55,6 +55,7 @@ Next steps, in order:
 | 15 | 76 catalog items have no interaction at all | They can only be reached by content models; keep them or drop them at the next data build | Any time |
 | 16 | Live experiment defaults in `configs/experiments.yaml` | It ships a running A/A test on the trending rail (both arms serve the same policy, so no shopper sees a difference) and a position-bias intervention that swaps two adjacent items on 10% of rail impressions. Both are what PLAN 9.3 asks for; set `status: draft` or `enabled: false` if you do not want them on the public site | Before the public launch |
 | 17 | Simulator and bandit choices | Whether the simulated world should leave out the test period; which shop the funnel rates are calibrated on (now a REES46 sample); the live policy-selection bandit's surface (now the home feed), arms (now including plain popularity, which at the 5% floor serves a weaker feed to one visit in twenty), floor and half-life, all in `configs/bandits.yaml`; set `status: off` to switch it off | Before the public launch |
+| 18 | Rollout and monitoring choices | Yours to set: the promotion-gate thresholds and what counts as the champion (with `rp3beta` as champion and a 20% coverage allowance, coverage alone fails 11 of 16 models); whether a per-model gate suits merged pipelines; which surface shadows which policy (shipped: `pdp_similar` shadows `rp3beta`; a canary on `home_because_viewed` is defined but off); the monitor thresholds in `configs/monitors.yaml` | Any time |
 
 ## Decisions log
 
@@ -229,9 +230,28 @@ Defects found by the walk-through and fixed: a popularity fallback could be pres
 offered a surface's default policy; a persona button overflowed its card; a hydration warning from
 browser-injected attributes on the search box.
 
-Open: the remaining static pages and the phone layout have not been walked through; no automated
-browser test yet; Lighthouse and contrast gates; home "deals" rail; favicon; deployment (needs
-your accounts).
+Added on 2026-12-25 (evening), after an audit of PLAN.md section 4.1 against the code:
+
+- Account page: "Your history" now lists what is logged for the visitor (counts by event type, the
+  latest actions with the rail each came from, the latest recommendation lists and the policy that
+  chose them), from the new `GET /v1/session/history`. One integration test.
+- Wishlist: a second rail, "Cheaper alternatives" (surface `wishlist_cheaper`, a seventeenth
+  surface): the same product type as a saved item and at least 10% below its price. Hidden when
+  there is none. One unit test, one API check.
+- A store icon replaces the framework's default favicon.
+- End-to-end browser tests (`apps/web/e2e`, Playwright with the installed Chrome): search with a
+  typo, product page, save, add to cart, cart, wishlist, checkout with the demo wallet, order,
+  account history; a department listing sorted, filtered and paged; the 404 page. Each test also
+  asserts that no page scrolls sideways. 6 of 6 pass (desktop and phone size). They need the API
+  with a loaded catalog, so they run locally (`npm run e2e`), not in CI.
+- About, Privacy and Data attribution were read through in the browser.
+
+Deviation from section 4.1: there is no availability filter, because the dataset has no stock
+information.
+
+Open: home "deals" rail (the dataset has no list prices, so the only honest deal is a bundle
+discount; planned as a bundle rail on the home page); Lighthouse and contrast gates; deployment
+(needs your accounts).
 
 ### Stage 4: Classical zoo and the policy pipeline (2026-12-25, partly open)
 
@@ -437,6 +457,50 @@ when its window closes, a later purchase is not added. Whether the home feed, th
 floor and the half-life are the right choices is listed under "Needs the user".
 
 Open: the multi-task ranker (an agent is building it).
+
+### Stage 8: MLOps, the parts that need no new container (2026-12-25, partly open)
+
+Built by an agent, then run and checked by me: `reco/ops/` (promotion gate, rollout rules,
+monitors, drift, load-test runner), `configs/gate.yaml`, `configs/rollout.yaml`,
+`configs/monitors.yaml`, the gateway services `rollout.py` and `monitors.py`, one migration (the
+table `events_shadow`), `infra/observability/` (Prometheus config, 29 alert rules, a Grafana
+dashboard), `loadtest/`, and `docs/mlops.md`. Commands: `reco ops gate | gate-report | promote |
+drift | loadtest`. Lab pages: Recommender monitors, Promotion gate, Drift, Load test.
+
+Request-path precedence is now: explicit policy, running experiment, bandit, canary, surface
+default. A shadow copies only requests served by the plain default and is never shown to anyone.
+
+Verified by me (2026-12-25 evening):
+
+- 96 tests of this stage pass (79 unit, 17 integration); the whole suite without the two unfinished
+  agents' files: 840 passed; all 81 integration tests pass on Postgres as well.
+- The migration is applied to the dev database; after an API restart a product-page request wrote
+  a shadow row (challenger `rp3beta` against `similar`, overlap at k 0.78 over the first 5 rows).
+- `/metrics` carries the monitor series from the first scrape (I added `monitors.attach` to the API
+  start-up and the shadow worker's shutdown to its exit).
+- The four Lab pages render in the browser with no console errors.
+
+Measured by the agent, not repeated by me:
+
+| What | Result |
+|---|---|
+| Gate over the 16 models with a test row | 1 pass (`rp3beta`), 14 fail, 1 incomplete. Eleven fail on coverage alone, which says more about the shipped thresholds than about the models (owner decision 18) |
+| `rp3beta` measured for serving | p95 8.0 ms, p50 4.1 ms over 300 slates of 20; 366 MB resident with the catalog |
+| Drift, train against test | Item popularity PSI 0.41, history length PSI 0.74, department TV 0.14, top category TV 0.17: all "shift", as a temporal split must show; price stable (PSI 0.01); text embeddings moderate (domain-classifier AUC 0.65) |
+| Drift detector on simulated samples | No shift: 0 alarms in 200 pairs. Planted shift 0.6: 50 of 50 detected; 0.2: 6 of 50; 0.1: none |
+| Load test, 8 requests per second for 30 s, while a model was training | 238 requests, 0 errors, p50 14.6 ms, p95 42.2 ms, p99 193 ms. Measured against the API as it was before this stage's code was loaded |
+
+Deviations and limits: canary and shadow state lives in one process (a restart forgets a rollback);
+the rollout file is read at start, there are no registry aliases; canary rollback was tested only
+with injected failing and slow policies; two monitors are missing (dead image links, memory per
+policy); `process_resident_memory_bytes` does not exist on Windows, so the memory alert cannot fire
+there; literature references in `docs/mlops.md` are cited from memory and marked so.
+
+Unverified: Prometheus and Grafana were never started (no disk space for the images), so nothing
+confirms the rules load or the dashboard opens; the Locust file has never been run.
+
+Open: Kafka path, Parquet lake, dbt, Feast, Dagster, MLflow registry server, OpenTelemetry, the
+scheduled refresh job. All wait for disk space or a live deployment.
 
 ### Stage 9: Experimentation platform (2026-12-25)
 

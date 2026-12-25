@@ -15,7 +15,7 @@ from reco.serving.engine import RecContext
 from reco.serving.policy import SURFACES
 from recoapi import schemas as S
 from recoapi.deps import Db, Me, State, rate_limit
-from recoapi.services import bandit, experiments, llm, recs
+from recoapi.services import bandit, experiments, llm, monitors, recs
 from recoapi.services.shopper import load_shopper
 from recoapi.state import AppState
 
@@ -25,6 +25,7 @@ DOC_KINDS = {
     "ope",
     "bandits",
     "presets",
+    "rl",
     "experiments",
     "simulator",
     "model_cards",
@@ -33,6 +34,12 @@ DOC_KINDS = {
     "cold_start",
     "complements",
     "health",
+    # operations (docs/mlops.md): `gate`, `drift` and `loadtest` are written by `reco ops ...`;
+    # `monitors` is computed from the event log when it is asked for
+    "gate",
+    "drift",
+    "loadtest",
+    "monitors",
 }
 HEADLINE = ("ndcg@10", "recall@10", "recall@50", "coverage@10")
 
@@ -176,6 +183,8 @@ def lab_doc(kind: str, state: State, db: Db):
         raise HTTPException(404, "Unknown document.")
     if kind == "health":
         return {"kind": "health", "generated_at": datetime.now(UTC), "data": health_doc(state)}
+    if kind == "monitors":
+        return {"kind": "monitors", "generated_at": datetime.now(UTC), "data": monitors.lab_doc(db, state)}
     doc = _read_json(state, f"{kind}.json")
     if doc is None:
         raise HTTPException(404, "This document has not been generated yet.")
@@ -199,6 +208,7 @@ def health_doc(state: AppState) -> dict[str, Any]:
         for p in engine.book.policies.values()
     ]
     loaded = engine.models.loaded()
+    monitor_tiles = monitors.health_block(state)  # how many monitors are in alarm; None if unreadable
     return {
         "blocks": [
             {
@@ -220,5 +230,6 @@ def health_doc(state: AppState) -> dict[str, Any]:
                 "columns": ["Policy", "Family", "Available", "Missing models"],
                 "rows": rows,
             },
+            *([monitor_tiles] if monitor_tiles else []),
         ]
     }

@@ -4,7 +4,7 @@
 #   core           Postgres + Valkey            (always needed for the API)
 #   streaming      Kafka                        (event bus for the local MLOps loop)
 #   mlops          MLflow                       (tracking server and registry)
-#   observability  Prometheus + Grafana + OTel  (dashboards and alerts)
+#   observability  Prometheus + Grafana         (dashboards and alerts; written, never started)
 #
 #   docker compose -f infra/compose/docker-compose.yml --profile core up -d
 
@@ -42,5 +42,49 @@ services:
       timeout: 3s
       retries: 20
 
+  # --- observability: WRITTEN, NEVER STARTED (docs/mlops.md) ----------------------------------
+  # The two tags exist on Docker Hub (checked 2026-12-25) but the images were not pulled, for
+  # disk space. No OpenTelemetry collector: nothing in the API emits traces yet. The API runs on
+  # the host, so Prometheus scrapes host.docker.internal:8000. Both ports listen on loopback only;
+  # Grafana allows anonymous read-only viewing and keeps its default admin login, which is
+  # acceptable only because of that loopback binding.
+  #   docker compose -f infra/compose/docker-compose.yml --profile observability up -d
+  #   Prometheus http://127.0.0.1:9090/alerts     Grafana http://127.0.0.1:3001
+  prometheus:
+    image: prom/prometheus:v3.17.0
+    profiles: ["observability"]
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--storage.tsdb.path=/prometheus"
+      - "--storage.tsdb.retention.time=7d"
+      - "--storage.tsdb.retention.size=512MB"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports:
+      - "127.0.0.1:9090:9090"
+    volumes:
+      - ../observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ../observability/alerts.yml:/etc/prometheus/alerts.yml:ro
+      - promdata:/prometheus
+
+  grafana:
+    image: grafana/grafana:13.4.1
+    profiles: ["observability"]
+    depends_on:
+      - prometheus
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+    ports:
+      - "127.0.0.1:3001:3000"
+    volumes:
+      - ../observability/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ../observability/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafanadata:/var/lib/grafana
+
 volumes:
   pgdata:
+  promdata:
+  grafanadata:

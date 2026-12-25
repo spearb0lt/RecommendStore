@@ -19,6 +19,7 @@ def api(tiny_ds, tiny_frames, tiny_catalog, tiny_engine, tmp_path):
     from reco.bandits.config import SelectorBook
     from reco.data.store import VAL
     from reco.experiments.config import ExperimentBook
+    from reco.ops.rollout import RolloutBook
 
     # TEST_DATABASE_URL points the same tests at a real Postgres (CI does; so can you, with the
     # Compose `core` profile up). Without it they run on in-memory SQLite.
@@ -57,7 +58,7 @@ def api(tiny_ds, tiny_frames, tiny_catalog, tiny_engine, tmp_path):
         state_overrides={
             "personas": personas,
             "lab_dir": tmp_path,
-            "extras": {"experiments": ExperimentBook(), "bandits": SelectorBook()},
+            "extras": {"experiments": ExperimentBook(), "bandits": SelectorBook(), "rollout": RolloutBook()},
         },
     )
     with TestClient(app, headers={"user-agent": "pytest-browser"}) as client:

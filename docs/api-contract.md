@@ -103,14 +103,23 @@ Demo coupon codes: `WELCOME10` (10% off), `FREESHIP` (free shipping). Free shipp
 | POST | `/v1/lab/simulator/run` | *SimulatorRunRequest* | *JsonDoc* of kind `simulator_run` (404 unknown policy or variant, 409 no simulated world built, 422 out-of-range input, 429 while another run is in flight) |
 | POST | `/v1/lab/assistant` | *AssistantRequest* | *AssistantResponse* (409 unless LLM mode is `full`) |
 
-`kind` for `/v1/lab/docs/{kind}` is one of `ope, bandits, presets, experiments, simulator,
-model_cards, data_card, ablation, cold_start, complements, health`. Each returns `{kind, generated_at, data}`; `data` is
-described in `docs/lab-documents.md`. A document that has not been generated yet returns 404, and
-the UI shows a "not generated yet" state.
+`kind` for `/v1/lab/docs/{kind}` is one of `ope, bandits, presets, rl, experiments, simulator,
+model_cards, data_card, ablation, cold_start, complements, health, monitors, gate, drift, loadtest`. Each returns
+`{kind, generated_at, data}`; `data` is described in `docs/lab-documents.md`. A document that has not been generated
+yet returns 404, and the UI shows a "not generated yet" state. `health` and `monitors` are computed when they are
+asked for and never return 404; `gate`, `drift` and `loadtest` are written by `reco ops ...` (`docs/mlops.md`).
 
 ## Ops
 
 `GET /healthz` (*Health*), `GET /readyz`, `GET /metrics` (Prometheus text).
+
+`/metrics` also carries the recommender monitors, recomputed at most once per `refresh_seconds` of
+`configs/monitors.yaml` when the endpoint is read: `reco_monitor_value`, `reco_monitor_state` (0 ok, 1 alarm,
+-1 no data) and `reco_monitor_samples`, each labelled `monitor, policy, surface, experiment` (empty where a label does
+not apply), plus `reco_monitor_age_seconds` and `reco_monitor_refresh_ok`. Rollouts export `reco_canary_state`
+(0 off, 1 running, 2 rolled back), `reco_canary_requests_total`, `reco_canary_rollbacks_total`,
+`reco_shadow_requests_total` (`outcome`: `scored`, `error`, `dropped`), `reco_shadow_seconds` and
+`reco_shadow_queue_depth`. The monitor gauges appear once the process has served a recommendation or a Lab document.
 
 ## Conventions that the shapes alone do not say
 
@@ -158,6 +167,18 @@ the UI shows a "not generated yet" state.
   `context_snapshot.bandit` holds `{id, arm, propensity, probabilities, algorithm, updates}`. Rewards are
   counted by the serving process itself once an impression is older than the selector's window; there is
   no endpoint that changes the state. Its current state is the last section of `/v1/lab/docs/bandits`.
+- **Champion / challenger rollouts.** Defined per surface in `configs/rollout.yaml`; no endpoint changes them.
+  They apply last: explicit policy, then a running experiment, then the bandit, then a canary, then the surface
+  default. Crawlers, internal requests and unlogged requests take no part, and `GET /v1/items` is not covered.
+  In a **canary**, a fixed share of visitors (sticky per visitor and surface) is served the challenger, so
+  `RecResponse.policy.id` can differ from the surface default; every impression decided by a running canary carries
+  `context_snapshot.rollout` = `{surface, mode, arm, challenger, share, outcome}` with `arm` `challenger` or
+  `champion` and `outcome` `served`, `degraded` (the challenger fell back) or `failed` (it raised and the champion
+  served the request). A canary that crosses its error-rate or latency limit turns itself off for the life of the
+  process. In a **shadow**, the visitor is served the champion exactly as without it; the challenger's slate for the
+  same context is computed afterwards on a worker thread and stored in the table `events_shadow`
+  (`live_request_id` names the impression it mirrors), never in `events_impression`, and never shown.
+  Status is the `rollout` section of `/v1/lab/docs/monitors`. See `docs/mlops.md`.
 - **Experiments are read-only in the API.** They are defined in `configs/experiments.yaml`; the two
   endpoints report definitions (never the salt), visitors exposed per logged variant (`arms`: the
   variants, plus `holdout`, or the single arm `interleaved`), the sample-ratio check (`srm.checked`

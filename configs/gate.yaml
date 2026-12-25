@@ -1,0 +1,30 @@
+# Promotion gate (PLAN.md 12.1, step 5): may a model become a challenger?
+#
+# Read by `reco ops gate`, `reco ops gate-report` and `reco ops promote`. The gate compares stored
+# test rows (artifacts/eval/test/<model>.json); it never retrains or re-scores anything.
+# Every threshold here is a default chosen for the first build, not a tuned value: see docs/mlops.md.
+
+baseline: popular            # the model every candidate must beat
+
+accuracy:
+  metric: ndcg@10
+  min_relative_lift: 0.10    # the candidate must beat the baseline by at least this share
+  use_interval: true         # judge the lower bound of the candidate's bootstrap interval when the row has one
+
+coverage:
+  metric: coverage@10
+  max_relative_drop: 0.20    # against the champion: at most this share lower
+
+# Which model the coverage is compared with. A pipeline policy has no test row of its own, so the
+# champion of a surface is read from the first-listed retriever of that surface's default policy.
+# Give `model: NAME` instead to name it outright.
+champion:
+  surface: home_for_you
+
+latency:
+  max_eval_ms_per_user: 5.0  # whole offline evaluation wall time / users scored (an upper bound on batched scoring)
+  max_serving_p95_ms: 150    # PLAN.md 10.5; "not checked" until `reco ops gate --measure` has timed the model
+
+memory:
+  max_artifact_mb: 200       # the saved model directory
+  max_resident_mb: 450       # PLAN.md 10.5; "not checked" until measured
