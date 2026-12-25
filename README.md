@@ -15,10 +15,48 @@ evaluation, a shopper simulator, and an MLOps stack that runs locally with Docke
 | --- | --- |
 | Recommender models | Popularity baselines, co-purchase, ItemKNN, RP3beta, EASE, ALS, Mult-VAE, LightGCN, GRU4Rec, SASRec, two-tower retrieval, LightGBM and multi-task rankers, diversity re-rankers |
 | Decision making | Contextual bandits, off-policy evaluation (IPS, SNIPS, DR and slate estimators), offline RL with configurable reward functions, a Gymnasium shopper simulator |
-| Evaluation | One global temporal split, full-catalog ranking, bootstrap intervals, beyond-accuracy metrics, same tuning budget for every model |
+| Evaluation | One global temporal split, full-catalog ranking, bootstrap intervals, beyond-accuracy metrics, one tuning procedure for every model (budgets not yet equal, see Results) |
 | Serving | FastAPI gateway, NumPy / ONNX Runtime / FAISS inference with no PyTorch on the serving path, exploration with logged propensities |
 | Product | Next.js storefront with home, product, cart, checkout, wishlist and search surfaces, and a Lab for switching policies and comparing them side by side |
 | MLOps | Experiment tracking, model registry, orchestration, feature store, monitoring, drift reports, shadow and canary releases |
+
+## Results so far
+
+Measured on the test period (from 2022-03-01) of one global temporal split of Amazon Reviews 2023,
+eight departments, 48,000 items: 50,000 test users, full-catalog ranking with seen items excluded,
+no sampled negatives, 95% bootstrap intervals. Every row is the model the store serves, scored
+through the same `score()`.
+
+| Model | Family | NDCG@10 | Interval | Recall@10 | Coverage@10 |
+| --- | --- | ---: | --- | ---: | ---: |
+| `ltr` | ranker | 0.0159 | 0.0152 to 0.0166 | 0.0262 | 23.5% |
+| `ltr_lite` | ranker | 0.0134 | 0.0128 to 0.0141 | 0.0216 | 21.1% |
+| `sasrec` | sequential | 0.0127 | 0.0121 to 0.0133 | 0.0207 | 17.6% |
+| `gru4rec` | sequential | 0.0112 | 0.0106 to 0.0118 | 0.0177 | 10.0% |
+| `twotower` | two-tower | 0.0104 | 0.0098 to 0.0109 | 0.0170 | 13.1% |
+| `rp3beta` | item-item | 0.0081 | 0.0076 to 0.0086 | 0.0130 | 68.7% |
+| `multvae` | latent | 0.0080 | 0.0075 to 0.0085 | 0.0128 | 21.1% |
+| `bpr` | latent | 0.0078 | 0.0073 to 0.0083 | 0.0126 | 14.1% |
+| `ease` | item-item | 0.0075 | 0.0070 to 0.0079 | 0.0119 | 24.2% |
+| `trending` | baseline | 0.0073 | 0.0069 to 0.0078 | 0.0132 | 0.0% |
+| `lightgcn` | graph | 0.0072 | 0.0068 to 0.0077 | 0.0116 | 2.1% |
+| `itemknn` | item-item | 0.0065 | 0.0061 to 0.0070 | 0.0104 | 69.5% |
+| `als` | latent | 0.0062 | 0.0058 to 0.0066 | 0.0102 | 6.7% |
+| `text_emb` | content | 0.0043 | 0.0040 to 0.0047 | 0.0070 | 68.2% |
+| `popular` | baseline | 0.0040 | 0.0036 to 0.0044 | 0.0059 | 0.0% |
+| `random` | baseline | 0.0001 | 0.0001 to 0.0001 | 0.0002 | 100.0% |
+
+- The learned ranker over the merged retrievers is the best single step: as a served policy it
+  lifts NDCG@10 from 0.0092 (merged retrievers) to 0.0140, and the diversity re-ranker then trades
+  it down to 0.0129 for a more varied slate (10,000 users; `reco eval ablation`).
+- The numbers are small because the task is strict: a user's interactions in a later period than
+  anything the model saw, ranked against the whole catalog.
+- **Not yet equal:** tuning budgets differ between models (1 to 10 trials; each card says how many),
+  so the order of close neighbours in this table is not settled.
+
+All 21 models with their settings, validation and test scores and known limits:
+[docs/model-cards.md](docs/model-cards.md). The dataset: [docs/data-card.md](docs/data-card.md).
+What was built and measured stage by stage: [PROGRESS.md](PROGRESS.md).
 
 ## Principles the code holds to
 

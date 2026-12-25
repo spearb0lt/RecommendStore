@@ -543,8 +543,37 @@ one process after every surface was served by its default policy; `reco ops meas
 Tests added: the ranker is skipped when a source is missing (pool equals the unranked policy's);
 profiles override defaults and are all validated; a profile's model list hides saved artifacts;
 item vectors are read only for MMR and DPP; `measure-profile` serves every surface with its
-default. The ablation and cold-start tables with the ranker are being recomputed (see "Resume
-here"); the numbers below this note predate the ranker.
+default.
+
+**Ablation with the ranker, recomputed 2026-12-26** (`reco eval ablation`, 10,000 test
+users, dataset `41a308703b3f`, full-catalog ranking, 95% bootstrap intervals; what the
+engine serves, stage by stage):
+
+| Row | Policy | NDCG@10 | Interval | Recall@10 | Diversity@10 | Coverage@10 |
+|---|---|---|---|---|---|---|
+| Best classical retriever | `rp3beta` | 0.0068 | 0.0058 to 0.0080 | 0.0105 | 0.68 | 0.411 |
+| Best neural retriever | `twotower` | 0.0091 | 0.0081 to 0.0104 | 0.0152 | 0.58 | 0.083 |
+| Merged retrievers | `for_you_plain` | 0.0092 | 0.0081 to 0.0103 | 0.0156 | 0.62 | 0.083 |
+| + learned ranker | `for_you_ranked` | 0.0140 | 0.0126 to 0.0154 | 0.0238 | 0.69 | 0.132 |
+| + diversity (served default) | `for_you` | 0.0129 | 0.0115 to 0.0142 | 0.0213 | 0.80 | 0.117 |
+| as shown, with exploration (sampled slate) | `for_you` | 0.0129 | 0.0115 to 0.0143 | 0.0213 | 0.80 | 0.119 |
+| Ranker + MMR | `for_you_mmr` | 0.0138 | 0.0123 to 0.0152 | 0.0231 | 0.72 | 0.128 |
+| Ranker + DPP | `for_you_dpp` | 0.0134 | 0.0120 to 0.0148 | 0.0223 | 0.77 | 0.121 |
+| Ranker + calibration | `for_you_calibrated` | 0.0129 | 0.0113 to 0.0143 | 0.0223 | 0.66 | 0.166 |
+| Ranker + exposure cap | `for_you_exposure` | 0.0135 | 0.0120 to 0.0150 | 0.0225 | 0.71 | 0.167 |
+| Ranker + brand rule | `for_you_rules` | 0.0123 | 0.0109 to 0.0135 | 0.0202 | 0.71 | 0.121 |
+| Compact pipeline (live profile) | `for_you_compact` | 0.0118 | 0.0103 to 0.0131 | 0.0188 | 0.84 | 0.108 |
+| Classical hybrid, no ranker | `for_you_lite` | 0.0068 | 0.0059 to 0.0079 | 0.0106 | 0.74 | 0.171 |
+
+Read: merging the retrievers adds nothing measurable over the best single one (0.0092 against
+0.0091, intervals overlap); the learned ranker is the step that pays (0.0140, its interval lies
+above the merged one's); every re-ranker gives some of that back for what it is there for
+(diversity 0.69 to 0.80 for the served default, coverage 0.13 to 0.17 for calibration and the
+exposure cap). The point estimates of the brand rule (0.0123) and the compact pipeline (0.0118)
+fall below the ranker's interval, but every re-ranked row's own interval overlaps the ranker's, so
+with 10,000 users and unpaired intervals no re-ranker's cost is separated from zero. Exploration as served costs nothing measurable (0.0129 both ways). The compact
+pipeline of the live profile keeps 0.0118, 84% of the ranked policy, with classical retrievers
+only. The cold-start table is being recomputed (see "Resume here").
 
 Open: GRU4Rec check against the official implementation (the adapter, the command
 `reco train check-gru4rec` and six tests exist and pass, including parity with the official
