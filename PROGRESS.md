@@ -6,17 +6,22 @@ what was measured, where the build deviated from the plan, and what is still ope
 ## Resume here
 
 Kept current so that a new session can continue without re-reading everything. Last update:
-2026-12-25, about 19:40 local.
+2026-12-25, about 20:30 local.
 
 Running in the background when this was written (a new session must check, they may have died):
 
 | Job | How to check | If it died |
 |---|---|---|
-| Neural training queue: SASRec and GRU4Rec are done; Mult-VAE, LightGCN, SASRec sampled-softmax, SASRec gBCE remain (1 trial each, up to 90 minutes each) | `artifacts/logs/train-neural.log` ends with `TRAIN_NEURAL_DONE`; finished models have `artifacts/eval/test/<name>.json` | `HF_HUB_OFFLINE=1 uv run --no-sync python -m reco train run --models <the missing ones> --trials 1 --max-minutes 90` |
+| Neural training queue: SASRec, GRU4Rec and Mult-VAE are done; LightGCN is in its final refit; SASRec sampled-softmax and SASRec gBCE remain (1 trial each, up to 90 minutes each) | `artifacts/logs/train-neural.log` ends with `TRAIN_NEURAL_DONE`; finished models have `artifacts/eval/test/<name>.json` | `HF_HUB_OFFLINE=1 uv run --no-sync python -m reco train run --models <the missing ones> --trials 1 --max-minutes 90` |
 | API on port 8000, storefront on port 3000 | `curl localhost:8000/healthz`, open `localhost:3000` | `uv run --no-sync python -m reco serve api --port 8000`; `npm run dev -- --port 3000` in `apps/web` |
-| Stage 7 agent (RL R1 to R4, reward presets): `reco/rl/`, `tests/unit/test_rl*`, `docs/rl.md`, `scripts/build_rl_notebooks.py`, notebook 06. Uncommitted until verified | `git status`; `uv run --no-sync pytest tests/unit -q -k rl` | Read what exists, finish it from PLAN.md 8.2, 8.3 and Stage 7. It must not be mounted in `reco/cli.py` until its tests pass |
-| Multi-task ranker agent (model 19): `reco/train/multitask.py`, `reco/rank/multitask*.py`, `tests/unit/test_multitask*`, `docs/multitask-ranker.md`, notebook 07. Uncommitted until verified | `git status` | Finish it from PLAN.md section 7 (model 19) |
-| Stage 8 agent: finished, verified and committed (see the Stage 8 note) | | |
+| RL runs still owed at laptop scale (see the Stage 7 note): started one at a time after the commit, log `artifacts/logs/rl-owed.log` | the log ends with `RL_OWED_DONE`; `reco rl report` rewrites the two Lab documents | rerun the commands under "What is still owed" in `docs/rl.md`, one at a time; they continue from `artifacts/rl/cells/` |
+
+No agent is running. The Stage 7, Stage 8 and multi-task ranker agents have all reported; their
+work is verified and committed (see the stage notes).
+
+Machine: one Python job at a time next to the training queue. Disk C: has about 5 GB free and the
+pagefile shrinks only on a reboot ("Needs the user" item 2). Never set `CUDA_VISIBLE_DEVICES=-1`
+for a CPU run of torch on this machine (it crashes); pass `--device cpu`.
 
 Next steps, in order:
 
@@ -25,14 +30,17 @@ Next steps, in order:
    retriever policies to `configs/policies.yaml`, then `reco eval cold-start`, `reco eval ablation`,
    `reco serve export-faiss`, `reco serve export-topk`, `reco eval sync-tracking`,
    `reco eval leaderboard`. Rerun the notebook 05 self-test. Regenerate the notebooks
-   (`scripts/build_*_notebooks.py`) if library modules changed; `tests/unit/test_notebooks.py`
-   fails when they drift.
-2. Verify and commit the Stage 7 and multi-task ranker work when the agents report; mount their
-   commands in `reco/cli.py`, register their Lab documents (`DOC_KINDS` in
-   `apps/api/recoapi/routers/lab.py`, `apps/web/src/lib/lab.ts`).
-3. Stage 8 (MLOps stack; needs disk space), Stage 11, Stage 12.
-4. Leftovers listed as "Open" under each stage below (pre-commit config, RecTools cross-check,
-   end-to-end browser test, image embeddings, deployment).
+   (`scripts/build_*_notebooks.py`) if library modules changed; the notebook tests fail when they
+   drift. Commit `configs/models/lightgcn.yaml` (written by the queue) with those results. Then
+   `reco eval export-markdown model_cards --out docs/model-cards.md` and the README result tables.
+2. When the GPU is free: the full-catalog RL runs and `reco rl export-presets` (commands at the end
+   of `docs/rl.md`, or notebook 06 on Colab), then the `rl_<preset>` policies in
+   `configs/policies.yaml` if the owner agrees to serve them ("Needs the user" item 20).
+3. Reinstall the pre-commit git hook (`uv run pre-commit install`); it was removed while agents
+   were writing files. Until then run `uv run --no-sync pre-commit run --files <files>` by hand.
+4. Stage 8 remainder (containers; needs disk space), Stage 11, Stage 12.
+5. Leftovers listed as "Open" under each stage below (RecTools cross-check, image embeddings,
+   Lighthouse and contrast gates, deployment).
 
 ## Needs the user
 
@@ -56,6 +64,8 @@ Next steps, in order:
 | 16 | Live experiment defaults in `configs/experiments.yaml` | It ships a running A/A test on the trending rail (both arms serve the same policy, so no shopper sees a difference) and a position-bias intervention that swaps two adjacent items on 10% of rail impressions. Both are what PLAN 9.3 asks for; set `status: draft` or `enabled: false` if you do not want them on the public site | Before the public launch |
 | 17 | Simulator and bandit choices | Whether the simulated world should leave out the test period; which shop the funnel rates are calibrated on (now a REES46 sample); the live policy-selection bandit's surface (now the home feed), arms (now including plain popularity, which at the 5% floor serves a weaker feed to one visit in twenty), floor and half-life, all in `configs/bandits.yaml`; set `status: off` to switch it off | Before the public launch |
 | 18 | Rollout and monitoring choices | Yours to set: the promotion-gate thresholds and what counts as the champion (with `rp3beta` as champion and a 20% coverage allowance, coverage alone fails 11 of 16 models); whether a per-model gate suits merged pipelines; which surface shadows which policy (shipped: `pdp_similar` shadows `rp3beta`; a canary on `home_because_viewed` is defined but off); the monitor thresholds in `configs/monitors.yaml` | Any time |
+| 19 | Multi-task ranker: recalibrate before its probabilities are used as numbers? | The served model under-predicts cart by 27% and purchase by 29% on the simulator's test rows (ranking is unaffected). A fix is a retrain with a decaying learning rate or a recalibration step, about 20 minutes of CPU; it changes the published numbers, so it is your call. Also yours: whether a policy trained on simulated logs (`addons_multitask`) may be offered in the Lab of the public demo at all | Before the public launch |
+| 20 | RL choices | The diversity floor of the constrained preset (lowered from 0.9 to 0.6 after measuring 0.48 for the unconstrained revenue preset; 0.6 was still not reached), the balanced preset's weights and the novelty weight 2.0, and whether preset models trained on simulated data are served in the store once they are trained on the full catalog. RetailRocket is CC BY-NC-SA 4.0 (see item 11) | Stage 7 full-scale runs |
 
 ## Decisions log
 
@@ -478,7 +488,139 @@ so a new observation reaches the others with that delay; the reward of an impres
 when its window closes, a later purchase is not added. Whether the home feed, these arms, the
 floor and the half-life are the right choices is listed under "Needs the user".
 
-Open: the multi-task ranker (an agent is building it).
+**Multi-task ranker (model 19), added later the same day.** One network for click, cart and
+purchase: embeddings and standardised dense features, two DCN-V2 cross layers, an MMoE bottom with
+four experts, one tower per stage, ESMM-style chain so every head is a probability per impression.
+Training in `reco/train/multitask.py` (torch), everything else torch-free in
+`reco/rank/multitask*.py`; settings in `configs/models/multitask.yaml` (fixed defaults, not tuned);
+`reco rank multitask prepare / train / report / score / publish`; notebook
+`07_multitask_ranker.ipynb`; Lab page `/lab/docs/multitask`; full write-up with every table in
+`docs/multitask-ranker.md`.
+
+Measured (one run, laptop CPU with 2 threads, intervals from 300 cluster bootstrap resamples):
+
+| Table | Stage | Multi-task AUC [95%] | Best baseline AUC | Log loss against the multi-task model |
+|---|---|---|---|---|
+| REES46 electronics, real, 63,564 test rows | cart | 0.7953 [0.7874, 0.8030] | 0.7968 (one MLP per stage) | LightGBM, no-cross and per-stage MLP better |
+| REES46 electronics, real | purchase | 0.7953 [0.7869, 0.8048] | 0.7965 (conventional chain) | chain and no-cross better |
+| Store, SIMULATED, 100,000 test rows | click | 0.7722 [0.7664, 0.7795] | 0.7735 (no cross layers) | every baseline better |
+| Store, SIMULATED | cart | 0.8503 [0.8342, 0.8684] | 0.8491 (one expert) | no-cross, one expert, chain better |
+| Store, SIMULATED | purchase | 0.8647 [0.8469, 0.8851] | 0.8652 (no cross layers) | no-cross better |
+
+Honest reading: the architecture does not pay off on these tables. All AUC intervals overlap, and
+on log loss the simpler variants are equal or better; across three seeds the cross layers cost a
+little on the simulated table, consistently. The served model is miscalibrated on the simulated
+test rows (mean prediction 0.88, 0.73 and 0.71 of the observed click, cart and purchase rates):
+early stopping picked a well-calibrated epoch and the refit on train plus validation, which repeats
+the epoch count and not the choice, landed elsewhere. Ranking is unaffected. ONNX against PyTorch:
+largest difference 6.6e-07 and 1.3e-07. I checked the document's tables against
+`artifacts/multitask/*/results.json`; they agree.
+
+In the store: `reco rank multitask publish` puts the simulated model behind the engine's ranker
+interface (`reco/rank/multitask_ranker.py`, class `MultiTaskRanker`, loaded by class name like the
+LightGBM ranker). One policy uses it, `addons_multitask` ("Add-ons by purchase probability"):
+complement candidates (40 + 40 + 20) re-ordered by the purchase head, `trained_on: simulated`, not
+the default of any surface, selectable in the Lab. The inspector shows an occlusion measure for it
+(change in log-odds when a feature is replaced by its mean over the items shown), not additive
+contributions. Measured: 600 candidates ranked in 1.6 ms, 5 ms per request through the API; on the
+running API a compare of `complements` against `addons_multitask` for a games console returned
+screen protectors, games, a memory card and grips, with `simulated_training_data: true`.
+
+Verified: 17 serving-side and 13 training tests of the model, 5 + 1 tests of the ranker adapter
+(order by the objective stage, history padding to the simulated world's 20 items, the occlusion
+explanation's signs on a known function, `score` equal to `rank`, the engine serving a policy with
+it and falling back to retrieval order without the artifact, round trip through a real ONNX file);
+the Lab page and the policy card read in the browser.
+
+Deviations and limits: REES46 is the electronics file, not the multi-category month (not on this
+machine; the notebook runs the same code on it). REES46 has no impressions, so its funnel has no
+click stage. Nothing was tuned. The MMoE formula was read in a secondary source from the same group
+(Zhao et al., RecSys 2019); the KDD 2018 paper could not be downloaded, so it is marked unverified
+in the document. The plan's "price ceiling" for add-ons is the surface's existing eligibility rule,
+not a new one. Found on the way: a CPU-only torch process started with `CUDA_VISIBLE_DEVICES=-1`
+dies with an access violation on this machine (two agents measured it independently: 7 of 7 and 28
+of 28 runs); keep the variable unset and pass `--device cpu`.
+
+Open: recalibration (item 19 under "Needs the user"); the multi-category month on Colab.
+
+### Stage 7: Reinforcement learning and reward presets (2026-12-25, partly open)
+
+**Everything here is SIMULATED** and at laptop scale: the fitted world cut to its 3,000 most
+popular items (of 48,000), three seeds, 95% t-intervals over seeds, CPU only (the GPU was busy with
+the neural queue). The write-up, with every table and a section "What RL did and did not buy us",
+is `docs/rl.md`; the Lab pages are `/lab/docs/rl` and `/lab/docs/presets`, both with the
+"Simulated data" badge.
+
+Built (`reco/rl/`, only `sqn.py` and `sqn_job.py` import torch): R1 off-policy policy gradient
+(IPS, self-normalised, doubly robust, Top-K correction) in NumPy; the six reward presets; R2 a GRU
+or SASRec encoder with a Q-head under the supervised, SQN and SAC losses, with a Lagrange
+multiplier for the constrained preset and ONNX export; R3 behaviour cloning, double DQN, discrete
+CQL, discrete BCQ, fitted Q evaluation and sequential off-policy estimators; resumable studies with
+one saved cell per variant and seed; `reco rl r1 / presets / ratio / modes / r3 / merge /
+benchmark / report / export-presets`; notebook `06_rl_reward_presets.ipynb`.
+
+Measured (simulated; clicks per request for R1, clicks per session for R3):
+
+| Result | Value |
+|---|---|
+| R1, five slots by rank: Top-K policy gradient | 0.2297 [0.2272, 0.2322] |
+| R1, five slots: hand-written category ranker | 0.2135 [0.2132, 0.2138] |
+| R1, five slots: logging policy | 0.1823 |
+| R1, one slot: IPS, SNIPS and DR gradients | 0.0953 each; category ranker 0.0988 |
+| R1 robustness | Top-K first in all nine simulator variants; one flip in one slot (drift) |
+| Presets: click NDCG@10, supervised | 0.149; every preset 0.097 to 0.125 |
+| Presets: simulator revenue per session | 0.435 to 0.477, all intervals overlapping; supervised 0.474 |
+| Constrained preset: intra-list diversity | 0.535 against 0.430 for revenue (floor 0.6 not reached) |
+| R3 broad log: CQL (alpha 0.1), BCQ, logging | 0.365, 0.360, 0.295 |
+| R3 narrow log: DQN claims 0.585 for itself | delivers 0.296; CQL and BCQ stay at the logging policy |
+| Slate IPS over 108 cells | covers the truth 83% of the time with 0.2% effective sample |
+
+Honest reading: one result is clear and robust (the Top-K policy gradient as a slate ranker). The
+reward presets did not do what their names say, and no preset beat the same model trained with no
+reward, which points the same way as the published criticism of these models. No estimator that
+works from logs alone could have picked the best policy; the effective sample size is the number
+to read first.
+
+Verified by me: 41 torch-free and 10 training tests pass; no test imports torch at collection;
+the tables in `docs/rl.md` agree with `artifacts/rl/*.json` where I compared them (R1 base, R3
+broad base, the preset metrics); both Lab pages render. A bug the agent found and fixed on the
+way: the weighted per-decision estimator dropped ended sessions from its denominator.
+
+Deviations: 3,000 items, not the catalog; R1 is a linear softmax, not a neural policy; R3 is one
+slot per request on a small MLP; SAC weights are normalised in the preset runs; the benchmark's
+GRU4Rec is this project's, not the official one.
+
+Open (unticked in PLAN.md): the full-catalog runs on the GPU and preset models exported for
+serving; the ratio sweep and the SQN-against-SAC comparison; R2 and most of R3 in the misspecified
+simulators; the RetailRocket benchmark (preprocessing ran on the real file: 195,478 sequences
+against the paper's 195,523, cause of the gap unproven; no model trained); R4 (not built).
+Nothing from this stage is served. Unverified: the table number of the Rajapakse and Jannach
+figures; the SQN reward values come from the authors' code, not the paper text.
+
+**Defects found while verifying these two stages (all fixed, with tests).** The integration tests
+began to fail about one run in three once the machine was under load. Four causes, none of them
+new:
+
+1. *A bandit impression could be lost for good.* The settle run counted impressions with
+   `ts > cursor`. A request that settled and then logged its own impression within one tick of the
+   Windows clock produced `ts == cursor`, which no later run counts. Runs now cover half-open
+   intervals `[cursor, cutoff)`, and no cutoff comes closer to the present than 2 seconds, so a row
+   stamped just before a cutoff and committed just after the read cannot be skipped either.
+2. *The response was sent before the request's transaction was committed.* FastAPI runs the exit
+   code of a `yield` dependency after the response by default (read in the installed 0.168.4
+   source). A client acting on a response at once (a click for the impression it was just shown,
+   a cart read after a cart write) could reach the database first. The session dependency now has
+   function scope: commit, then respond; a failed commit is now an error response.
+3. *The experiments CLI crashed on a tiny arm.* With one visitor in an arm a difference exists but
+   its interval and p-value do not; `reco experiments analyze` formatted `None` and died. It prints
+   `n/a` now. A Lab test that depended on the random split of ten random visitor ids (about one run
+   in fifty leaves an arm with one visitor) now uses fixed ids.
+4. *SQLite test database shared one connection between threads.* The shadow worker and a request
+   could undo each other's uncommitted writes. The integration tests now use a SQLite file (one
+   connection per session, WAL); Postgres, which CI uses, never had the problem. A new visitor row
+   is committed at once, so side transactions in the request path never wait behind it.
+
+After the fixes: `tests/integration` passed 4 of 4 runs on SQLite and once on Postgres (85 tests).
 
 ### Stage 8: MLOps, the parts that need no new container (2026-12-25, partly open)
 

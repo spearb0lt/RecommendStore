@@ -987,7 +987,7 @@ Durations are my estimates for part-time work and will move **[D]**. Stages over
 - [x] Simulator (section 8.4), with tests and misspecified variants.
 - [x] OPE estimators (section 9.2), each unit-tested against known truth in the simulator.
 - [x] B1 to B5 (section 8.2); Open Bandit Dataset experiments.
-- [ ] Multi-task ranker trained on REES46 (benchmark) and on simulated logs (store).
+- [x] Multi-task ranker trained on REES46 (benchmark) and on simulated logs (store). REES46: the electronics file; the multi-category month is not on this machine (notebook 07 runs it).
 - [x] Lab: OPE view, simulator playground.
 
 **Exit:** a figure showing each estimator recovering the true policy value with intervals; regret curves for the bandits; the policy-selection bandit running live.
@@ -995,9 +995,18 @@ Durations are my estimates for part-time work and will move **[D]**. Stages over
 ### Stage 7: Reinforcement learning and reward presets (about 2.5 weeks)
 
 - [ ] R1 to R3 (section 8.2); R4 if time allows.
+  - [x] R1 off-policy policy gradient (IPS, self-normalised, doubly robust, Top-K correction), tested against finite differences and simulator truth; measured at 3,000 items.
+  - [x] R2 sequence model with a Q-head (supervised, SQN and SAC losses), tested and exported to ONNX with a parity check; measured at 3,000 items in the base simulator.
+  - [x] R3 offline RL (behaviour cloning, double DQN, discrete CQL, discrete BCQ, fitted Q evaluation, sequential OPE) with the failure case shown; measured at 3,000 items.
+  - [ ] The same at the full 48,000-item catalog (GPU, or notebook 06), and preset models exported for serving.
+  - [ ] R4 Decision Transformer (stretch; not built).
 - [ ] Reward presets (section 8.3) with the per-preset metrics panel.
-- [ ] Reproduce the tuned-GRU4Rec comparison on RetailRocket and report it plainly.
+  - [x] Six presets trained on one simulated log and measured side by side; Lab view with the per-preset and guardrail tables (3,000 items, base simulator).
+  - [ ] Purchase-to-click ratio sweep and the SQN-against-SAC comparison at study scale (code and tests exist; not run).
+- [ ] Reproduce the tuned-GRU4Rec comparison on RetailRocket and report it plainly. (Pipeline and preprocessing exist; no model trained yet.)
 - [ ] Robustness: results across simulator seeds and misspecifications.
+  - [x] R1: nine simulator variants, three seeds.
+  - [ ] R2 (base variant only so far) and R3 (broad log: two variants; narrow log: base only).
 
 **Exit:** the reward-preset view in the Lab, and a written section titled along the lines of "What RL did and did not buy us".
 

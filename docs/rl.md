@@ -1,0 +1,584 @@
+# Reinforcement learning and reward presets (Stage 7)
+
+**Everything in this document that is not marked "real data" was trained and measured in the simulator
+(`reco/sim`). It describes modelled shoppers, not people.** The world is fitted on the real catalog and real
+purchase histories; how shoppers examine, click, buy and leave is assumed. The Lab documents built from
+these results (`presets`, `rl`) carry the "Simulated data" badge, the result files carry `simulated: true`,
+and models trained on simulated logs say so in their metadata.
+
+**Scale.** The numbers below are laptop-scale CPU runs made on 2026-12-25 while the GPU was busy: the fitted
+world restricted to its 3,000 most popular items (of 48,000), three seeds. Intervals are 95% Student-t
+intervals over the three seeds, so they are wide and say so. The full-catalog runs and the full RetailRocket
+benchmark need the GPU and have not been run; the commands are at the end.
+
+## What was built
+
+| Piece | Module | Needs torch | What it is |
+|---|---|---|---|
+| R1 | `reco/rl/policy_gradient.py` | no | Softmax policy over the candidate pool, linear in nine observable features. Gradients: IPS, self-normalised IPS, doubly robust, and the Top-K correction of Chen et al. (2019) |
+| Presets | `reco/rl/rewards.py` | no | The six reward presets as functions of a logged interaction; the ratio sweep; the balanced mix |
+| R2 | `reco/rl/sqn.py`, `sqn_job.py`, `jobs.py` | training only | GRU or SASRec encoder with a supervised head and a Q-head; supervised, SQN and SAC losses of Xin et al. (2020); a Lagrange multiplier for the constrained preset; export to the served form (ONNX encoder plus head) with a parity check |
+| R2 metrics | `reco/rl/preset_eval.py`, `sessions.py` | no | Hit rate and NDCG split by click and purchase, coverage, intra-list diversity, popularity rank, price; session outcomes in the simulator |
+| R2 benchmark | `reco/rl/benchmark.py` | training only | RetailRocket (real data) under the protocol of Xin et al.: GRU, GRU-SQN, GRU-SAC and a tuned GRU4Rec |
+| R3 | `reco/rl/offline.py`, `qmodels.py` | no | Behaviour cloning, double DQN, discrete CQL, discrete BCQ and fitted Q evaluation on a small MLP with hand-written gradients |
+| R3 estimators | `reco/rl/seq_ope.py` | no | Per-decision importance sampling, its weighted form, the sequential doubly robust estimator, with effective sample size per step |
+| Runs | `reco/rl/experiments.py`, `worlds.py` | no | One cell per simulator variant and seed; intervals over seeds; the check for rankings that flip between variants; resumable |
+| Lab | `reco/rl/report.py` | no | The Lab documents `presets` and `rl` |
+| CLI | `reco/rl/cli.py` | no | `reco rl r1 / presets / ratio / modes / r3 / merge / benchmark / report / export-presets` |
+| Notebook | `scripts/build_rl_notebooks.py`, `notebooks/06_rl_reward_presets.ipynb` | yes | The GPU jobs (presets at full catalog, RetailRocket benchmark), self-contained |
+
+No library for offline RL, off-policy evaluation or simulation was used (no d3rlpy, Open Bandit Pipeline,
+SCOPE-RL or RecSim). Each algorithm was written from its paper and is tested against a case with a known
+answer (see "What the tests prove").
+
+## Rules that were kept
+
+- **A policy is never valued by the model that trained it** (PLAN.md section 8.4). The value of a policy is
+  its Monte Carlo return in the simulator. Estimates from logs come from separately fitted models on logs the
+  policy was not trained on, and are shown next to the truth. A Q-function's opinion of its own policy is
+  shown in one column, labelled, so it can be compared with the truth.
+- **Several seeds and several simulators.** Each simulator variant in `reco/sim/variants.py` changes one
+  assumption about shoppers. In every cell the log is generated, the policies are trained and the truth is
+  measured inside that variant. A ranking that changes between variants is reported as a finding.
+- **No deterministic policy.** Every learned policy acts through the exploration layer or keeps a uniform
+  floor (5% for the offline-RL policies), and its propensities are exact.
+- **The serving path does not import torch.** Only `reco.rl.sqn` and `reco.rl.sqn_job` import it; a test
+  imports everything else in a fresh process and checks that torch was not loaded.
+
+## R1: off-policy policy gradient
+
+**Setting.** One request: a pool of 20 candidates, the policy picks. The logging policy is the category
+ranker behind a wide exploration layer (rank temperature 3, uniform floor 0.2), so every candidate has a
+real chance and the propensities are exact. 40,000 logged requests per cell for training, a second 40,000
+for off-policy estimates, 60,000 simulated requests for each true value.
+
+**Policy.** pi(a | s) = softmax over the pool of w . x(s, a), with x the eight pool features the rule-based
+rankers also see plus log price. Linear on purpose: the point of R1 is the gradient estimator, and a linear
+policy can be checked by finite differences.
+
+**Gradients** (the formulas were checked against the papers on 2026-12-25):
+
+- IPS: mean of (pi / p_log) r grad log pi, weights capped at e^3 (the cap of Chen et al.).
+- Self-normalised: the same divided by the mean weight.
+- Doubly robust: a cross-fitted reward model q as a control variate, sum_a pi(a) q(a) grad log pi(a) plus the
+  importance-weighted residual.
+- Top-K (Chen et al., WSDM 2019, arXiv 1812.02353): the IPS term multiplied by
+  lambda_K = K (1 - pi)^(K-1), which is the derivative of the probability 1 - (1 - pi)^K that the item
+  appears among K independent draws. Its assumptions are the paper's: at most one item of the slate is
+  interacted with, and the reward of an item does not depend on the others.
+
+**Measured (simulated, base variant, 3,000 items, 3 seeds; clicks per request).**
+
+| Policy | 1 slot, true value | 5 slots drawn from the softmax | 5 slots by rank through the exploration layer |
+|---|---|---|---|
+| Logging policy | 0.0821 [0.0811, 0.0830] | | 0.1823 [0.1822, 0.1824] |
+| Uniform random | 0.0525 [0.0521, 0.0529] | | 0.1198 [0.1194, 0.1202] |
+| Popularity ranker | 0.0577 [0.0572, 0.0583] | | 0.1301 [0.1297, 0.1306] |
+| Category ranker (hand-written) | 0.0988 [0.0976, 0.1000] | | 0.2135 [0.2132, 0.2138] |
+| IPS gradient | 0.0953 [0.0933, 0.0973] | 0.2040 [0.2006, 0.2074] | 0.2184 [0.2142, 0.2227] |
+| Self-normalised | 0.0953 [0.0942, 0.0964] | 0.2040 [0.2020, 0.2060] | 0.2183 [0.2100, 0.2265] |
+| Doubly robust | 0.0953 [0.0940, 0.0967] | 0.2042 [0.2022, 0.2063] | 0.2192 [0.2143, 0.2241] |
+| Top-K corrected (K = 5) | 0.0901 [0.0885, 0.0917] | 0.1984 [0.1954, 0.2013] | 0.2297 [0.2272, 0.2322] |
+
+What this says:
+
+- All four gradients learn a policy that beats the logging policy that produced their data (0.095 against
+  0.082 in one slot).
+- In one slot none of them beats the hand-written category ranker served through the store's default
+  exploration layer (0.099). The learned policy is a softmax that keeps its own randomness (its largest
+  probability averages 0.33); the category ranker behind the default layer is closer to greedy.
+- IPS, self-normalised and doubly robust are indistinguishable here. With exact propensities, a wide logging
+  policy and 40,000 rows, variance reduction has nothing left to fix.
+- The Top-K correction does what its formula says, and helps where it was not derived to help. It gives up
+  one-slot value (0.090 against 0.095) by spreading probability (largest probability 0.18 against 0.33).
+  When five items are drawn from the softmax itself, which is the setting the correction is derived for, it
+  is still slightly behind (0.198 against 0.204). When the five slots are filled by rank through the
+  exploration layer it is clearly ahead (0.230 against 0.218, and against 0.214 for the category ranker).
+  The simulator's slate does not satisfy the paper's assumptions (positions are examined with decaying
+  probability and several items can be clicked), so this is a measurement in this simulator, not a
+  confirmation of the paper's claim.
+
+**Robustness.** With one slot, the variants that change how a slate is examined (steep and flat position
+bias, cascade, single choice, redundancy) are the same world as the base, and the price-sensitivity variant
+changes carts and purchases only, so the baselines have identical values there. The independent checks are
+noisy taste and drifting appeal for one slot, and every variant except price sensitivity for five slots.
+
+- One slot: the order is stable everywhere except under drifting appeal, where IPS, self-normalised and
+  doubly robust (0.121) overtake the category ranker (0.115) with non-overlapping intervals. A ranking flip:
+  whether a learned policy beats the hand-written ranker depends on an assumption about shoppers.
+- Five slots by rank: the Top-K policy is first in all nine variants. The order behind it moves (the category
+  ranker is second under cascade and noisy taste, fifth in the base) but no pair swaps with non-overlapping
+  intervals.
+
+**What the logs say about the learned policies** (held-out log, 108 policy-seed-variant cells):
+
+| Estimator | Interval covers truth | Mean absolute error | Effective sample share (mean, worst) |
+|---|---|---|---|
+| IPS, one slot | 100% | 0.0016 | 48%, 19% |
+| SNIPS, one slot | 100% | 0.0015 | 48%, 19% |
+| Doubly robust, one slot | 98% | 0.0014 | 48%, 19% |
+| Whole-slate IPS, 5 slots | 83% | 0.066 | 0.2%, 0.0% |
+| Independent IPS, 5 slots | 91% | 0.0037 | 24%, 9% |
+| Position-based IPS, 5 slots | 71% | 0.0051 | 32%, 16% |
+| Reward-interaction IPS, 5 slots | 91% | 0.025 | 0.2%, 0.0% |
+| Cascade-DR, 5 slots | 91% | 0.025 | 0.2%, 0.0% |
+
+One slot is easy: half the log is effective sample and the intervals cover. Five slots are not: the
+whole-slate weight leaves 0.2% of the log, so those estimates are intervals that cover almost anything (in
+the worst cell a slate value of 0.61 was estimated for a truth of 0.21, from an effective sample of 0.03%
+of the log). The position-marginal estimators keep a
+usable sample but cover less often than 95%, because their independence assumption is wrong in several
+variants. The effective sample size is the number to read first.
+
+## Reward presets and R2: a sequence model with a Q-head
+
+**The presets** (`reco/rl/rewards.py`). A logged interaction is a click that may be followed by an
+add-to-cart and a purchase. A preset turns it into one number. The names are those of the rule-based presets
+the storefront already switches between; these are their trained counterpart.
+
+| Preset | Reward of a logged click | Effect PLAN.md expects |
+|---|---|---|
+| engagement | 1 per click | Popular, eye-catching items; low diversity |
+| conversion | 1 per click + 3 per add-to-cart + 5 per purchase (ratio swept in `reco rl ratio`) | Shifts toward items that close |
+| revenue | price / reference price per purchase | Shifts toward higher-priced items |
+| discovery | the conversion reward + 2 x novelty of the item | Wider coverage, lower popularity |
+| balanced | 0.25 x each of the four above | In between |
+| constrained | the revenue reward + lambda x category switch; lambda is raised while the intra-list diversity of the model's own lists is below a floor of 0.6 | Revenue-leaning but not collapsed |
+
+The reference price is the median price of purchased items in the training log. Novelty is 0 for the most
+popular item and 1 for the least, linear in log popularity. The floor of 0.6 was set after measuring the
+unconstrained revenue preset at 0.48, so that the constraint binds; it is a business choice.
+
+**The model** (`reco/rl/sqn.py`, after Xin et al., SIGIR 2020, arXiv 2006.05779). A GRU over the last ten
+clicked items with two heads: a supervised next-item head, which produces the lists, and a Q-head. SQN
+minimises the cross-entropy plus a one-step double-Q error (two copies of the network, a coin flip per batch
+decides which is updated; the updated copy selects the next action and the other evaluates it; discount
+0.5). SAC multiplies the cross-entropy of each example by the detached Q-value of the logged item, after a
+warm-up as SQN. The preset runs use SAC, because under SQN the reward reaches the lists only through the
+shared encoder.
+
+**The run.** 60,000 simulated sessions of the logging policy per seed (about 29,500 clicks and 1,480
+purchases), split by session 80/10/10. Every preset trains for 12 passes, last pass kept, nothing stopped
+early. The supervised reference trains for 6 passes, which is the same number of gradient steps on the
+served network, since the two Q-learning copies take turns. Each model is then measured on the held-out
+sessions (full-catalog ranking) and by 10,000 simulated sessions in which it ranks a pool of 20 candidates
+into 5 slots through the store's exploration layer. Every exported model matched PyTorch within 1e-5.
+
+**Measured (simulated, base variant, 3,000 items, 3 seeds; 95% intervals over seeds).**
+
+| Model | Purchase HR@10 | Purchase NDCG@10 | Click NDCG@10 | Coverage@10 | Intra-list diversity | Mean popularity rank | Mean price |
+|---|---|---|---|---|---|---|---|
+| engagement | 0.272 [0.120, 0.425] | 0.157 [0.056, 0.258] | 0.119 [0.097, 0.140] | 0.248 [0.199, 0.298] | 0.363 [0.300, 0.425] | 397 [322, 472] | 39.0 [34.2, 43.8] |
+| conversion | 0.300 [0.155, 0.445] | 0.171 [0.054, 0.288] | 0.125 [0.107, 0.143] | 0.174 [0.130, 0.219] | 0.414 [0.361, 0.466] | 361 [273, 449] | 34.7 [31.9, 37.5] |
+| revenue | 0.238 [0.132, 0.344] | 0.128 [0.082, 0.175] | 0.101 [0.050, 0.152] | 0.164 [0.080, 0.248] | 0.430 [0.347, 0.514] | 439 [334, 544] | 38.0 [26.6, 49.4] |
+| discovery | 0.281 [0.181, 0.381] | 0.170 [0.074, 0.265] | 0.124 [0.107, 0.141] | 0.147 [0.116, 0.178] | 0.415 [0.382, 0.448] | 341 [280, 401] | 34.4 [27.5, 41.3] |
+| balanced | 0.273 [0.160, 0.386] | 0.157 [0.055, 0.259] | 0.115 [0.087, 0.143] | 0.243 [0.195, 0.290] | 0.379 [0.338, 0.420] | 422 [352, 493] | 35.3 [33.6, 37.1] |
+| constrained | 0.252 [0.144, 0.360] | 0.145 [0.067, 0.223] | 0.097 [0.063, 0.132] | 0.209 [0.158, 0.261] | 0.535 [0.489, 0.582] | 367 [252, 483] | 39.8 [36.5, 43.1] |
+| supervised, no reward | 0.331 [0.166, 0.497] | 0.196 [0.092, 0.300] | 0.149 [0.140, 0.157] | 0.201 [0.171, 0.230] | 0.371 [0.296, 0.446] | 341 [261, 421] | 39.0 [37.1, 40.9] |
+
+Popularity rank 1 is the most popular of the 3,000 items. A test split holds about 150 purchases, which is
+why the purchase columns are so wide.
+
+| Policy in the simulator | Clicks per session | Purchases per session | Revenue per session | Diversity of the slates shown |
+|---|---|---|---|---|
+| engagement | 0.523 [0.517, 0.528] | 0.0273 [0.0227, 0.0319] | 0.460 [0.331, 0.590] | 0.595 [0.574, 0.615] |
+| conversion | 0.525 [0.511, 0.539] | 0.0282 [0.0275, 0.0289] | 0.448 [0.354, 0.541] | 0.611 [0.592, 0.631] |
+| revenue | 0.516 [0.498, 0.534] | 0.0276 [0.0241, 0.0311] | 0.462 [0.374, 0.551] | 0.611 [0.587, 0.634] |
+| discovery | 0.529 [0.525, 0.532] | 0.0297 [0.0271, 0.0323] | 0.477 [0.359, 0.595] | 0.624 [0.616, 0.632] |
+| balanced | 0.529 [0.517, 0.542] | 0.0292 [0.0291, 0.0294] | 0.475 [0.357, 0.593] | 0.595 [0.576, 0.614] |
+| constrained | 0.517 [0.504, 0.530] | 0.0267 [0.0245, 0.0289] | 0.435 [0.316, 0.555] | 0.654 [0.652, 0.656] |
+| supervised, no reward | 0.537 [0.504, 0.570] | 0.0290 [0.0261, 0.0319] | 0.474 [0.342, 0.607] | 0.597 [0.578, 0.616] |
+| category ranker (rule) | 0.525 [0.516, 0.535] | 0.0279 [0.0240, 0.0317] | 0.471 [0.354, 0.589] | 0.466 [0.450, 0.482] |
+| popularity ranker (rule) | 0.424 [0.408, 0.441] | 0.0213 [0.0174, 0.0251] | 0.361 [0.230, 0.491] | 0.798 [0.794, 0.801] |
+| logging policy | 0.492 [0.469, 0.516] | 0.0253 [0.0229, 0.0277] | 0.421 [0.376, 0.466] | 0.615 [0.601, 0.629] |
+
+What this says, plainly:
+
+- **The reward changes the lists.** A preset shares 38% to 47% of its top 10 with the supervised model
+  trained on the same log. (There is no control here for how much two supervised models with different
+  random seeds would share, so not all of that difference is the reward.)
+- **The expected effects did not appear, with one exception.** The revenue preset does not recommend
+  higher-priced items (38.0 against 39.0 for the supervised model, with a wide interval). The discovery
+  preset does not widen coverage; its coverage is the lowest of all (0.147 against 0.201) and its popularity
+  rank is the same as the supervised model's. The engagement preset is not more popular or less diverse than
+  the others. The exception is the constrained preset: its lists are the most diverse (0.535 against 0.430
+  for the revenue preset it is built on and 0.371 for the supervised model), and the slates it shows in the
+  simulator are measurably more diverse (0.654 against 0.597).
+- **The constraint was not met.** After 12 passes the multiplier was still rising (about 4.0 in all three
+  seeds) and diversity stood at 0.53, below the floor of 0.6. The Lagrangian moved the model toward the floor
+  and did not reach it in this budget. Its price was the lowest click accuracy of all models (click NDCG
+  0.097 against 0.149).
+- **No preset is distinguishable from the supervised model, or from the hand-written category ranker, in
+  what it earns.** Clicks, purchases and revenue per session all overlap. Revenue rests on about 280
+  purchases per 10,000 sessions, and its intervals are about a quarter of its value. All of them beat the
+  popularity ranker on clicks.
+- **The supervised model predicts the next click best** (click NDCG 0.149 [0.140, 0.157]); every preset is
+  lower. Weighting the loss by a Q-value costs next-item accuracy, as it must when the weights are not
+  uniform, and nothing was bought with it that these measurements can see.
+- **Ranking by the Q-head would be a different recommender.** Lists ranked by the Q-head share 7% to 11% of
+  their items with the lists of the supervised head of the same model. The Q-head is not what is served.
+
+**Unintended consequences and guardrails.** A reward is a proxy, and a model trained to collect one number
+gives up what nobody asked it to keep. Here the measured side effects are: every reward costs next-click
+accuracy; the discovery reward narrows coverage instead of widening it (0.147 [0.116, 0.178] against 0.201
+[0.171, 0.230]; the intervals touch); the diversity constraint buys diversity with accuracy. None of the presets should be judged by its own reward. The Lab
+view shows each preset's guardrail metrics (coverage, diversity, share of the list taken by the most popular
+tenth of the catalog, popularity rank, price) as a change from the supervised model. The guardrails a real
+launch needs and the simulator cannot stand in for are return and refund rate, repeat visits and the share
+of exposure going to new sellers.
+
+**Not run.** The same study in the misspecified simulators, the sweep of the purchase to click ratio
+(`reco rl ratio`) and the comparison of the SQN and SAC training rules (`reco rl modes`). The code and the
+tests exist; the runs were cut for memory. Until they are run, nothing above is known to survive a change of
+assumption about shoppers.
+
+## RetailRocket benchmark (real data)
+
+**Not run.** The pipeline exists (`reco/rl/benchmark.py`, `reco rl benchmark`, notebook 06) and its
+preprocessing was run on the real file: 2,733,184 view and cart events, and after the filters of Xin et al.
+195,478 sequences, 70,837 items, 1,176,557 clicks and 56,869 purchases, against 195,523, 70,852, 1,176,680
+and 57,269 in their Table 1 (close, not equal; see "Unverified"). No model was trained on it: a softmax over
+70,837 items for sixteen fits per seed is a GPU job, and a reduced CPU run was dropped when memory ran out.
+The training and evaluation code it uses is the code the preset study ran, and notebook 06 was run end to
+end in its self-test mode on a planted click log.
+
+What it will compare, each with the same four-point grid tuned on the validation split and the chosen model
+scored on the test split once: the supervised GRU of the paper, GRU-SQN, GRU-SAC, and this project's GRU4Rec
+(tied item embeddings, full softmax). For reference, Xin et al. report for RetailRocket (Table 3, purchase
+HR@10 / NDCG@10, click HR@10 / NDCG@10): GRU 0.5107 / 0.3995, 0.2673 / 0.1878; GRU-SQN 0.5589 / 0.4289,
+0.2967 / 0.2094; GRU-SAC 0.5464 / 0.4341, 0.2930 / 0.2074. Rajapakse and Jannach (SIGIR 2025) report that a
+tuned official GRU4Rec reaches a click hit rate at 20 of 0.480 against 0.271 for GRU-SQN on this dataset
+under the same protocol. PLAN.md expects the tuned GRU4Rec to win or tie; that expectation is untested here.
+
+## R3: offline RL on sessions that can end
+
+**Setting.** One recommendation slot per request, whole sessions of up to ten requests from a pool of 20
+candidates. A simulated shopper has a patience budget, repeated categories bore them, a click buys patience
+back, and they leave when it runs out, so a policy that only maximises the next click can shorten the
+session. The state is what a policy may observe: the pool features of R1 plus how often each candidate's
+category has been shown in this session, the step, and the clicks so far. The reward is a click and the
+return is undiscounted.
+
+**Policies** (`reco/rl/offline.py`, NumPy, a 64-64 MLP over the features of one state-candidate pair):
+behaviour cloning (sampled and greedy), double DQN with no correction, discrete CQL(H) (Kumar et al., eq. 4)
+at alpha 0.1, 1 and 4, and discrete BCQ (Fujimoto et al., threshold 0.3). Every learned policy keeps 5%
+uniform exploration. Each is trained on 10,000 logged sessions (about 46,000 requests).
+
+**How each is valued.** The truth is 10,000 Monte Carlo sessions in the simulator. Next to it: what the
+policy's own Q-function claims (shown, never trusted); fitted Q evaluation (Le et al., 2019); per-decision
+importance sampling and its weighted form; and the sequential doubly robust estimator (Jiang and Li, 2016).
+The estimators use a second log of 10,000 sessions the policies never saw, split in two: the Q-model is
+fitted on one half and the estimates are computed on the other.
+
+**Measured (simulated, broad log, base variant, 3,000 items, 3 seeds; clicks per session).** The broad
+logging policy is the category ranker with rank temperature 3 and a uniform floor of 0.2.
+
+| Policy | True return | Its own Q says | Fitted Q evaluation | Weighted per-decision IS | Sequential DR | Effective sample | Probability on rarely logged actions |
+|---|---|---|---|---|---|---|---|
+| Logging policy | 0.295 [0.276, 0.314] | | 0.311 [0.284, 0.339] | 0.292 [0.268, 0.316] | 0.292 [0.270, 0.313] | 100% | 15% |
+| Uniform random | 0.236 [0.227, 0.245] | | 0.227 [0.179, 0.274] | 0.257 [0.074, 0.440] | 0.274 [0.051, 0.498] | 2.1% | 55% |
+| Behaviour cloning, sampled | 0.295 [0.284, 0.306] | | 0.308 [0.281, 0.336] | 0.290 [0.254, 0.326] | 0.290 [0.257, 0.323] | 47% | 19% |
+| Behaviour cloning, greedy | 0.323 [0.300, 0.346] | | 0.356 [0.345, 0.366] | 0.322 [0.032, 0.612] | 0.312 [-0.037, 0.661] | 0.49% | 3% |
+| Double DQN | 0.334 [0.295, 0.372] | 0.509 [0.458, 0.560] | 0.389 [0.352, 0.426] | 0.266 [-0.046, 0.578] | 0.375 [0.127, 0.623] | 0.16% | 42% |
+| CQL, alpha 0.1 | 0.365 [0.353, 0.377] | 0.693 [0.619, 0.766] | 0.403 [0.384, 0.421] | 0.304 [0.214, 0.393] | 0.304 [0.031, 0.578] | 0.15% | 3% |
+| CQL, alpha 1 | 0.336 [0.307, 0.366] | 2.177 [2.042, 2.312] | 0.373 [0.360, 0.386] | 0.291 [0.207, 0.375] | 0.313 [0.178, 0.448] | 0.36% | 3% |
+| CQL, alpha 4 | 0.330 [0.316, 0.345] | 3.465 [3.432, 3.497] | 0.363 [0.353, 0.372] | 0.297 [0.146, 0.448] | 0.299 [0.064, 0.534] | 0.34% | 3% |
+| BCQ | 0.360 [0.338, 0.382] | 0.441 [0.386, 0.496] | 0.398 [0.385, 0.411] | 0.277 [0.205, 0.348] | 0.300 [0.091, 0.510] | 0.15% | 4% |
+
+Intervals are over the three seeds' point values. "Rarely logged" means the logging policy chose the action
+with probability below 1 in 40.
+
+What this says:
+
+- **Offline RL beat its logging policy and beat behaviour cloning.** CQL at alpha 0.1 (0.365) and BCQ (0.360)
+  earn about 24% more clicks per session than the logging policy (0.295) and about 12% more than greedy
+  behaviour cloning (0.323). CQL's interval is clear of both; BCQ's is clear of the logging policy and
+  overlaps greedy cloning's. Plain double DQN (0.334) is not distinguishable from greedy cloning.
+- **A Q-function's opinion of its own policy is not an estimate.** Double DQN claims 0.51 for a policy worth
+  0.33. BCQ claims 0.44 for 0.36. CQL claims 0.69, 2.2 and 3.5 as alpha grows, for policies worth 0.33 to
+  0.37 in a problem where a session cannot earn more than 10. This is the opposite of what "conservative"
+  suggests, and it is a failure case in its own right: the CQL(H) penalty is the cross-entropy of a
+  behaviour-cloning classifier on the Q-values, which fixes the gaps between actions and leaves the level
+  free; with rewards of at most one click per step the Bellman error is too small to hold the level. That
+  explanation fits the measured rise with alpha but was not tested separately. CQL here is conservative
+  about which action to take (3% of its probability on rarely logged actions, against 42% for DQN), not
+  about what it says the action is worth.
+- **Importance sampling has almost nothing to work with.** Any policy that is greedy with 5% exploration
+  keeps 0.15% to 0.5% of the held-out sessions as effective sample: 8 to 25 sessions out of 5,000. Its
+  estimates for the learned policies are low by 0.03 to 0.04 on average and off by 0.06 to 0.07 in absolute
+  terms, and the intervals over seeds are wider than the differences between policies. The estimator is unbiased; it is
+  uninformative at this sample size. Sampled behaviour cloning, which stays near the log, keeps 47%.
+- **Fitted Q evaluation is the closest estimate and is biased upward.** Over the learned policies in both
+  variants its mean error is +0.025 with a mean absolute error of 0.026, a third of the importance-sampling
+  error. It orders the policies almost as the truth does, but it flatters the policy furthest from the data
+  most (double DQN: +0.055), so it shows DQN close behind BCQ (0.389 against 0.398) where the truth has it
+  0.026 lower. Its naive
+  interval (the spread over start states) covered the truth in 1 of 36 cells: it measures the spread of the
+  model's opinion, not the model's error.
+- **Sequential doubly robust inherits the weights' variance.** Its intervals covered the truth most often
+  (32 of 36), because they are wide.
+
+**Robustness.** Under noisy taste (clicks are less tied to taste; all values roughly halve) the order is the
+same: CQL at alpha 0.1 0.162 [0.147, 0.176] and BCQ 0.160 [0.144, 0.176] first, double DQN 0.153 and greedy
+cloning 0.152 behind, logging 0.138 [0.127, 0.149]. The gaps are smaller and the intervals of the top four
+overlap. Drifting appeal, the other variant that differs from the base for a one-slot click policy, was not
+run.
+
+**The failure case: a narrow log** (simulated, base variant, 3 seeds). The same ranker logged almost
+greedily (rank temperature 0.5, uniform floor 0.02), so most candidates are almost never shown.
+
+| Policy | True return | Its own Q says | Fitted Q evaluation | Weighted per-decision IS | Sequential DR | Effective sample | Probability on rarely logged actions |
+|---|---|---|---|---|---|---|---|
+| Logging policy | 0.322 [0.291, 0.353] | | 0.324 [0.280, 0.368] | 0.326 [0.322, 0.330] | 0.326 [0.321, 0.332] | 100% | 4% |
+| Uniform random | 0.236 [0.227, 0.245] | | 0.175 [0.086, 0.264] | 0.335 [-0.247, 0.917] | 0.274 [0.084, 0.464] | 0.06% | 90% |
+| Behaviour cloning, sampled | 0.319 [0.309, 0.329] | | 0.318 [0.281, 0.355] | 0.316 [0.260, 0.372] | 0.320 [0.276, 0.364] | 10% | 17% |
+| Behaviour cloning, greedy | 0.323 [0.297, 0.350] | | 0.322 [0.276, 0.369] | 0.328 [0.306, 0.349] | 0.326 [0.311, 0.341] | 21% | 5% |
+| Double DQN | 0.296 [0.206, 0.386] | 0.585 [0.356, 0.814] | 0.327 [0.106, 0.547] | 0.170 [-0.028, 0.367] | 0.301 [0.140, 0.461] | 0.14% | 82% |
+| CQL, alpha 0.1 | 0.334 [0.313, 0.354] | 0.466 [0.422, 0.510] | 0.335 [0.293, 0.378] | 0.358 [0.207, 0.509] | 0.368 [0.222, 0.514] | 2.7% | 11% |
+| CQL, alpha 1 | 0.326 [0.305, 0.347] | 0.875 [0.843, 0.908] | 0.320 [0.269, 0.370] | 0.318 [0.290, 0.346] | 0.318 [0.288, 0.349] | 8.6% | 7% |
+| CQL, alpha 4 | 0.325 [0.312, 0.338] | 1.200 [1.102, 1.299] | 0.319 [0.270, 0.367] | 0.319 [0.297, 0.340] | 0.315 [0.289, 0.341] | 13% | 6% |
+| BCQ | 0.335 [0.319, 0.351] | 0.340 [0.277, 0.403] | 0.338 [0.296, 0.379] | 0.331 [0.225, 0.437] | 0.336 [0.245, 0.426] | 3.9% | 9% |
+
+- **From a narrow log nothing beats the logging policy.** CQL and BCQ sit at 0.325 to 0.335 against 0.322,
+  inside the intervals. The gain of offline RL in the broad log came from the log's exploration, not from
+  the algorithm alone.
+- **Uncorrected Q-learning goes where the data is not.** Double DQN puts 82% of its probability on actions
+  the log almost never took. Its true return is lower on average (0.296) and three times as variable across
+  seeds as any other policy's; its interval includes the logging policy's value, so this is instability, not
+  a proven loss. Its own Q-function claims 0.585. The corrections do what they are for: CQL and BCQ keep 6%
+  to 11% of their probability on rare actions and their mean return is not below the logging policy's.
+- **Importance sampling was confidently wrong about it.** Per-decision importance sampling estimated the DQN
+  policy 0.21 too low on average and its 95% interval excluded the truth in all three seeds; the weighted
+  form was 0.13 too low and covered once. With 0.14% effective sample (7 sessions of 5,000) the interval is
+  computed from the few sessions that happen to carry weight and is not an interval in any useful sense. For
+  the policies that stay near the log (effective sample 3% to 21%) every estimator has a mean absolute error
+  of 0.01 to 0.05.
+- **The one honest signal available without a simulator** is the pair of diagnostics in the last two
+  columns. A policy with a fraction of a percent of effective sample and most of its probability on rarely
+  logged actions has not been evaluated by the log, whatever number an estimator prints for it.
+
+## R4: Decision Transformer
+
+Not built. It was a stretch goal conditional on R1 to R3, the presets and the robustness runs being finished
+and verified; they are finished at laptop scale only, and the full-scale runs are still owed. The
+formulation was checked against the paper (Chen et al., NeurIPS 2021, arXiv 2106.01345) so that it can be
+built later without re-reading: tokens (return-to-go, state, action) per step with a learned step embedding,
+cross-entropy on the action predicted from the state token, undiscounted return-to-go, and at test time a
+target return that is reduced by each reward received.
+
+## What RL did and did not buy us
+
+All of this is in the simulator, at 3,000 items, over three seeds. It is evidence about the methods on
+modelled shoppers, not about the store.
+
+**What it bought.**
+
+- A learned slate policy that beats the hand-written ranker. The Top-K corrected policy gradient serves
+  0.230 clicks per request against 0.214 for the category ranker and 0.182 for the logging policy, and it is
+  first in all nine simulator variants. This is the one result of the stage that is both clear and robust.
+- An offline policy better than its logging policy and better than cloning it, when the log explores. From a
+  broad log CQL (alpha 0.1) and BCQ earn about 24% more clicks per session than the logging policy and about
+  12% more than greedy behaviour cloning, and the order holds under noisy taste.
+- A working diversity constraint in direction. The Lagrangian preset is the only preset whose intended
+  effect showed up in the lists.
+- A measured answer to "can we trust the number": no, unless it comes with its effective sample size. That
+  is worth more to the store than any of the policies.
+
+**What it did not buy.**
+
+- In one slot, the policy gradient does not beat the hand-written category ranker in the base simulator, and
+  whether it does depends on an assumption about shoppers (it wins under drifting appeal). IPS,
+  self-normalised and doubly robust gradients are indistinguishable.
+- The reward presets did not do what their names say. A revenue reward did not raise the price of what is
+  recommended, a discovery reward did not widen coverage, and no preset earned measurably more clicks,
+  purchases or revenue than the same model trained with no reward at all, or than the category ranker. The
+  Q-weighted loss cost next-click accuracy in every case. This points the same way as Labarca Silva et al.
+  (ICML 2024), who argue that the Q-loss of these models works as an auxiliary loss and not as policy
+  learning, and as Rajapakse and Jannach (SIGIR 2025), who find a tuned GRU4Rec ahead of them. It does not
+  test their claims, which are about real datasets.
+- From a narrow log, offline RL bought nothing over the logging policy, and uncorrected Q-learning became
+  unstable.
+- None of the estimators that work from logs alone could have told us which policy was best. Importance
+  sampling had a fraction of a percent of effective sample for every policy worth deploying and was
+  confidently wrong in the narrow log. Fitted Q evaluation was closest and was biased toward the policy
+  furthest from the data. A Q-function's opinion of its own policy was off by 0.07 to 3.2 clicks per session.
+- Nothing here is served, and nothing here was checked against a real benchmark: the RetailRocket comparison
+  has not been run.
+
+**What follows for the store.** Keep the rule-based presets as the thing the storefront switches between;
+the trained ones have not earned their place. If one learned policy is taken further, it is the Top-K
+policy gradient as a slate ranker, and the next step for it is the full catalog. Any policy learned from
+logs ships only through an online experiment, with exploration wide enough in the logging policy that the
+log can say something about it.
+
+## What the tests prove
+
+`tests/unit/test_rl_*.py`. Tests that need PyTorch are marked `train`; the rest run without it.
+
+- **R1** (`test_rl_pg.py`): each of the four gradients equals the finite-difference gradient of its
+  objective; the IPS, doubly robust (with a deliberately wrong reward model) and Top-K gradients are unbiased
+  for the exact gradient within four standard errors; capping weights biases the gradient, as it must;
+  lambda_K matches its closed form and the inclusion probability matches a Monte Carlo count; the Top-K
+  optimum spreads probability over several good actions where the plain optimum puts it on one; training
+  finds the best action of a known problem; Plackett-Luce propensities sum correctly; end to end in the
+  simulator the learned policy beats its logging policy and the held-out IPS interval covers the truth.
+- **R3** (`test_rl_offline.py`): on a small MDP whose Q-functions are computed exactly by backward induction,
+  fitted Q evaluation recovers Q of a given policy, double DQN recovers the optimal Q, behaviour cloning
+  recovers the logging policy, CQL pushes the Q-value of an action the log never took below every logged
+  action, the BCQ rule never selects an action below the threshold while plain DQN does. Per-decision
+  importance sampling is unbiased and its effective sample size shrinks step by step. The sequential doubly
+  robust estimator is exact when given the true Q in a deterministic MDP and unbiased with a wrong Q. In the
+  simulator, with sessions of different lengths: both importance-sampling estimators applied to the logging
+  policy return the logged return exactly, both land on the true value of another policy, and fitted Q
+  evaluation of the logging policy is within 0.03 of its return.
+- **Presets and R2** (`test_rl_presets.py`, `test_rl_sqn.py`): the preset names equal the names of the
+  rule-based presets; reward values for hand-computed interactions; next-item and list metrics on rankings
+  with known answers; the SQN loss equals a hand computation including the double-Q selection and the
+  terminal case; the SAC loss sends no gradient through the Q-weight; all three training modes learn a
+  planted next-item rule and the exported ONNX model matches PyTorch within 1e-4 and loads through the model
+  registry; a reward steers the SAC model and leaves the supervised one unchanged; the Lagrange multiplier
+  rises by exactly the expected amounts while the constraint is violated and stays at zero when it is met;
+  the worker process returns the same kind of result as an in-process fit.
+- **Studies and documents** (`test_rl_report.py`, `test_rl_notebook.py`): the interval over seeds matches the
+  textbook value; a ranking flip is reported only when intervals do not overlap and never from one seed;
+  small studies run end to end and the Lab documents built from them carry the "Simulated data" badge, have
+  the required sections and contain no non-finite number; nothing is written when there are no results; the
+  RL package imports without torch; the notebook on disk is what the generator builds today and carries
+  every module it imports.
+
+One bug these tests did not catch at first and now do: the weighted per-decision estimator normalised each
+step over the sessions still alive at that step. With sessions that end at different times this estimates
+the reward of the survivors, and it read 0.54 for a logging policy whose logged return was 0.30. Ended
+sessions now stay in the denominator, and a test holds the estimator to the logged return exactly.
+
+## Deviations from the plan
+
+- **Scale.** PLAN.md asks for the store's catalog; these runs use its 3,000 most popular items, on a CPU.
+  Nothing was run on the GPU.
+- **R1 is a linear softmax over pool features in NumPy**, trained on one-slot logs. Chen et al. train a
+  neural policy over a catalog of millions; the estimator is the same, the policy class is not.
+- **R3 is one slot per request**, in NumPy, on a two-layer MLP. CQL is built on double DQN with a squared
+  (Huber) Bellman error, not on QR-DQN as in the paper's Atari experiments. BCQ uses a separately fitted
+  behaviour-cloning network for the threshold rule instead of a second head of the Q-network, and has no
+  penalty on the logits. Both are stated in the module docstrings.
+- **Robustness is complete for R1 only.** PLAN.md asks for every headline result over several seeds and the
+  misspecified simulators. R1 has all nine variants and three seeds. R3 has three seeds, with the broad log
+  in two variants (base and noisy taste) and the narrow log in the base only; drifting appeal, the third
+  variant that differs from the base for a one-slot click policy (the other six are the base world there),
+  was not run. R2 has three seeds in the base variant only: no misspecified simulator, no ratio sweep and no
+  SQN-against-SAC comparison were run at study scale. The runs were cut when the laptop ran out of memory
+  (see "Two failures worth knowing about"); the commands that complete them are under "Reproduce", and every
+  finished cell is kept, so they continue instead of starting over.
+- **SAC weights are clipped at zero and divided by their batch mean** in the preset runs, so the size of the
+  reward does not act as a learning rate. The released code of Xin et al. uses the raw Q-value. The
+  RetailRocket benchmark uses the raw value, as the code does.
+- **Novelty and diversity rewards are computed on the logged item**, not on the model's prediction as in
+  SMORL (Stamenkovic et al., WSDM 2022); novelty is continuous in log popularity and diversity is a category
+  switch, because a policy may not read the simulator's latent factors.
+- **The tuned GRU4Rec of the benchmark is this project's implementation** (`reco/train/sequential.py`), not
+  the official one that Rajapakse and Jannach used.
+- **No refit on train plus validation in the benchmark.** The protocol of Xin et al. has none, and the
+  benchmark follows their protocol.
+- `reco/rl/seq_ope.py` imports the private helper `_summarise` from `reco/ope/estimators.py` (read only;
+  nothing in `reco/ope`, `reco/sim` or `reco/bandits` was changed).
+- **Nothing from this stage is served yet.** The preset models that would be served must be trained on the
+  full catalog (`reco rl export-presets`, GPU). The R1 and R3 policies act on the simulator's candidate pool
+  and have no serving class.
+
+## Unverified
+
+- Rajapakse and Jannach (SIGIR 2025): the hit-rate figures quoted here were read from the authors' online
+  material; the number of the table in the paper and whether it appeared in the reproducibility track were
+  not confirmed.
+- The RetailRocket preprocessing gives 195,478 sequences, 70,837 items, 1,176,557 clicks and 56,869
+  purchases; Table 1 of Xin et al. gives 195,523, 70,852, 1,176,680 and 57,269. The loader drops 460 exact
+  duplicate rows, which may be the difference; this was not proven.
+- The reward values 0.2 per click and 1.0 per purchase and the discount 0.5 are the defaults of the released
+  code (a Google Drive archive linked from the paper's repository); the paper itself states only the ratio 5.
+- Colab runtimes and compute units for notebook 06 are estimates; it has only been run locally in its
+  self-test mode.
+- Why `CUDA_VISIBLE_DEVICES=-1` crashes PyTorch on the development laptop (see below).
+
+## Two failures worth knowing about
+
+**`CUDA_VISIBLE_DEVICES=-1` crashes PyTorch on the development laptop.** With that variable set (Windows,
+torch 2.14.1+cu126), `backward()` dies with an access violation: 28 of 28 runs of a short training loop, for
+linear, GRU, LSTM and attention layers alike, while the same loops ran 14 of 14 times with the variable
+unset or empty, the two settings interleaved. Forward passes under `no_grad` are not affected. Early in the
+day the crash was intermittent and looked random. To keep a run off the GPU, pass `device="cpu"`
+(`--device cpu`) and leave the variable alone. Note that with the variable empty
+`torch.cuda.is_available()` still returned true with zero devices, so an empty value is not a way to hide
+the GPU either.
+
+**Parallel runs exhausted memory.** Running six experiment processes and three training workers at once,
+next to the GPU training job, used up the commit limit of the 15 GB machine: NumPy failed to allocate 1.25
+MiB, the pagefile grew to 26 GB and drive C: was left with 0.2 GB free. All parallel runs were stopped and
+the rest ran as one process at a time. Run the commands below one after another, never side by side. A
+fitted-world process holds about 1.1 GB and a process with PyTorch loaded commits about 1.5 GB more.
+
+Both are why every study saves each finished cell (`artifacts/rl/cells/`) and continues from there, and why
+the R2 trainer can run in a worker process (`reco/rl/sqn_job.py`) that saves each model as it finishes.
+
+## Reproduce
+
+Laptop scale, CPU. What was run for this document, one command at a time:
+
+```bash
+uv run --no-sync python -m reco rl r1                                           # 9 variants x 3 seeds, about 55 min
+uv run --no-sync python -m reco rl r3 --logging broad --variants base,noisy_taste
+uv run --no-sync python -m reco rl r3 --logging narrow --variants base          # about 5 min per cell
+uv run --no-sync python -m reco rl presets --variants base --eval-sessions 10000 --device cpu --in-process
+uv run --no-sync python -m reco rl report
+```
+
+What is still owed at this scale (each continues from the saved cells):
+
+```bash
+uv run --no-sync python -m reco rl r3 --logging broad                           # adds drifting appeal
+uv run --no-sync python -m reco rl r3 --logging narrow
+uv run --no-sync python -m reco rl presets --variants all --eval-sessions 10000 --device cpu --in-process
+uv run --no-sync python -m reco rl ratio --device cpu
+uv run --no-sync python -m reco rl modes --device cpu
+uv run --no-sync python -m reco rl benchmark --max-sequences 15000 --epochs 12 --device cpu   # reduced, real data
+```
+
+Every study command saves each finished cell under `artifacts/rl/cells/` and continues from there when run
+again with the same settings.
+
+Full scale, GPU (not yet run; also notebook `06_rl_reward_presets.ipynb`):
+
+```bash
+uv run --no-sync python -m reco rl presets --items 0 --sessions 400000 --eval-sessions 50000 --device cuda
+uv run --no-sync python -m reco rl ratio --items 0 --sessions 400000 --device cuda
+uv run --no-sync python -m reco rl modes --items 0 --sessions 400000 --device cuda
+uv run --no-sync python -m reco rl export-presets --device cuda
+uv run --no-sync python -m reco rl benchmark --epochs 20 --seeds 0,1,2,3,4 --device cuda
+uv run --no-sync python -m reco rl report
+```
+
+## References
+
+Identifiers and the formulas taken from each paper were checked against the sources on 2026-12-25.
+
+- Chen et al. Top-K Off-Policy Correction for a REINFORCE Recommender
+  System. WSDM 2019. arXiv 1812.02353.
+- Xin et al. Self-Supervised Reinforcement Learning for Recommender Systems. SIGIR
+  2020. arXiv 2006.05779.
+- Kumar et al. Conservative Q-Learning for Offline Reinforcement Learning. NeurIPS 2020.
+  arXiv 2006.04779.
+- Fujimoto et al. Benchmarking Batch Deep Reinforcement Learning Algorithms. 2019.
+  arXiv 1910.01708 (discrete BCQ).
+- Le, Voloshin, Yue. Batch Policy Learning under Constraints. ICML 2019. arXiv 1903.08738 (fitted Q
+  evaluation).
+- Precup, Sutton, Singh. Eligibility Traces for Off-Policy Policy Evaluation. ICML 2000 (per-decision
+  importance sampling).
+- Jiang, Li. Doubly Robust Off-policy Value Evaluation for Reinforcement Learning. ICML 2016. arXiv
+  1511.03722.
+- Stamenkovic et al. Choosing the Best of Both Worlds: Diverse and Novel
+  Recommendations through Multi-Objective Reinforcement Learning. WSDM 2022. arXiv 2110.15097.
+- Labarca Silva, Parra, Toro Icarte. On the Unexpected Effectiveness of Reinforcement Learning for
+  Sequential Recommendation. ICML 2024, PMLR 235:45432-45450.
+- Rajapakse, Jannach. Reassessing the Effectiveness of Reinforcement Learning based Recommender Systems for
+  Sequential Recommendation. SIGIR 2025, pages 3306-3314. doi 10.1145/3726302.3730322.
+- Chen et al. Decision Transformer: Reinforcement
+  Learning via Sequence Modeling. NeurIPS 2021. arXiv 2106.01345.

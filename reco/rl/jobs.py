@@ -1,0 +1,126 @@
+"""Run the PyTorch trainers of this package in a worker process. NumPy only on this side.
+
+`fit_models` writes a job directory, runs `python -m reco.rl.sqn_job` on it, loads the exported
+models with the serving classes and checks each against the PyTorch reference scores the worker
+saved. The caller never imports torch, so the process that runs the simulator stays small (see the
+note in `reco.rl.sqn_job`). With `isolate=False` the fits run in this process instead, which is what
+the Colab notebook does.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+import sys
+import tempfile
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+
+from reco.models.base import HistoryBatch
+from reco.models.onnx_models import SequenceEncoderModel
+
+
+@dataclass
+class Fitted:
+    model: SequenceEncoderModel
+    q_model: SequenceEncoderModel | None
+    report: dict[str, Any] = field(default_factory=dict)
+
+
+def check_parity(
+    model: SequenceEncoderModel, states: np.ndarray, reference: np.ndarray, atol: float = 1e-4
+) -> float:
+    """Largest absolute difference between the exported model and the PyTorch reference scores.
+
+    Raises when it exceeds `atol` of the score scale: the numbers reported for a model must describe
+    the exported model, which is the one that is served.
+    """
+    max_len = int(model.params["max_len"])
+    batch = HistoryBatch(items=[row[row >= 0].astype(np.int32)[-max_len:] for row in states])
+    got = model.score(batch)
+    if got.shape != reference.shape:
+        raise AssertionError(
+            f"{model.name}: exported scores have shape {got.shape}, reference {reference.shape}"
+        )
+    diff = float(np.max(np.abs(got.astype(np.float64) - reference.astype(np.float64)))) if got.size else 0.0
+    scale = max(1.0, float(np.max(np.abs(reference))) if reference.size else 1.0)
+    if not np.isfinite(diff) or diff > atol * scale:
+        raise AssertionError(
+            f"{model.name}: exported model differs from PyTorch by {diff:.3g} (scale {scale:.3g})"
+        )
+    return diff
+
+
+def _load(job_dir: Path, labels: list[str]) -> dict[str, Fitted]:
+    out: dict[str, Fitted] = {}
+    for label in labels:
+        model = SequenceEncoderModel.load(job_dir / "models" / label)
+        q_dir = job_dir / "models" / f"{label}_q"
+        q_model = SequenceEncoderModel.load(q_dir) if q_dir.is_dir() else None
+        report = json.loads((job_dir / "models" / f"{label}.report.json").read_text(encoding="utf-8"))
+        ref = job_dir / "models" / f"{label}.reference.npz"
+        if ref.is_file():
+            with np.load(ref) as z:
+                report["parity_max_abs_diff"] = check_parity(model, z["states"], z["scores"])
+        out[label] = Fitted(model, q_model, report)
+    return out
+
+
+def fit_models(
+    n_items: int,
+    data: dict[str, np.ndarray],
+    fits: list[dict[str, Any]],
+    *,
+    device: str | None = None,
+    isolate: bool = True,
+    work_dir: Path | None = None,
+    verbose: bool = False,
+    timeout: float | None = None,
+    retries: int = 4,
+) -> dict[str, Fitted]:
+    """Fit every spec in `fits` (see `reco.rl.sqn_job.run_fits`) and return the serving models.
+
+    A worker that dies is started again up to `retries` times and continues with the fits that are
+    missing; `worker_restarts` in each report says how often that happened.
+    """
+    labels = [f["label"] for f in fits]
+    if not isolate:
+        from reco.rl.sqn_job import run_fits
+
+        fitted = run_fits(n_items, data, fits, device, check_parity=True, verbose=verbose)
+        return {label: Fitted(f.model, f.q_model, f.report) for label, f in fitted.items()}
+
+    with tempfile.TemporaryDirectory(dir=work_dir) as tmp:
+        job_dir = Path(tmp)
+        np.savez(job_dir / "data.npz", **data)
+        job = {"n_items": int(n_items), "fits": fits, "device": device, "verbose": verbose}
+        with (job_dir / "job.json").open("w", encoding="utf-8", newline="\n") as fh:
+            json.dump(job, fh)
+        env = dict(os.environ)
+        env.setdefault("PYTHONIOENCODING", "utf-8")
+        crashes = 0
+        while True:
+            proc = subprocess.run(
+                [sys.executable, "-m", "reco.rl.sqn_job", str(job_dir)],
+                env=env,
+                capture_output=not verbose,
+                text=True,
+                timeout=timeout,
+                check=False,
+            )
+            if proc.returncode == 0:
+                break
+            crashes += 1
+            if crashes > retries:
+                tail = "" if verbose else (proc.stderr or "")[-2000:]
+                raise RuntimeError(
+                    f"the training worker exited with code {proc.returncode} ({crashes} attempts)\n{tail}"
+                )
+        fitted = _load(job_dir, labels)
+        for f in fitted.values():
+            f.report["worker_restarts"] = crashes
+        return fitted

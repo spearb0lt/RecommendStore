@@ -11,6 +11,7 @@ from reco.experiments import cli as experiments_cli
 from reco.ope import cli as ope_cli
 from reco.ops import cli as ops_cli
 from reco.rank import cli as rank_cli
+from reco.rl import cli as rl_cli
 from reco.serving import cli as serving_cli
 from reco.sim import cli as sim_cli
 from reco.train import cli as train_cli
@@ -23,6 +24,7 @@ app.add_typer(experiments_cli.app, name="experiments")
 app.add_typer(ope_cli.app, name="ope")
 app.add_typer(ops_cli.app, name="ops")
 app.add_typer(rank_cli.app, name="rank")
+app.add_typer(rl_cli.app, name="rl")
 app.add_typer(serving_cli.app, name="serve")
 app.add_typer(sim_cli.app, name="sim")
 app.add_typer(train_cli.app, name="train")

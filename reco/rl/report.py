@@ -1,0 +1,1094 @@
+"""Lab documents for Stage 7: `presets` (the reward-preset view) and `rl` (R1 and R3).
+
+Both are built from the result files under `artifacts/rl/` and written through
+`reco.sim.labdoc.write_doc`, which puts the "Simulated data" badge on every document. Sentences that
+state a finding are assembled from the measured numbers; where a result file is missing the section
+says so instead of showing nothing.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any
+
+from reco.rl import experiments as ex
+from reco.rl import rewards as rw
+from reco.sim import labdoc as ld
+from reco.sim.variants import VARIANTS
+
+REAL_BADGE = {"label": "RetailRocket section: real data", "tone": "info"}
+
+
+def _ci(cell: dict[str, Any] | None) -> dict[str, float] | None:
+    if not cell or cell.get("value") is None:
+        return None
+    return ld.ci(cell["value"], cell.get("ci_low", cell["value"]), cell.get("ci_high", cell["value"]))
+
+
+def _scale(study: dict[str, Any]) -> str:
+    w = study["world"]
+    of = (
+        f" (the {w['n_items']:,} most popular of {w['subset_of_items']:,})"
+        if w.get("subset_of_items")
+        else ""
+    )
+    seeds = study.get("seeds", [])
+    return f"{w['n_items']:,} items{of}, {len(seeds)} seed{'s' if len(seeds) != 1 else ''}"
+
+
+def _variant_label(v: str) -> str:
+    return VARIANTS.get(v, {}).get("label", v)
+
+
+def _flip_rows(flips: dict[str, Any]) -> list[dict[str, Any]]:
+    rows = []
+    for variant, f in flips["variants"].items():
+        rows.append(
+            {
+                "variant": _variant_label(variant),
+                "winner": f["ranking"][0],
+                "order": " > ".join(f["ranking"]),
+                "same_winner": "yes" if f["same_winner"] else "NO",
+                "clear_flips": "; ".join(f"{a} vs {b}" for a, b in f["clear_flips"]) or "none",
+            }
+        )
+    return rows
+
+
+FLIP_COLUMNS = [
+    ("variant", "Simulator variant", "text"),
+    ("winner", "Best", "text"),
+    ("order", "Order", "text"),
+    ("same_winner", "Same best as base", "text"),
+    ("clear_flips", "Pairs that swap with non-overlapping intervals", "text"),
+]
+
+
+def _flip_sentence(flips: dict[str, Any], what: str) -> str:
+    changed = [v for v, f in flips["variants"].items() if not f["same_winner"]]
+    clear = [v for v, f in flips["variants"].items() if f["clear_flips"]]
+    n = len(flips["variants"])
+    if not changed and not clear:
+        return f"The best policy by {what} is the same in all {n} simulator variants and no pair swaps places clearly."
+    parts = []
+    if changed:
+        parts.append(
+            f"the best policy by {what} changes in {len(changed)} of {n} variants ({', '.join(_variant_label(v) for v in changed)})"
+        )
+    if clear:
+        parts.append(
+            f"{len(clear)} variant{'s' if len(clear) != 1 else ''} hold a pair that swaps with non-overlapping intervals"
+        )
+    return "A finding, not a nuisance: " + " and ".join(parts) + "."
+
+
+# --------------------------------------------------------------------------------------
+# presets
+# --------------------------------------------------------------------------------------
+
+PANEL_COLUMNS = [
+    ("preset", "Preset", "text"),
+    ("purchase_hr10", "Purchase hit rate@10", "ci"),
+    ("purchase_ndcg10", "Purchase NDCG@10", "ci"),
+    ("click_ndcg10", "Click NDCG@10", "ci"),
+    ("coverage", "Coverage@10", "ci"),
+    ("diversity", "Intra-list diversity", "ci"),
+    ("popularity_rank", "Mean popularity rank", "ci"),
+    ("price", "Mean price", "ci"),
+]
+SIM_COLUMNS = [
+    ("preset", "Policy", "text"),
+    ("sim_clicks", "Clicks per session", "ci"),
+    ("sim_purchases", "Purchases per session", "ci"),
+    ("sim_revenue", "Revenue per session", "ci"),
+    ("sim_length", "Requests per session", "ci"),
+    ("sim_price", "Mean price shown", "ci"),
+    ("sim_diversity", "Diversity of slates", "ci"),
+]
+
+
+def _panel_rows(
+    table: dict[str, Any], columns: list[tuple[str, str, str]], names: list[str]
+) -> list[dict[str, Any]]:
+    rows = []
+    for name in names:
+        if name not in table:
+            continue
+        row: dict[str, Any] = {"preset": name}
+        for key, _, fmt in columns[1:]:
+            row[key] = _ci(table[name].get(key)) if fmt == "ci" else table[name].get(key)
+        rows.append(row)
+    return rows
+
+
+def _guardrails(
+    table: dict[str, Any], names: list[str], reference: str
+) -> tuple[list[dict[str, Any]], list[str]]:
+    """Each preset's guardrail metrics relative to the reference model, and plain sentences for the
+    ones that moved by more than 10%."""
+    rows, sentences = [], []
+    ref = table[reference]
+    watch = (
+        ("coverage", "catalog coverage"),
+        ("diversity", "intra-list diversity"),
+        ("head_share", "the share of the list taken by the 10% most popular items"),
+        ("popularity_rank", "the mean popularity rank"),
+        ("price", "the mean price"),
+    )
+    for name in names:
+        if name == reference or name not in table:
+            continue
+        row: dict[str, Any] = {"preset": name}
+        for key, label in watch:
+            base, mine = ref[key]["value"], table[name][key]["value"]
+            change = (mine - base) / base if base else 0.0
+            row[key] = change
+            lo, hi = table[name][key].get("ci_low", mine), table[name][key].get("ci_high", mine)
+            outside = not (ref[key].get("ci_low", base) <= hi and lo <= ref[key].get("ci_high", base))
+            # One seed has no interval, so it can never support a claim that something moved.
+            seeds = min(ref[key].get("n_seeds", 1), table[name][key].get("n_seeds", 1))
+            if abs(change) > 0.10 and outside and seeds >= 2:
+                sentences.append(
+                    f"{name}: {label} is {abs(change):.0%} {'higher' if change > 0 else 'lower'} than {reference}"
+                )
+        rows.append(row)
+    return rows, sentences
+
+
+def build_presets(out_dir: Path | None = None, results_dir: Path | None = None) -> Path | None:
+    study = ex.load_result("r2_presets", results_dir)
+    if study is None:
+        return None
+    base_variant = study["variants"][0]
+    table = study["summary"][base_variant]
+    preset_names = [p for p in rw.PRESET_NAMES if p in table]
+    reference = "supervised" if "supervised" in table else preset_names[0]
+    names = [*preset_names, *([reference] if reference == "supervised" else [])]
+    cell0 = study["cells"][0]
+    log_info = cell0["log"]
+    mode = cell0.get("mode", "sac")
+    scale = _scale(study)
+
+    definition_rows = [
+        {
+            "preset": p.name,
+            "reward": p.formula(),
+            "expected": p.expected,
+            "mean_reward": log_info["mean_reward"].get(p.name),
+        }
+        for p in (rw.PRESETS[n] for n in preset_names)
+    ]
+    sections = [
+        ld.section(
+            "what",
+            "What a reward preset is",
+            "One sequence model (a GRU with a supervised next-item head and a Q-head) is trained several times on the "
+            "same simulated click log. The only thing that changes between the runs is the reward attached to each "
+            "logged click. The lists come from the supervised head; in the SAC form used here the Q-value of the "
+            "logged click weights that head's loss, so a click that led to a rewarded outcome counts for more "
+            "(Xin et al., SIGIR 2020).\n\n"
+            "The rule-based presets the storefront switches between today re-rank a candidate pool with fixed "
+            'weights. These are their trained counterpart and carry the same names. The column "Expected effect" is '
+            "what the plan predicted before anything was measured; the panels below are the measurements.",
+            [
+                ld.table(
+                    [
+                        ("preset", "Preset", "text"),
+                        ("reward", "Reward of a logged click", "text"),
+                        ("expected", "Expected effect (hypothesis)", "text"),
+                        ("mean_reward", "Mean reward in the log", "number"),
+                    ],
+                    definition_rows,
+                ),
+                ld.kv(
+                    [
+                        (
+                            "Training log",
+                            f"{log_info['sessions']:,} simulated sessions, {log_info['requests']:,} requests, "
+                            f"{log_info['clicks']:,} clicks, {log_info['carts']:,} carts, {log_info['purchases']:,} purchases",
+                        ),
+                        (
+                            "Logging policy",
+                            "category ranker behind a wide exploration layer (temperature 3, uniform floor 0.2), 5 slots from a pool of 20",
+                        ),
+                        ("Split", "by session, 80% train, 10% validation, 10% test"),
+                        (
+                            "Budget",
+                            f"every preset: {cell0['policies'][preset_names[0]]['training']['epochs']} passes over the log, last "
+                            f"pass kept, nothing stopped early, mode {mode.upper()}. The two Q-learning copies take turns, "
+                            "so the supervised reference trains for half as many passes: the same number of gradient "
+                            "steps on the network that is served",
+                        ),
+                        (
+                            "Reference price",
+                            f"{log_info['ref_price']:.2f} (median price of purchased items in the training log)",
+                        ),
+                        ("Scale", scale),
+                    ],
+                    "The run",
+                ),
+            ],
+        )
+    ]
+
+    # ---- the metrics panel
+    purchases = cell0["log"].get("test_purchases")
+    sections.append(
+        ld.section(
+            "panel",
+            "Per-preset metrics",
+            "Held-out sessions of the same simulated log. Hit rate and NDCG ask whether the next logged click is in "
+            "the model's top 10 over the whole catalog, separately for clicks that ended in a purchase and clicks "
+            "that did not. Coverage, diversity, popularity rank and price describe the top-10 lists themselves "
+            f"(popularity rank 1 is the most popular item). Brackets are 95% intervals over {len(study['seeds'])} seeds."
+            + (
+                f" A test split holds about {purchases:,} purchases, so the purchase columns are noisy."
+                if purchases
+                else ""
+            ),
+            [
+                ld.table(
+                    PANEL_COLUMNS,
+                    _panel_rows(table, PANEL_COLUMNS, names),
+                    caption=f"Simulated data, base variant, {scale}.",
+                )
+            ],
+        )
+    )
+
+    # ---- simulator outcomes
+    sim_names = [*names, "category", "popular", "logging"]
+    best = {
+        key: max(preset_names, key=lambda n, key=key: table[n][key]["value"])
+        for key in ("sim_clicks", "sim_purchases", "sim_revenue")
+    }
+    sections.append(
+        ld.section(
+            "outcomes",
+            "What each preset earns in the simulator",
+            "Each model ranks the candidate pool of a simulated shopper (5 slots from 20 candidates, behind the "
+            "store's exploration layer) for whole sessions; shoppers get bored and leave. These are Monte Carlo "
+            "returns from the simulator, not estimates from the model's own Q-head. "
+            f"Most clicks per session: {best['sim_clicks']}. Most purchases: {best['sim_purchases']}. Most revenue: {best['sim_revenue']}. "
+            "Read the intervals before reading the order: revenue rests on a few purchases per thousand sessions.",
+            [
+                ld.table(
+                    SIM_COLUMNS,
+                    _panel_rows(table, SIM_COLUMNS, sim_names),
+                    caption=f"Simulated data, base variant, {scale}. category, popular and logging are rule-based rankers for reference.",
+                ),
+                ld.bar(
+                    "Revenue per session by preset",
+                    "revenue per session",
+                    preset_names,
+                    [
+                        {
+                            "name": "revenue",
+                            "values": [table[n]["sim_revenue"]["value"] for n in preset_names],
+                            "errors": [
+                                [table[n]["sim_revenue"]["ci_low"], table[n]["sim_revenue"]["ci_high"]]
+                                for n in preset_names
+                            ],
+                        }
+                    ],
+                ),
+            ],
+        )
+    )
+
+    # ---- do the presets differ
+    overlap_rows = [
+        {"preset": n, "overlap": _ci(table[n].get("overlap_with_reference"))}
+        for n in preset_names
+        if "overlap_with_reference" in table[n]
+    ]
+    blocks: list[dict[str, Any]] = [
+        ld.table(
+            [
+                ("preset", "Preset", "text"),
+                ("overlap", f"Share of top-10 items in common with {reference}", "ci"),
+            ],
+            overlap_rows,
+        )
+    ]
+    modes = ex.load_result("r2_modes", results_dir)
+    differ_text = (
+        "Presets only differ visibly if the rewards disagree in the data and the training rule lets the reward "
+        "reach the lists. The table says how much of each preset's top 10 is shared with the plain supervised model."
+    )
+    if modes is not None:
+        rows = [
+            {
+                "mode": m.upper(),
+                "preset": n,
+                "overlap": _ci(tbl[n].get("overlap_with_reference")),
+                "price": _ci(tbl[n].get("price")),
+                "coverage": _ci(tbl[n].get("coverage")),
+                "click_ndcg10": _ci(tbl[n].get("click_ndcg10")),
+            }
+            for m, tbl in modes["modes"].items()
+            for n in tbl
+            if n in rw.PRESET_NAMES
+        ]
+        blocks.append(
+            ld.table(
+                [
+                    ("mode", "Training rule", "text"),
+                    ("preset", "Preset", "text"),
+                    ("overlap", "Overlap with supervised", "ci"),
+                    ("price", "Mean price", "ci"),
+                    ("coverage", "Coverage@10", "ci"),
+                    ("click_ndcg10", "Click NDCG@10", "ci"),
+                ],
+                rows,
+                title="SQN against SAC",
+                caption="SQN adds the Q-loss next to the supervised loss; SAC weights the supervised loss by the Q-value.",
+            )
+        )
+        differ_text += (
+            "\n\nThe second table trains the same presets with both rules. Under SQN the reward only shapes the "
+            "shared representation through the Q-loss, which is the mechanism Labarca Silva et al. (ICML 2024) argue "
+            "is an auxiliary loss and not policy learning; under SAC it re-weights the supervised head directly."
+        )
+    sections.append(ld.section("differ", "Do the presets produce different lists?", differ_text, blocks))
+
+    # ---- ratio sweep
+    ratio = ex.load_result("r2_ratio", results_dir)
+    if ratio is not None:
+        tbl = ratio["summary"]["base"]
+        ratios = ratio["ratios"]
+
+        def series(key: str, label: str):
+            pts = [tbl[f"ratio_{r:g}"][key] for r in ratios]
+            return ld.series(
+                label,
+                list(ratios),
+                [p["value"] for p in pts],
+                [p["ci_low"] for p in pts],
+                [p["ci_high"] for p in pts],
+            )
+
+        sections.append(
+            ld.section(
+                "ratio",
+                "Sweeping the purchase to click ratio",
+                "The conversion preset with the purchase reward set to 1, 2, 5, 10 and 20 times the click reward "
+                "(the cart reward stays at 0.6 of it). Xin et al. sweep the same ratio. The engagement preset is ratio 0.",
+                [
+                    ld.line(
+                        "Next-item accuracy against the ratio",
+                        "purchase : click reward ratio",
+                        "hit rate@10",
+                        [series("purchase_hr10", "purchases"), series("click_hr10", "clicks")],
+                        log_x=True,
+                    ),
+                    ld.line(
+                        "Simulator outcomes against the ratio",
+                        "purchase : click reward ratio",
+                        "per session",
+                        [series("sim_purchases", "purchases"), series("sim_clicks", "clicks")],
+                        log_x=True,
+                    ),
+                    ld.line(
+                        "Mean price of the top 10 against the ratio",
+                        "purchase : click reward ratio",
+                        "price",
+                        [series("price", "mean price")],
+                        log_x=True,
+                    ),
+                ],
+            )
+        )
+    else:
+        sections.append(
+            ld.section(
+                "ratio",
+                "Sweeping the purchase to click ratio",
+                "NOT RUN. The conversion preset above uses one ratio (purchase 5, cart 3, click 1). The sweep over "
+                "ratios 1, 2, 5, 10 and 20 is `reco rl ratio`; it and the comparison of the SQN and SAC training "
+                "rules (`reco rl modes`) are still owed.",
+                [],
+            )
+        )
+
+    # ---- constrained
+    cons = [
+        c["policies"]["constrained"]["training"]
+        for c in study["cells"]
+        if c["variant"] == base_variant and "constrained" in c["policies"]
+    ]
+    if cons and cons[0].get("lambda"):
+        floor = rw.PRESETS["constrained"].diversity_floor
+        floor = study["settings"].get("diversity_floor") or floor
+        epochs = list(range(1, len(cons[0]["lambda"]) + 1))
+        sections.append(
+            ld.section(
+                "constrained",
+                "The constrained preset",
+                f"Revenue reward plus lambda times a category-switch term. After every epoch the intra-list diversity of "
+                f"the model's own top-10 lists is measured on validation states; lambda rises by 5 times the shortfall "
+                f"below the floor of {floor:g} and falls when the floor is met (dual ascent on a Lagrangian). The floor "
+                f"is a business choice; it was set after seeing where the revenue preset's diversity lies. "
+                f"Whether the constraint ends up satisfied is in the panel above (column intra-list diversity).",
+                [
+                    ld.line(
+                        "Measured diversity during training",
+                        "epoch",
+                        "intra-list diversity@10",
+                        [ld.series(f"seed {i}", epochs, c["constraint"]) for i, c in enumerate(cons)],
+                        reference=(float(floor), "floor"),
+                    ),
+                    ld.line(
+                        "The multiplier lambda",
+                        "epoch",
+                        "lambda",
+                        [ld.series(f"seed {i}", epochs, c["lambda"]) for i, c in enumerate(cons)],
+                    ),
+                ],
+            )
+        )
+
+    # ---- unintended consequences
+    guard_rows, moved = _guardrails(table, preset_names, reference)
+    sections.append(
+        ld.section(
+            "guardrails",
+            "Unintended consequences and guardrail metrics",
+            "A reward is a proxy. A model trained to collect one number will give up things nobody asked it to keep: "
+            "a click-only reward is the textbook case, drifting toward whatever is clicked most and narrowing what "
+            "people see. So no preset is judged by its own reward alone. The table shows every preset's guardrail "
+            f"metrics as a change from the plain supervised model ({reference}); a preset ships only if these stay "
+            "inside limits someone has agreed to.\n\n"
+            + (
+                "Measured here, with intervals that do not overlap the reference: " + "; ".join(moved) + "."
+                if moved
+                else "Measured here: no preset moved a guardrail metric by more than 10% with an interval clear of the reference."
+            ),
+            [
+                ld.table(
+                    [
+                        ("preset", "Preset", "text"),
+                        ("coverage", "Coverage", "percent"),
+                        ("diversity", "Diversity", "percent"),
+                        ("head_share", "Head share", "percent"),
+                        ("popularity_rank", "Popularity rank", "percent"),
+                        ("price", "Mean price", "percent"),
+                    ],
+                    guard_rows,
+                    caption=f"Relative change from {reference}. Simulated data, base variant.",
+                ),
+                ld.note(
+                    "Guardrails for a real launch, none of which the simulator can stand in for: return and refund rate, "
+                    "repeat visits, complaints, the share of exposure going to new sellers. The simulator has no notion "
+                    "of regret after a purchase.",
+                    "warning",
+                ),
+            ],
+        )
+    )
+
+    # ---- robustness
+    if len(study["variants"]) > 1:
+        robust_blocks = []
+        sentences = []
+        for key, label in (
+            ("sim_revenue", "revenue per session"),
+            ("sim_purchases", "purchases per session"),
+            ("sim_clicks", "clicks per session"),
+            ("price", "mean price of the lists"),
+        ):
+            if key in study.get("flips", {}):
+                robust_blocks.append(
+                    ld.table(
+                        FLIP_COLUMNS,
+                        _flip_rows(study["flips"][key]),
+                        title=f"Order of the presets by {label}",
+                    )
+                )
+                sentences.append(_flip_sentence(study["flips"][key], label))
+        sections.append(
+            ld.section(
+                "robustness",
+                "Across simulator variants",
+                "Every variant changes one assumption about shoppers and is a different world: the log is generated "
+                "in it, the presets are trained on that log, and they are measured in it. "
+                + " ".join(sentences),
+                robust_blocks,
+            )
+        )
+    else:
+        sections.append(
+            ld.section(
+                "robustness",
+                "Across simulator variants",
+                f"NOT RUN. This study covers the {_variant_label(base_variant)} simulator only, over "
+                f"{len(study['seeds'])} seeds. Whether the order of the presets survives a change of assumption "
+                "about shoppers (cascade examination, noisier taste, stronger price pressure, drifting appeal) is "
+                "not known; nothing above should be read as robust to it. "
+                "`reco rl presets --variants all` runs the missing cells.",
+                [ld.note("The robustness check of the reward presets is still owed.", "warning")],
+            )
+        )
+
+    # ---- RetailRocket
+    bench = ex.load_result("retailrocket", results_dir)
+    badges = []
+    if bench is not None:
+        badges.append(dict(REAL_BADGE))
+        sections.append(_benchmark_section(bench))
+    else:
+        sections.append(
+            ld.section(
+                "benchmark",
+                "RetailRocket benchmark",
+                "Not run yet. `reco rl benchmark` trains GRU, GRU-SQN, GRU-SAC and a tuned GRU4Rec on RetailRocket "
+                "(real data) under the protocol of Xin et al.; the full run needs a GPU.",
+                [],
+            )
+        )
+
+    sections.append(
+        ld.section(
+            "limits",
+            "Scale and limits",
+            f"Run at {scale}. The world is the fitted simulator; its behavioural parameters are assumptions "
+            "(see the Simulator document). The presets were trained on clicks produced by one logging policy, so they "
+            "inherit its exposure: an item the logging policy rarely showed is rarely a target. The novelty and "
+            "diversity terms are computed on the logged item, not on the model's prediction as in SMORL. "
+            "Nothing here is evidence about real shoppers.",
+            [],
+        )
+    )
+
+    winner = best["sim_revenue"]
+    summary = (
+        f"{len(preset_names)} reward{'s' if len(preset_names) != 1 else ''}, one model, "
+        f"one simulated click log ({scale}). "
+        f"In the simulator the most revenue per session comes from the {winner} preset "
+        f"({table[winner]['sim_revenue']['value']:.3f} [{table[winner]['sim_revenue']['ci_low']:.3f}, {table[winner]['sim_revenue']['ci_high']:.3f}]) "
+        f"and the supervised model without any reward earns {table[reference]['sim_revenue']['value']:.3f}"
+        f" [{table[reference]['sim_revenue']['ci_low']:.3f}, {table[reference]['sim_revenue']['ci_high']:.3f}]. "
+        + (
+            f"{len(moved)} guardrail movement{'s' if len(moved) != 1 else ''} above 10% recorded."
+            if moved
+            else "No guardrail metric moved by more than 10%."
+        )
+    )
+    return ld.write_doc("presets", "Reward presets", summary, sections, badges=badges, out_dir=out_dir)
+
+
+def _benchmark_section(bench: dict[str, Any]) -> dict[str, Any]:
+    used = bench["data"]["used"]
+    filt = bench["data"]["filtered"]
+    paper = bench["data"]["paper_table1"]
+    rows = []
+    for name, row in bench["summary"].items():
+        rows.append(
+            {
+                "model": name,
+                "source": "this run",
+                **{
+                    k: _ci(row[k])
+                    for k in (
+                        "purchase_hr10",
+                        "purchase_ndcg10",
+                        "click_hr10",
+                        "click_ndcg10",
+                        "purchase_hr20",
+                        "click_hr20",
+                    )
+                },
+            }
+        )
+    for name, row in bench["paper_table3"].items():
+        rows.append(
+            {
+                "model": name,
+                "source": "Xin et al. 2020, Table 3",
+                **{k: ld.ci(v, v, v) for k, v in row.items()},
+            }
+        )
+    summary = bench["summary"]
+    full = bench["full_scale"]
+    verdict = ""
+    if "GRU4Rec" in summary and "GRU-SQN" in summary:
+        for kind in ("purchase", "click"):
+            a, b = summary["GRU4Rec"][f"{kind}_hr10"], summary["GRU-SQN"][f"{kind}_hr10"]
+            sac = summary.get("GRU-SAC", {}).get(f"{kind}_hr10")
+            verdict += (
+                f" {kind.capitalize()} hit rate@10: tuned GRU4Rec {a['value']:.4f}, GRU-SQN {b['value']:.4f}"
+                + (f", GRU-SAC {sac['value']:.4f}" if sac else "")
+                + "."
+            )
+    text = (
+        "REAL DATA. RetailRocket under the protocol of Xin et al. (SIGIR 2020): views are clicks, add-to-carts are "
+        "purchases, one sequence per visitor, random 8:1:1 split by sequence, state of the last 10 items, every "
+        "event ranked against all items. Each model gets the same grid, tuned on the validation split; the chosen "
+        "model is scored on the test split once. "
+        f"After the paper's filters this loader has {filt['sequences']:,} sequences, {filt['items']:,} items, "
+        f"{filt['clicks']:,} clicks and {filt['purchases']:,} purchases; the paper's Table 1 has {paper['sequences']:,}, "
+        f"{paper['items']:,}, {paper['clicks']:,} and {paper['purchases']:,}. "
+        + (
+            "This run used all of them."
+            if full
+            else f"THIS IS A REDUCED RUN on a random sample of {used['sequences']:,} sequences ({used['items']:,} items, "
+            f"{used['clicks']:,} clicks, {used['purchases']:,} purchases): a check that the pipeline works, not a "
+            "reproduction. Its numbers must not be compared with the paper's rows below, which are on the full data."
+        )
+        + verdict
+        + f" Seeds: {len(bench['seeds'])}."
+        + " The plan expected a tuned GRU4Rec to win or tie (Rajapakse and Jannach, SIGIR 2025, report hit rate@20 of "
+        f"{bench['reassessment_hr20']['clicks']['GRU4Rec']:.3f} against {bench['reassessment_hr20']['clicks']['GRU-SQN']:.3f} "
+        "for clicks on this dataset under this protocol, with the official GRU4Rec); the GRU4Rec here is this project's implementation."
+    )
+    return ld.section(
+        "benchmark",
+        "RetailRocket benchmark (real data)",
+        text,
+        [
+            ld.table(
+                [
+                    ("model", "Model", "text"),
+                    ("source", "Source", "text"),
+                    ("purchase_hr10", "Purchase HR@10", "ci"),
+                    ("purchase_ndcg10", "Purchase NDCG@10", "ci"),
+                    ("click_hr10", "Click HR@10", "ci"),
+                    ("click_ndcg10", "Click NDCG@10", "ci"),
+                    ("purchase_hr20", "Purchase HR@20", "ci"),
+                    ("click_hr20", "Click HR@20", "ci"),
+                ],
+                rows,
+                caption=("Full data." if full else "Reduced run: not comparable with the paper's rows.")
+                + " Real data, CC BY-NC-SA 4.0.",
+            ),
+            ld.note(
+                "Reduced run. The full comparison is `reco rl benchmark --epochs 20 --seeds 0,1,2` on a GPU, or notebook 06."
+                if not full
+                else "Full data.",
+                "warning" if not full else "info",
+            ),
+        ],
+    )
+
+
+# --------------------------------------------------------------------------------------
+# rl: R1 and R3
+# --------------------------------------------------------------------------------------
+
+R1_LABELS = {
+    "ips": "IPS gradient",
+    "snips": "Self-normalised gradient",
+    "dr": "Doubly robust gradient",
+    "topk": "Top-K corrected gradient",
+    "logging": "Logging policy",
+    "category": "Category ranker (rule)",
+    "popular": "Popularity ranker (rule)",
+    "uniform": "Uniform random",
+}
+R3_LABELS = {
+    "logging": "Logging policy",
+    "uniform": "Uniform random",
+    "bc": "Behaviour cloning (sampled)",
+    "bc_greedy": "Behaviour cloning (greedy)",
+    "dqn": "Double DQN (no correction)",
+    "bcq": "Discrete BCQ (tau 0.3)",
+}
+
+
+def _r3_label(name: str) -> str:
+    if name.startswith("cql_"):
+        return f"Discrete CQL (alpha {name[4:]})"
+    return R3_LABELS.get(name, name)
+
+
+def _r1_section(study: dict[str, Any]) -> list[dict[str, Any]]:
+    base = study["variants"][0]
+    table = study["summary"][base]
+    k = study["settings"].get("k", 5)
+    rows = [
+        {
+            "policy": R1_LABELS.get(name, name),
+            "one_slot": _ci(row.get("one_slot")),
+            "softmax_k": _ci(row.get("softmax_k")),
+            "served_k": _ci(row.get("served_k")),
+        }
+        for name, row in table.items()
+    ]
+    learned = [n for n in ex.R1_METHODS if n in table]
+    best_one = max(learned, key=lambda n: table[n]["one_slot"]["value"])
+    best_served = max(learned, key=lambda n: table[n]["served_k"]["value"])
+    logging = table["logging"]["one_slot"]
+    cat = table["category"]["served_k"]
+    topk, ips = table["topk"], table["ips"]
+    text = (
+        "A softmax policy over the candidate pool, linear in nine observable features, trained from one-slot logs "
+        "of the logging policy with the exact propensities the exploration layer recorded. Four gradients: IPS, "
+        "self-normalised, doubly robust, and the Top-K correction of Chen et al. (WSDM 2019). Values are true "
+        "simulator values (clicks per request), not estimates.\n\n"
+        f"One slot: the best learned policy is the {R1_LABELS[best_one].lower()} at {table[best_one]['one_slot']['value']:.4f} "
+        f"against {logging['value']:.4f} for the logging policy that produced its data. "
+        f"Serving {k} slots through the store's exploration layer: {R1_LABELS[best_served].lower()} {table[best_served]['served_k']['value']:.4f}, "
+        f"the hand-written category ranker {cat['value']:.4f}. "
+        f"The Top-K correction against plain IPS: {topk['one_slot']['value']:.4f} against {ips['one_slot']['value']:.4f} in one slot, "
+        f"{topk['served_k']['value']:.4f} against {ips['served_k']['value']:.4f} when {k} slots are served by rank, and "
+        f"{topk['softmax_k']['value']:.4f} against {ips['softmax_k']['value']:.4f} when the {k} items are drawn from the softmax itself."
+    )
+    cells = [c for c in study["cells"] if c["variant"] == base]
+    weight_rows = []
+    for name in learned:
+        w = cells[0]["policies"][name]["training"]["weights"]
+        weight_rows.append(
+            {"policy": R1_LABELS[name], **w, "max_probability": cells[0]["policies"][name]["max_probability"]}
+        )
+    weight_cols = [
+        ("policy", "Gradient", "text"),
+        *[
+            (f, f.replace("_", " "), "number")
+            for f in cells[0]["policies"][learned[0]]["training"]["weights"]
+        ],
+        ("max_probability", "mean largest probability", "number"),
+    ]
+
+    ope = study["ope_summary"]
+    ope_rows = []
+    labels = {
+        "ope_one_slot:ips": "IPS (one slot)",
+        "ope_one_slot:snips": "SNIPS (one slot)",
+        "ope_one_slot:dr": "Doubly robust (one slot)",
+        "ope_served_k:slate_ips": f"Whole-slate IPS ({k} slots)",
+        "ope_served_k:slate_iips": f"Independent IPS ({k} slots)",
+        "ope_served_k:slate_pbm": f"Position-based IPS ({k} slots)",
+        "ope_served_k:slate_rips": f"Reward-interaction IPS ({k} slots)",
+        "ope_served_k:slate_cascade_dr": f"Cascade-DR ({k} slots)",
+    }
+    for key, label in labels.items():
+        if key in ope:
+            o = ope[key]
+            ope_rows.append(
+                {
+                    "estimator": label,
+                    "coverage": o["coverage"],
+                    "abs_error": o["mean_abs_error"],
+                    "ess": o["mean_ess_share"],
+                    "min_ess": o["min_ess_share"],
+                    "n": o["n"],
+                }
+            )
+    slate = ope.get("ope_served_k:slate_ips")
+    one = ope.get("ope_one_slot:ips")
+    ope_text = (
+        "Each learned policy is also estimated from a second, independent log, never from the log it was trained on. "
+        "Coverage is the share of (policy, seed, variant) cells whose 95% interval holds the true value. "
+        + (
+            f"One slot: IPS keeps {one['mean_ess_share']:.0%} of the log as effective sample on average (worst cell {one['min_ess_share']:.1%}). "
+            if one
+            else ""
+        )
+        + (
+            f"Whole slates: {slate['mean_ess_share']:.2%} on average, so the whole-slate estimate is an interval that covers almost anything; "
+            if slate
+            else ""
+        )
+        + "the position-marginal estimators keep a usable sample and carry their independence assumption, which the cascade, "
+        "single-choice and redundancy variants break."
+    )
+    sections = [
+        ld.section(
+            "r1",
+            "R1: off-policy policy gradient",
+            text,
+            [
+                ld.table(
+                    [
+                        ("policy", "Policy", "text"),
+                        ("one_slot", "True value, 1 slot", "ci"),
+                        ("softmax_k", f"True value, {k} slots drawn from the softmax", "ci"),
+                        ("served_k", f"True value, {k} slots by rank with exploration", "ci"),
+                    ],
+                    rows,
+                    caption=f"Simulated data, base variant, {_scale(study)}. 95% intervals over seeds.",
+                ),
+                ld.table(
+                    weight_cols,
+                    weight_rows,
+                    title="What was learned (seed 0)",
+                    caption="Weights of the linear softmax policy on its features.",
+                ),
+            ],
+        ),
+        ld.section(
+            "r1_ope",
+            "R1: what the logs say about the learned policies",
+            ope_text,
+            [
+                ld.table(
+                    [
+                        ("estimator", "Estimator", "text"),
+                        ("coverage", "Interval covers truth", "percent"),
+                        ("abs_error", "Mean absolute error", "number"),
+                        ("ess", "Mean effective sample share", "percent"),
+                        ("min_ess", "Worst effective sample share", "percent"),
+                        ("n", "Cells", "integer"),
+                    ],
+                    ope_rows,
+                    caption="Held-out logs with exact propensities. Simulated data.",
+                )
+            ],
+        ),
+    ]
+    if len(study["variants"]) > 1:
+        blocks = []
+        sentences = []
+        for key, label in (
+            ("one_slot", "true value in one slot"),
+            ("served_k", f"true value serving {k} slots"),
+        ):
+            blocks.append(ld.table(FLIP_COLUMNS, _flip_rows(study["flips"][key]), title=f"Order by {label}"))
+            sentences.append(_flip_sentence(study["flips"][key], label))
+        sections.append(
+            ld.section(
+                "r1_robust",
+                "R1 across simulator variants",
+                "The log is generated, the policies are trained and the truth is measured inside each variant. "
+                "With one slot the position-bias, cascade, single-choice and redundancy variants are the same world "
+                "as the base (the first slot is always examined), and the price-sensitivity variant changes carts and "
+                "purchases only, so with a click reward it is the base world too. In the first table only noisy "
+                "taste and drifting appeal are independent checks; in the second, every variant except price "
+                "sensitivity is. " + " ".join(sentences),
+                blocks,
+            )
+        )
+    return sections
+
+
+def _r3_table(study: dict[str, Any], variant: str) -> list[dict[str, Any]]:
+    cells = [c for c in study["cells"] if c["variant"] == variant]
+    rows = []
+    for name, row in study["summary"][variant].items():
+        per = [c["policies"][name] for c in cells]
+
+        def mean_of(path: str, per=per) -> dict[str, float] | None:
+            values = []
+            for p in per:
+                node: Any = p
+                for part in path.split("."):
+                    node = node.get(part) if isinstance(node, dict) else None
+                    if node is None:
+                        break
+                if node is not None:
+                    values.append(node)
+            return _ci(ex.t_interval(values)) if values else None
+
+        rows.append(
+            {
+                "policy": _r3_label(name),
+                "true": _ci(row["true"]),
+                "own": mean_of("own_value.value"),
+                "fqe": mean_of("estimates.fqe.value"),
+                "wpdis": mean_of("estimates.wpdis.value"),
+                "pdis": mean_of("estimates.pdis.value"),
+                "dr": mean_of("estimates.dr.value"),
+                "ess": float(sum(p["ess_share"] for p in per) / len(per)),
+                "rare": float(sum(p["mass_on_rare_actions"] for p in per) / len(per)),
+                "length": float(sum(p["length"]["value"] for p in per) / len(per)),
+            }
+        )
+    return rows
+
+
+R3_COLUMNS = [
+    ("policy", "Policy", "text"),
+    ("true", "True return (simulator)", "ci"),
+    ("own", "Its own Q-function says", "ci"),
+    ("fqe", "Fitted Q evaluation", "ci"),
+    ("wpdis", "Weighted per-decision IS", "ci"),
+    ("pdis", "Per-decision IS", "ci"),
+    ("dr", "Sequential doubly robust", "ci"),
+    ("ess", "Effective sample share", "percent"),
+    ("rare", "Probability on rarely logged actions", "percent"),
+    ("length", "Requests per session", "number"),
+]
+
+
+def _r3_findings(study: dict[str, Any], variant: str) -> list[str]:
+    table = study["summary"][variant]
+    cells = [c for c in study["cells"] if c["variant"] == variant]
+    out = []
+    logging = table["logging"]["true"]
+    learned = [n for n in table if n not in ("logging", "uniform")]
+    best = max(learned, key=lambda n: table[n]["true"]["value"])
+    out.append(
+        f"Best learned policy: {_r3_label(best)} at {table[best]['true']['value']:.4f} "
+        f"[{table[best]['true']['ci_low']:.4f}, {table[best]['true']['ci_high']:.4f}] clicks per session; the logging policy earns "
+        f"{logging['value']:.4f} [{logging['ci_low']:.4f}, {logging['ci_high']:.4f}] and greedy behaviour cloning "
+        f"{table['bc_greedy']['true']['value']:.4f}."
+    )
+    own = study.get("own_value_error", {})
+    if own:
+        worst = max(own, key=lambda n: abs(own[n]["mean_error"]))
+        out.append(
+            "Own-Q claims against the truth, mean error over cells: "
+            + ", ".join(f"{_r3_label(n)} {own[n]['mean_error']:+.3f}" for n in own)
+            + f". The largest is {_r3_label(worst)}."
+        )
+        if any(n.startswith("cql_") for n in own):
+            out.append(
+                "The CQL numbers are not a slip: its penalty (log-sum-exp of Q minus Q of the logged action) is the "
+                "cross-entropy of a behaviour-cloning classifier, it fixes the gaps between actions but not the "
+                "level, and with clicks worth at most 1 the Bellman term is too small to hold the level down once "
+                "alpha reaches 1. Conservative about which action to take, not about how much it is worth."
+            )
+    ess = {n: sum(c["policies"][n]["ess_share"] for c in cells) / len(cells) for n in learned}
+    low = min(ess, key=lambda n: ess[n])
+    out.append(
+        f"Importance sampling keeps {ess[low]:.1%} of the sessions as effective sample for {_r3_label(low)} "
+        f"and {ess['bc']:.0%} for sampled behaviour cloning: the further a policy moves from the log, the less the log can say about it."
+    )
+    return out
+
+
+def _r3_sections(results_dir: Path | None) -> list[dict[str, Any]]:
+    sections = []
+    studies = {name: ex.load_result(f"r3_{name}", results_dir) for name in ("broad", "narrow")}
+    intro = (
+        "One recommendation slot per request, whole sessions: a shopper has a patience budget, repeated categories "
+        "bore them, a click buys patience, and they leave when it runs out. The state is what a policy can observe "
+        "(the history, the candidates, how often it has shown each category in this session, the step, the clicks "
+        "so far). Policies are trained on a log of the logging policy and then valued four ways. Only the first "
+        "column is the truth: Monte Carlo sessions in the simulator. The second is what the trained Q-function "
+        "claims about its own policy, shown because it is the number one is tempted to believe. Fitted Q evaluation "
+        "and the importance-sampling estimators use a second, held-out log, split in two so the Q-model of the "
+        "doubly robust estimator never sees the sessions it corrects. Every learned policy keeps 5% uniform "
+        "exploration, so every action has a known propensity."
+    )
+    first = True
+    for name, study in studies.items():
+        if study is None:
+            continue
+        base = study["variants"][0]
+        log_info = study["cells"][0]["log"]
+        what = (
+            "The logging policy explores widely (rank temperature 3, uniform floor 0.2): every candidate is shown often."
+            if name == "broad"
+            else "The logging policy is close to greedy (rank temperature 0.5, uniform floor 0.02): most candidates are almost never shown. This is the failure case."
+        )
+        findings = _r3_findings(study, base)
+        sections.append(
+            ld.section(
+                f"r3_{name}",
+                f"R3: offline RL from a {name} log",
+                (intro + "\n\n" if first else "")
+                + what
+                + f" Log: {log_info['episodes']:,} sessions, {log_info['transitions']:,} requests, {log_info['mean_length']:.2f} requests per session.\n\n"
+                + " ".join(findings),
+                [
+                    ld.table(
+                        R3_COLUMNS,
+                        _r3_table(study, base),
+                        caption=f"Simulated data, base variant, {_scale(study)}. Intervals over seeds.",
+                    )
+                ],
+            )
+        )
+        first = False
+        if len(study["variants"]) > 1:
+            sections.append(
+                ld.section(
+                    f"r3_{name}_robust",
+                    f"R3 ({name} log) across simulator variants",
+                    _flip_sentence(study["flips"]["true"], "true return"),
+                    [ld.table(FLIP_COLUMNS, _flip_rows(study["flips"]["true"]))],
+                )
+            )
+    if studies["broad"] is not None:
+        est = studies["broad"]["estimator_summary"]
+        rows = []
+        for key, v in est.items():
+            policy, name = key.split(":")
+            rows.append(
+                {
+                    "policy": _r3_label(policy),
+                    "estimator": name,
+                    "mean_error": v["mean_error"],
+                    "abs_error": v["mean_abs_error"],
+                    "coverage": v["coverage"],
+                    "ess": v["mean_ess_share"],
+                }
+            )
+        sections.append(
+            ld.section(
+                "r3_estimators",
+                "R3: how far each estimator is from the truth",
+                "All cells of the broad-log study (every variant and seed). Mean error is estimate minus true return. "
+                "A 95% interval that covers the truth much less often than 95% of the time is an estimator that is "
+                "confidently wrong.",
+                [
+                    ld.table(
+                        [
+                            ("policy", "Policy", "text"),
+                            ("estimator", "Estimator", "text"),
+                            ("mean_error", "Mean error", "number"),
+                            ("abs_error", "Mean absolute error", "number"),
+                            ("coverage", "Interval covers truth", "percent"),
+                            ("ess", "Effective sample share", "percent"),
+                        ],
+                        rows,
+                    )
+                ],
+            )
+        )
+    return sections
+
+
+def build_rl(out_dir: Path | None = None, results_dir: Path | None = None) -> Path | None:
+    r1 = ex.load_result("r1", results_dir)
+    r3 = ex.load_result("r3_broad", results_dir)
+    if r1 is None and r3 is None:
+        return None
+    sections: list[dict[str, Any]] = []
+    bits = []
+    if r1 is not None:
+        sections += _r1_section(r1)
+        t = r1["summary"][r1["variants"][0]]
+        best = max((n for n in ex.R1_METHODS if n in t), key=lambda n: t[n]["served_k"]["value"])
+        bits.append(
+            f"R1: the best policy-gradient policy serves {t[best]['served_k']['value']:.4f} clicks per request against "
+            f"{t['category']['served_k']['value']:.4f} for a hand-written category ranker and {t['logging']['served_k']['value']:.4f} for the logging policy ({_scale(r1)})."
+        )
+    r3_sections = _r3_sections(results_dir)
+    sections += r3_sections
+    if r3 is not None:
+        t = r3["summary"][r3["variants"][0]]
+        learned = [n for n in t if n not in ("logging", "uniform")]
+        best = max(learned, key=lambda n: t[n]["true"]["value"])
+        bits.append(
+            f"R3: from a broad log the best offline policy is {_r3_label(best)} at {t[best]['true']['value']:.4f} clicks per session "
+            f"against {t['logging']['true']['value']:.4f} for the logging policy ({_scale(r3)})."
+        )
+    sections.append(
+        ld.section(
+            "r4",
+            "R4: Decision Transformer",
+            "Not built. It was a stretch goal conditional on R1 to R3 being finished at full scale, and they are "
+            "finished at laptop scale only. The formulation that was checked against the paper (Chen et al., NeurIPS "
+            "2021): tokens (return-to-go, state, action) per step with a learned step embedding, cross-entropy on the "
+            "action predicted from the state token, and at test time a target return that is reduced by each reward.",
+            [],
+        )
+    )
+    sections.append(
+        ld.section(
+            "rules",
+            "How these numbers were kept honest",
+            "A policy is never valued by the model that trained it: the truth is a simulator rollout, and estimates "
+            "come from separately fitted models on logs the policy was not trained on. Everything is repeated over "
+            "seeds and over simulator variants that each change one assumption about shoppers. The world is a model "
+            "fitted on the real catalog and real histories; its behaviour is assumed. See docs/rl.md for what this "
+            "did and did not buy.",
+            [],
+        )
+    )
+    return ld.write_doc("rl", "Reinforcement learning", " ".join(bits), sections, out_dir=out_dir)
+
+
+BUILDERS = {"presets": build_presets, "rl": build_rl}
