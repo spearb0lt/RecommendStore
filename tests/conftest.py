@@ -9,6 +9,7 @@ behaviour and not just shapes.
 from __future__ import annotations
 
 import os
+import re
 
 import pytest
 
@@ -17,6 +18,32 @@ os.environ["RECO_TRACKING"] = "0"
 
 from reco.data.store import Dataset
 from reco.data.synthetic import make_catalog_frames, make_dataset
+
+_TRAIN_MODULE = re.compile(r"^pytestmark\s*=.*\bpytest\.mark\.train\b", re.MULTILINE)
+
+
+def pytest_ignore_collect(collection_path, config):
+    """Do not import a test file marked `train` as a whole when the `-m` expression leaves every one
+    of its tests out. Such a file imports torch at the top, and on this machine the CUDA build of
+    torch commits about 4 GB just by being imported (CLAUDE.md, machine constraints), which a
+    `-m "not train"` run would otherwise pay for tests it then deselects."""
+    expression = config.option.markexpr
+    if not expression or collection_path.suffix != ".py" or not collection_path.name.startswith("test_"):
+        return None
+    try:
+        from _pytest.mark.expression import Expression
+
+        compiled = Expression.compile(expression)
+        # whatever other marks a test of the file carries: none of them, or all of them
+        selected = any(
+            compiled.evaluate(lambda name, marks=marks, **_: name in marks)
+            for marks in ({"train"}, {"train", "slow", "db"})
+        )
+        if selected or not _TRAIN_MODULE.search(collection_path.read_text(encoding="utf-8")):
+            return None
+    except Exception:
+        return None  # when in doubt, collect
+    return True
 
 
 @pytest.fixture(scope="session")

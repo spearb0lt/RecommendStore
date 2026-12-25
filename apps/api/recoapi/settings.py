@@ -34,6 +34,14 @@ class Settings(BaseSettings):
     auth_rate_limit_per_minute: int = 12
     assistant_rate_limit_per_minute: int = 10  # assistant turns per visitor: each one costs model calls
     llm_test_rate_limit_per_minute: int = 3  # provider health checks per visitor
+    # Local MLOps profile only. Empty = no stream: events go to the database and nowhere else.
+    reco_kafka_bootstrap: str = ""  # e.g. 127.0.0.1:9092 (the `streaming` Compose profile)
+    # Model registry, same profile. Empty = the config files alone decide champion and challenger.
+    reco_registry_uri: str = ""  # `local` = the project's MLflow store (artifacts/mlflow.db), or a URI
+    # Tracing, same profile. Empty = no tracing. The standard OpenTelemetry variable names.
+    otel_exporter_otlp_endpoint: str = ""  # e.g. http://127.0.0.1:4318 (the `observability` profile)
+    otel_service_name: str = "recommendstore-api"
+    otel_traces_sample_rate: float = Field(default=1.0, ge=0.0, le=1.0)
 
     @property
     def live(self) -> bool:

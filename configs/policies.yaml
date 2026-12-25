@@ -66,8 +66,57 @@ policies:
     family: latent
     description: Matrix factorisation for implicit feedback. A new shopper's vector is solved in closed form from their history. Hu et al., 2008.
     retrievers: [als]
+  bpr:
+    name: BPR
+    family: latent
+    description: Item vectors trained with the pairwise Bayesian personalised ranking loss. The shopper is the mean of the vectors of what they bought, so no per-user vector is stored. Rendle et al., 2009.
+    retrievers: [bpr]
+  multvae:
+    name: Mult-VAE
+    family: latent
+    description: A variational autoencoder that reads the shopper's whole purchase vector and reconstructs it with a multinomial likelihood. Liang et al., 2018.
+    retrievers: [multvae]
+  lightgcn:
+    name: LightGCN
+    family: graph
+    description: Item vectors smoothed over the user-item graph. This variant keeps no user vectors, so the shopper is a degree-weighted sum of their items. After He et al., 2020.
+    retrievers: [lightgcn]
+
+  # ---------------------------------------------------------------- sequential and two-tower
+  # Trained with PyTorch, served as ONNX encoders plus an item matrix. Listed as not loaded until
+  # the artifact is in artifacts/models.
+  gru4rec:
+    name: GRU4Rec
+    family: sequential
+    description: A recurrent network reads the purchase history in order and predicts the next item. Hidasi et al., 2016.
+    retrievers: [gru4rec]
+  sasrec:
+    name: SASRec
+    family: sequential
+    description: A causal Transformer over the purchase history, trained with full cross-entropy over the catalog. Kang & McAuley, 2018.
+    retrievers: [sasrec]
+  sasrec_sampled:
+    name: SASRec, sampled softmax
+    family: sequential
+    description: The same Transformer trained with cross-entropy over the target and 2,048 uniformly sampled negatives shared by the batch, which is what a catalog too large for full cross-entropy needs.
+    retrievers: [sasrec_sampled]
+  sasrec_gbce:
+    name: SASRec, gBCE
+    family: sequential
+    description: The same Transformer trained with generalised binary cross-entropy, which corrects the overconfidence that negative sampling causes. Petrov & Macdonald, 2023.
+    retrievers: [sasrec_gbce]
+  twotower:
+    name: Two-tower
+    family: two-tower
+    description: A history tower and an item tower trained with in-batch softmax and a logQ correction. The item tower reads the product text, so items with no purchases still get a vector. Yi et al., 2019.
+    retrievers: [twotower]
 
   # ---------------------------------------------------------------- content
+  text_similar:
+    name: Similar by description
+    family: content
+    description: Nearest neighbours of the shopper's recent items in a sentence embedding of the product text, the most recent item counting most. It needs no interactions, so it reaches items nobody has bought yet. Reimers & Gurevych, 2019.
+    retrievers: [text_emb]
   new_noteworthy:
     name: New and noteworthy
     family: content
@@ -77,10 +126,53 @@ policies:
     fallback: null
 
   # ---------------------------------------------------------------- pipelines (the surface defaults)
+  # The full pipeline of PLAN.md section 7: candidates from every retriever, a learned ranker, a
+  # re-ranker, exploration. The retriever list repeats the ranker's sources with the same `n`
+  # (artifacts/models/ltr/model.json): the ranker's features were learned on lists of that length.
+  # The ranker does not read the weights (its own merged-score feature is unweighted). They decide
+  # the order only where no ranker runs: in `for_you_plain`, and wherever the ranker's artifact is
+  # not published. They are set by hand from the single-model results, not tuned.
   for_you:
-    name: For you (hybrid)
+    name: For you (full pipeline)
     family: pipeline
-    description: Several retrievers merged by weighted reciprocal rank fusion, then diversified by category and brand.
+    description: Fourteen retrievers propose candidates, a LightGBM LambdaMART ranker re-scores them with item, history and retrieval features, and the list is then diversified by category and brand. Burges, 2010.
+    retrievers: &sources
+      - {model: rp3beta, weight: 1.0, n: 150}
+      - {model: ease, weight: 1.0, n: 150}
+      - {model: itemknn, weight: 0.7, n: 100}
+      - {model: copurchase, weight: 0.4, n: 100}
+      - {model: als, weight: 0.7, n: 100}
+      - {model: sasrec, weight: 1.0, n: 150}
+      - {model: gru4rec, weight: 0.8, n: 100}
+      - {model: twotower, weight: 0.8, n: 150}
+      - {model: multvae, weight: 0.6, n: 100}
+      - {model: bpr, weight: 0.5, n: 100}
+      - {model: lightgcn, weight: 0.5, n: 100}
+      - {model: text_emb, weight: 0.3, n: 100}
+      - {model: trending, weight: 0.4, n: 50}
+      - {model: popular, weight: 0.2, n: 50}
+    ranker: ltr
+    rerankers: [diversify, preset]
+    fallback: for_you_lite
+  for_you_compact:
+    name: For you (compact pipeline)
+    family: pipeline
+    description: The same pipeline on a memory budget. Seven classical retrievers, a LambdaMART ranker trained on exactly those seven and without the text vectors, then diversity. It holds no neural model, so it fits a 512 MB host; it is the default of the live profile.
+    retrievers:
+      - {model: rp3beta, weight: 1.0, n: 150}
+      - {model: ease, weight: 1.0, n: 150}
+      - {model: itemknn, weight: 0.7, n: 100}
+      - {model: copurchase, weight: 0.4, n: 100}
+      - {model: als, weight: 0.7, n: 100}
+      - {model: trending, weight: 0.4, n: 50}
+      - {model: popular, weight: 0.2, n: 50}
+    ranker: ltr_lite
+    rerankers: [diversify, preset]
+    fallback: for_you_lite
+  for_you_lite:
+    name: For you (classical hybrid)
+    family: pipeline
+    description: Five classical retrievers merged by weighted reciprocal rank fusion, then diversified by category and brand. No neural model and no learned ranker, so it needs a fraction of the memory of the full pipeline.
     retrievers: &hybrid
       - {model: rp3beta, weight: 1.0}
       - {model: ease, weight: 1.0}
@@ -89,49 +181,68 @@ policies:
       - {model: trending, weight: 0.4}
     rerankers: [diversify, preset]
 
-  # ---------------------------------------------------------------- the hybrid under other re-rankers
-  # Same candidates, a different final step, so the Lab's side-by-side shows what each one changes.
+  # ---------------------------------------------------------------- the pipeline, one stage at a time
+  # Same candidates, one more stage per step (the ablation table reads these), and then the ranked
+  # list under each re-ranker, so the Lab's side-by-side shows what each one changes.
   for_you_plain:
-    name: Hybrid, no re-ranking
+    name: Merged retrievers, no ranker
     family: rerank
-    description: The merged candidates in relevance order. The reference point for every re-ranker below.
-    retrievers: *hybrid
+    description: The fourteen candidate lists merged by weighted reciprocal rank fusion, in that order. The weights are set by hand. The reference point for the learned ranker.
+    retrievers: *sources
     rerankers: [preset]
+  for_you_ranked:
+    name: Ranker, no re-ranking
+    family: rerank
+    description: The merged candidates in the learned ranker's order. The reference point for every re-ranker below.
+    retrievers: *sources
+    ranker: ltr
+    rerankers: [preset]
+    fallback: for_you_lite
   for_you_mmr:
-    name: Hybrid + MMR
+    name: Ranker + MMR
     family: rerank
     description: Maximal marginal relevance. Each pick trades relevance against similarity to what is already in the list. Carbonell & Goldstein, 1998.
-    retrievers: *hybrid
+    retrievers: *sources
+    ranker: ltr
     rerankers: [mmr, preset]
     params: {mmr_lambda: 0.7}
+    fallback: for_you_lite
   for_you_dpp:
-    name: Hybrid + DPP
+    name: Ranker + DPP
     family: rerank
     description: A determinantal point process picks a set that is relevant and spread out, by greedy MAP inference. Chen et al., 2018.
-    retrievers: *hybrid
+    retrievers: *sources
+    ranker: ltr
     rerankers: [dpp, preset]
     params: {dpp_theta: 2.0}
+    fallback: for_you_lite
   for_you_calibrated:
-    name: Hybrid + calibration
+    name: Ranker + calibration
     family: rerank
     description: The list's category mix is pulled toward the mix of the shopper's own history. Steck, 2018.
-    retrievers: *hybrid
+    retrievers: *sources
+    ranker: ltr
     rerankers: [calibrate, preset]
     params: {calibration_lambda: 0.5}
+    fallback: for_you_lite
   for_you_exposure:
-    name: Hybrid + exposure cap
+    name: Ranker + exposure cap
     family: rerank
     description: The most popular tenth of the catalog may take at most half of the exposure in a list. After Singh & Joachims, 2018.
-    retrievers: *hybrid
+    retrievers: *sources
+    ranker: ltr
     rerankers: [exposure_cap, preset]
     params: {head_exposure_cap: 0.5, head_quantile: 0.9}
+    fallback: for_you_lite
   for_you_rules:
-    name: Hybrid + business rules
+    name: Ranker + business rules
     family: rerank
     description: Merchandising rules on top of relevance. At most one item per brand in a list.
-    retrievers: *hybrid
+    retrievers: *sources
+    ranker: ltr
     rerankers: [business_rules, preset]
     params: {max_per_brand: 1}
+    fallback: for_you_lite
   similar:
     name: Similar items
     family: pipeline
@@ -154,10 +265,12 @@ policies:
   next_item:
     name: Next item
     family: pipeline
-    description: What shoppers go on to buy after these items. Served by recency-weighted neighbours until the sequential models are trained.
+    description: What shoppers go on to buy after these items. Two sequential models (a self-attention network and a recurrent one) read the order of the items; item-to-item neighbours and co-purchases back them up.
     retrievers:
-      - {model: rp3beta, weight: 1.0}
-      - {model: copurchase, weight: 0.5}
+      - {model: sasrec, weight: 1.0}
+      - {model: gru4rec, weight: 0.6}
+      - {model: rp3beta, weight: 0.6}
+      - {model: copurchase, weight: 0.3}
     rerankers: [diversify, preset]
 
   # ---------------------------------------------------------------- neural ranker, simulated (never a surface default)
@@ -181,16 +294,13 @@ policies:
   for_you_llm:
     name: For you + LLM re-rank
     family: llm
-    description: The hybrid pipeline with a language model re-ordering the top 20 candidates. The model runs only when the session's LLM mode is full; otherwise this is identical to For you. One model call per request, so it is slower and is never a surface default.
-    retrievers:
-      - {model: rp3beta, weight: 1.0}
-      - {model: ease, weight: 1.0}
-      - {model: itemknn, weight: 0.7}
-      - {model: als, weight: 0.7}
-      - {model: trending, weight: 0.4}
+    description: The full pipeline with a language model re-ordering the top 20 candidates. The model runs only when the session's LLM mode is full; otherwise this is identical to For you. One model call per request, so it is slower and is never a surface default.
+    retrievers: *sources
+    ranker: ltr
     rerankers: [diversify, preset, llm]
     fallback: for_you
 
+# Surface defaults. `profiles` below lays a deployment's own choices over them (RECO_PROFILE).
 surfaces:
   home_for_you: for_you
   home_because_viewed: similar
@@ -210,3 +320,22 @@ surfaces:
   order_next: next_item
   search_rerank: for_you
   empty_state: trending
+
+# The live demo runs on a host with 512 MB of memory (PLAN.md 10.5: under 450 MB resident with the
+# default policy set loaded). The full pipeline needs about 1.2 GB with its neural retrievers, so
+# the live profile serves the compact one, and `next_item` there runs on the classical retrievers
+# alone when the sequential models are not published to that host. Measured with
+# `reco ops measure-profile --profile live`; see docs/mlops.md.
+profiles:
+  live:
+    # The artifacts published to the live host. A model that is not listed is absent there, whatever
+    # is on the disk: a policy that needs it degrades or falls back, exactly as the engine does for
+    # any missing artifact. No neural retriever and no text vectors are listed.
+    models:
+      [popular, trending, random, category_popular, category_affinity, copurchase, complement,
+       itemknn, rp3beta, ease, als, ltr_lite]
+    surfaces:
+      home_for_you: for_you_compact
+      listing_recommended: for_you_compact
+      cart_shipping_filler: for_you_compact
+      search_rerank: for_you_compact

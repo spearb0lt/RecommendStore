@@ -10,6 +10,8 @@ the Lab swap the policy behind a rail without the rail knowing.
 
 from __future__ import annotations
 
+import hashlib
+import json
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Literal
@@ -50,6 +52,24 @@ class PolicySpec:
     @property
     def models(self) -> tuple[str, ...]:
         return tuple(r.model for r in self.retrievers) + ((self.ranker,) if self.ranker else ())
+
+    def config(self) -> dict[str, Any]:
+        """Everything that decides what this policy serves, as plain data. Stored with the policy's
+        logged decisions (table `policies`) and registered in the model registry."""
+        return {
+            "retrievers": [{"model": r.model, "weight": r.weight, "n": r.n} for r in self.retrievers],
+            "ranker": self.ranker,
+            "rerankers": list(self.rerankers),
+            "params": dict(self.params),  # re-ranker settings: two policies may differ in these alone
+            "exploration": self.explore.to_json(),
+            "fallback": self.fallback,
+            "trained_on": self.trained_on,
+        }
+
+    def config_hash(self) -> str:
+        """Sixteen hex digits that change whenever `config()` does."""
+        encoded = json.dumps(self.config(), sort_keys=True).encode()
+        return hashlib.blake2b(encoded, digest_size=8).hexdigest()
 
 
 @dataclass(frozen=True)
@@ -184,6 +204,8 @@ SURFACES: dict[str, SurfaceSpec] = {
 class PolicyBook:
     policies: dict[str, PolicySpec]
     defaults: dict[str, str]  # surface -> policy id
+    # The models the chosen deployment profile publishes; None = every saved model may load.
+    published: frozenset[str] | None = None
 
     def default_for(self, surface: str) -> str:
         return self.defaults.get(surface) or SURFACES[surface].default_policy
@@ -192,7 +214,9 @@ class PolicyBook:
         return self.policies.get(policy_id)
 
 
-def parse_policies(doc: dict[str, Any]) -> PolicyBook:
+def parse_policies(doc: dict[str, Any], profile: str | None = None) -> PolicyBook:
+    """`profile` picks the surface defaults of one deployment: `profiles.<name>.surfaces` in the
+    config is laid over `surfaces`. Every profile in the file is checked, whichever one is asked for."""
     base_explore = doc.get("exploration", {}) or {}
     policies: dict[str, PolicySpec] = {}
     for pid, p in (doc.get("policies") or {}).items():
@@ -220,11 +244,26 @@ def parse_policies(doc: dict[str, Any]) -> PolicyBook:
             params=dict(p.get("params") or {}),
         )
     defaults = dict(doc.get("surfaces") or {})
-    for surface, pid in defaults.items():
-        if surface not in SURFACES:
-            raise ValueError(f"unknown surface in policy config: {surface}")
-        if pid not in policies:
-            raise ValueError(f"surface {surface} points at unknown policy {pid}")
+    profiles = {
+        str(name): dict((body or {}).get("surfaces") or {})
+        for name, body in (doc.get("profiles") or {}).items()
+    }
+    for where, mapping in [("", defaults)] + [(f"profile {n}: ", m) for n, m in profiles.items()]:
+        for surface, pid in mapping.items():
+            if surface not in SURFACES:
+                raise ValueError(f"{where}unknown surface in policy config: {surface}")
+            if pid not in policies:
+                raise ValueError(f"{where}surface {surface} points at unknown policy {pid}")
+    defaults.update(profiles.get(profile or "", {}))
+    published: frozenset[str] | None = None
+    for name, body in (doc.get("profiles") or {}).items():
+        listed = (body or {}).get("models")
+        if listed is None:
+            continue
+        if not isinstance(listed, list) or not all(isinstance(m, str) for m in listed):
+            raise ValueError(f"profile {name}: `models` must be a list of model names")
+        if str(name) == (profile or ""):
+            published = frozenset(listed)
     for pid, p in policies.items():
         if p.fallback and p.fallback not in policies:
             raise ValueError(f"policy {pid}: unknown fallback {p.fallback}")
@@ -233,9 +272,9 @@ def parse_policies(doc: dict[str, Any]) -> PolicyBook:
             raise ValueError(
                 f"surface {s.id}: default policy {defaults.get(s.id, s.default_policy)} is not defined"
             )
-    return PolicyBook(policies=policies, defaults=defaults)
+    return PolicyBook(policies=policies, defaults=defaults, published=published)
 
 
-def load_policies(path: Path | None = None) -> PolicyBook:
+def load_policies(path: Path | None = None, profile: str | None = None) -> PolicyBook:
     path = Path(path or config.CONFIGS / "policies.yaml")
-    return parse_policies(yaml.safe_load(path.read_text(encoding="utf-8")) or {})
+    return parse_policies(yaml.safe_load(path.read_text(encoding="utf-8")) or {}, profile)

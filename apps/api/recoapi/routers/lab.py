@@ -15,7 +15,7 @@ from reco.serving.engine import RecContext
 from reco.serving.policy import SURFACES
 from recoapi import schemas as S
 from recoapi.deps import Db, Me, State, rate_limit
-from recoapi.services import bandit, experiments, llm, monitors, recs
+from recoapi.services import bandit, experiments, llm, monitors, recs, registry
 from recoapi.services.shopper import load_shopper
 from recoapi.state import AppState
 
@@ -41,6 +41,10 @@ DOC_KINDS = {
     "drift",
     "loadtest",
     "monitors",
+    # the local MLOps profile: `registry` is what this gateway resolved (computed when asked for);
+    # `pipeline` is written by `reco stream report` (event stream, lake, dbt models, feature store)
+    "registry",
+    "pipeline",
 }
 HEADLINE = ("ndcg@10", "recall@10", "recall@50", "coverage@10")
 
@@ -186,6 +190,8 @@ def lab_doc(kind: str, state: State, db: Db):
         return {"kind": "health", "generated_at": datetime.now(UTC), "data": health_doc(state)}
     if kind == "monitors":
         return {"kind": "monitors", "generated_at": datetime.now(UTC), "data": monitors.lab_doc(db, state)}
+    if kind == "registry":
+        return {"kind": "registry", "generated_at": datetime.now(UTC), "data": registry.lab_doc(state)}
     doc = _read_json(state, f"{kind}.json")
     if doc is None:
         raise HTTPException(404, "This document has not been generated yet.")

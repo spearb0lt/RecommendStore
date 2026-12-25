@@ -24,10 +24,12 @@ from reco.models.base import HistoryBatch, Recommender
 from reco.rank.candidates import clean as _clean
 from reco.rank.candidates import rrf_merge as _rrf_merge
 from reco.rank.candidates import top_n as _top_n
+from reco.rerank.diversity import USES_VECTORS
 from reco.rerank.rules import NOTES as RERANK_NOTES
 from reco.rerank.rules import PRESETS, RERANKERS
 from reco.serving.catalog import Catalog
 from reco.serving.policy import SURFACES, PolicyBook, PolicySpec, SurfaceSpec
+from reco.serving.tracing import annotate, span
 
 MAX_SEED = 50
 RECENT_ANCHORS = 3  # the home bundle block is anchored on this many of the shopper's latest items
@@ -98,8 +100,11 @@ class ModelStore:
 
     RECHECK_SECONDS = 30.0
 
-    def __init__(self, root: Path | None = None) -> None:
+    def __init__(self, root: Path | None = None, only: frozenset[str] | set[str] | None = None) -> None:
+        """`only` names the models this deployment publishes: anything else is treated as absent
+        even when its artifact is on the disk. None means every saved model may load."""
         self.root = Path(root or config.ARTIFACTS / "models")
+        self.only = None if only is None else frozenset(only)
         self._models: dict[str, Recommender] = {}
         self._missing: dict[str, float] = {}
 
@@ -110,6 +115,8 @@ class ModelStore:
     def has(self, name: str) -> bool:
         if name in self._models:
             return True
+        if self.only is not None and name not in self.only:
+            return False
         checked = self._missing.get(name)
         if checked is not None and time.monotonic() - checked < self.RECHECK_SECONDS:
             return False
@@ -323,19 +330,52 @@ class Engine:
         return ids, sc, lists
 
     def _ranker(self, policy: PolicySpec) -> Recommender | None:
-        """The policy's learned ranker, bound to this engine's models, when its artifact is loaded."""
+        """The policy's learned ranker, bound to this engine's models, when its artifact is loaded
+        and every retriever it was trained on is loaded too. A ranker's features describe where an
+        item stands in each of those lists; with a list missing it would score inputs it never saw
+        in training, so the policy serves its merged order instead and says so."""
         if not policy.ranker or not self.models.has(policy.ranker):
             return None
         ranker = self.model(policy.ranker)
         if ranker is None or not hasattr(ranker, "rank"):
             return None
+        if self._ranker_gaps(ranker):
+            return None
         if getattr(ranker, "_lookup", None) is None:
             ranker.bind(self.models.get)  # type: ignore[attr-defined]
         return ranker
 
+    def _ranker_gaps(self, ranker: Recommender) -> list[str]:
+        """Retrievers (and the text vectors) a learned ranker was trained on that are not loaded."""
+        needed = list(getattr(ranker, "source_names", ()))
+        text = getattr(ranker, "params", {}).get("text_model")
+        if text and text not in needed:
+            needed.append(text)
+        return [name for name in needed if not self.models.has(name)]
+
     # ------------------------------------------------------------------ the request
 
     def recommend(self, ctx: RecContext) -> Slate:
+        """One slate. With tracing configured (reco/serving/tracing.py) the request is one span with
+        a child per stage; without it the wrappers do nothing."""
+        with span(
+            "reco.recommend", **{"reco.surface": ctx.surface, "reco.requested_policy": ctx.policy_id}
+        ) as sp:
+            slate = self._recommend(ctx)
+            annotate(
+                sp,
+                **{
+                    "reco.policy": slate.policy.id,
+                    "reco.items": len(slate.items),
+                    "reco.fallback_used": slate.fallback_used,
+                    "reco.request_id": slate.request_id,
+                    # the engine's own high-resolution timing: span clocks are coarse on Windows
+                    "reco.latency_ms": round(slate.latency_ms, 3),
+                },
+            )
+            return slate
+
+    def _recommend(self, ctx: RecContext) -> Slate:
         t0 = time.perf_counter()
         spec = SURFACES[ctx.surface]
         k = int(ctx.k or spec.k)
@@ -366,11 +406,18 @@ class Engine:
         missing = self.missing_models(policy.id)
         if missing:
             notes.append(f"running without {', '.join(missing)} (not loaded on this deployment)")
+        if policy.ranker and policy.ranker not in missing and self._ranker(policy) is None:
+            notes.append(
+                f"{policy.ranker} is loaded but not used: it needs every retriever it was trained on; "
+                "the merged order is served"
+            )
 
         explore = spec.explore or policy.explore
         eligible = self._eligible(spec, ctx, seed)
         pool_target = explore.pool_size(k, int(eligible.sum()))
-        ids, scores, lists = self._score_policy(policy, seed, eligible, ctx, pool_target)
+        with span("reco.retrieve", **{"reco.retrievers": len(policy.retrievers)}) as sp:
+            ids, scores, lists = self._score_policy(policy, seed, eligible, ctx, pool_target)
+            annotate(sp, **{"reco.candidates": len(ids), "reco.lists": len(lists)})
         per_model = {
             name: {int(i): (float(sc), rank) for rank, (i, sc) in enumerate(zip(top, vals, strict=True))}
             for name, (top, vals) in lists.items()
@@ -380,9 +427,10 @@ class Engine:
         retrieval_score = {int(i): float(v) for i, v in zip(ids, scores, strict=True)}
         ranker = self._ranker(policy) if len(ids) else None
         if ranker is not None:
-            ranked = ranker.rank(np.asarray(seed, dtype=np.int64), ids, lists)  # type: ignore[attr-defined]
-            order = np.lexsort((ids, -ranked))
-            ids, scores = ids[order], ranked[order]
+            with span("reco.rank", **{"reco.ranker": policy.ranker, "reco.candidates": len(ids)}):
+                ranked = ranker.rank(np.asarray(seed, dtype=np.int64), ids, lists)  # type: ignore[attr-defined]
+                order = np.lexsort((ids, -ranked))
+                ids, scores = ids[order], ranked[order]
         prior_note = None
         if ctx.candidate_prior is not None and ctx.candidates is not None:
             ids, scores, prior_note = self._blend_text_prior(ids, scores, ctx)
@@ -403,8 +451,8 @@ class Engine:
             f_ids = f_ids[: pool_target - len(ids)]
             if len(f_ids):
                 floor = float(scores.min()) if len(scores) else 0.0
-                span = float(scores.max() - scores.min()) if len(scores) > 1 else 1.0
-                step = max(span, 1e-6) * 0.01
+                spread = float(scores.max() - scores.min()) if len(scores) > 1 else 1.0
+                step = max(spread, 1e-6) * 0.01
                 f_scores = floor - step * (1 + np.arange(len(f_ids)))
                 for i in f_ids:
                     fb_from[int(i)] = fb.id
@@ -426,34 +474,37 @@ class Engine:
             "history": ctx.history,
             "seed_items": seed,
             "surface": ctx.surface,
-            "vectors": self._item_vectors(),
+            "vectors": self._item_vectors() if USES_VECTORS.intersection(policy.rerankers) else None,
         }
         applied: list[str] = []
-        for name in policy.rerankers:
-            if name == "preset" and not ctx.reward_preset:
-                continue
-            fn = RERANKERS.get(name)
-            if fn is None:
-                continue
-            ids, scores = fn(ids, scores, self.catalog, rr_ctx)
-            applied.append(name)
-        if ctx.reward_preset and "preset" not in policy.rerankers and ctx.reward_preset in PRESETS:
-            ids, scores = RERANKERS["preset"](ids, scores, self.catalog, rr_ctx)
-            applied.append("preset")
-        if spec.scope == "substitute" and seed:
-            before = ids
-            ids, scores = self._same_type_first(ids, scores, seed, eligible)
-            if ids is not before:
-                applied.append("same_type_first")
+        with span("reco.rerank") as sp:
+            for name in policy.rerankers:
+                if name == "preset" and not ctx.reward_preset:
+                    continue
+                fn = RERANKERS.get(name)
+                if fn is None:
+                    continue
+                ids, scores = fn(ids, scores, self.catalog, rr_ctx)
+                applied.append(name)
+            if ctx.reward_preset and "preset" not in policy.rerankers and ctx.reward_preset in PRESETS:
+                ids, scores = RERANKERS["preset"](ids, scores, self.catalog, rr_ctx)
+                applied.append("preset")
+            if spec.scope == "substitute" and seed:
+                before = ids
+                ids, scores = self._same_type_first(ids, scores, seed, eligible)
+                if ids is not before:
+                    applied.append("same_type_first")
+            annotate(sp, **{"reco.rerankers": ",".join(applied), "reco.pool": len(ids)})
         rerank_rank = {int(i): r for r, i in enumerate(ids)}
 
-        rng = np.random.default_rng(rng_seed)
-        sampled = sample_slate(scores, k, explore, rng)
-        # position-bias intervention: a randomised adjacent swap after the draw, from its own random
-        # stream. Each item keeps the propensity it was drawn with; the decision is logged in `swap`.
-        swap = draw_swap(ctx.position_swap, len(sampled.order), rng_seed)
-        sampled = swap_sampled(sampled, swap)
-        chosen = ids[sampled.order]
+        with span("reco.explore", **{"reco.k": k}):
+            rng = np.random.default_rng(rng_seed)
+            sampled = sample_slate(scores, k, explore, rng)
+            # position-bias intervention: a randomised adjacent swap after the draw, from its own random
+            # stream. Each item keeps the propensity it was drawn with; the decision is logged in `swap`.
+            swap = draw_swap(ctx.position_swap, len(sampled.order), rng_seed)
+            sampled = swap_sampled(sampled, swap)
+            chosen = ids[sampled.order]
 
         traces = None
         if ctx.trace:

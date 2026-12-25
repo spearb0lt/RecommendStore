@@ -270,6 +270,9 @@ def fit_ranker(
     fitting part only; `refit_all` then produces the final one. Returns the report both need."""
     ranker.table = F.ItemTable.build(ds, label_split - 1, brands=brands)
     ranker.n_items = ds.n_items
+    if ranker.params.get("text_model") and ranker.vectors() is None:
+        # no text vectors to learn from: the saved ranker must not claim it needs them to serve
+        ranker.params["text_model"] = None
     users = label_users(ds, label_split, max_users, seed)
     rng = np.random.default_rng(seed + 1)
     held = np.zeros(len(users), dtype=bool)
@@ -403,7 +406,10 @@ def train_and_evaluate(
     threads: int = 8,
     save_model: bool = True,
     name: str = "ltr",
+    text_model: str | None = "text_emb",
 ) -> dict[str, Any]:
+    """`text_model=None` trains a ranker without the text-similarity feature, for a deployment
+    that cannot afford to hold the text vectors in memory."""
     wanted = list(sources or DEFAULT_SOURCES)
     prepare_sources(ds, [n for n, _ in wanted])
     early = _Store(MODEL_TRAIN_DIR)
@@ -421,10 +427,14 @@ def train_and_evaluate(
     skipped = [n for n, _ in wanted if n not in {u for u, _ in usable}]
     if not usable:
         raise RuntimeError("no retriever has both a training-period and a served artifact")
-    _log(f"ltr: sources {[n for n, _ in usable]}" + (f"; not available: {skipped}" if skipped else ""))
+    _log(
+        f"{name}: sources {[n for n, _ in usable]}"
+        + (f"; not available: {skipped}" if skipped else "")
+        + ("" if text_model else "; no text vectors")
+    )
 
     brands = ds.items_frame["brand"].to_list()
-    ranker = LTRRanker(sources=[{"model": n, "n": k} for n, k in usable])
+    ranker = LTRRanker(sources=[{"model": n, "n": k} for n, k in usable], text_model=text_model or None)
     ranker.name = name
     ranker.bind(early_get)
     t0 = time.time()

@@ -6,45 +6,66 @@ what was measured, where the build deviated from the plan, and what is still ope
 ## Resume here
 
 Kept current so that a new session can continue without re-reading everything. Last update:
-2026-12-25, about 22:00 local.
+2026-12-25, about 23:35 local.
 
 Running in the background when this was written (a new session must check, they may have died):
 
 | Job | How to check | If it died |
 |---|---|---|
-| Neural training queue: SASRec, GRU4Rec, Mult-VAE, LightGCN and SASRec sampled-softmax are done (test NDCG@10 0.0124 for the last); SASRec gBCE is training (1 trial, up to 90 minutes) | `artifacts/logs/train-neural.log` ends with `TRAIN_NEURAL_DONE`; finished models have `artifacts/eval/test/<name>.json` | `HF_HUB_OFFLINE=1 uv run --no-sync python -m reco train run --models <the missing ones> --trials 1 --max-minutes 90` |
-| Demo store API on port 8010, and a production build of the storefront on port 3010 pointed at the real API (used for Lighthouse; both safe to stop) | `curl localhost:8010/healthz` says `synthetic`; `curl localhost:3010/api/healthz` | `uv run --no-sync python -m reco serve demo --port 8010`; `API_URL=http://localhost:8000 npm run build && npx next start --port 3010` in `apps/web` |
-| API on port 8000, storefront on port 3000 | `curl localhost:8000/healthz`, open `localhost:3000` | `uv run --no-sync python -m reco serve api --port 8000`; `npm run dev -- --port 3000` in `apps/web` |
-| RL runs still owed at laptop scale (see the Stage 7 note): started one at a time after the commit, log `artifacts/logs/rl-owed.log` | the log ends with `RL_OWED_DONE`; `reco rl report` rewrites the two Lab documents | rerun the commands under "What is still owed" in `docs/rl.md`, one at a time; they continue from `artifacts/rl/cells/` |
+| Evaluation queue after the ranker: ablation, cold start, FAISS and top-K exports, tracking sync, leaderboard, cards, gate report (started 23:31) | `artifacts/logs/eval-queue.log` ends with `EVAL_QUEUE_DONE` | run the commands that are missing from the log, one at a time: `uv run --no-sync python -m reco eval ablation`, `... eval cold-start`, `... serve export-faiss`, `... serve export-topk --models sasrec,twotower,rp3beta`, `... eval sync-tracking`, `... eval leaderboard`, `... eval cards`, `... ops gate-report` |
+| RL runs still owed at laptop scale (see the Stage 7 note), log `artifacts/logs/rl-owed.log` | the log ends with `RL_OWED_DONE`; `reco rl report` rewrites the two Lab documents | rerun the commands under "What is still owed" in `docs/rl.md`, one at a time; they continue from `artifacts/rl/cells/` |
 
-No agent is running. The Stage 7, Stage 8 and multi-task ranker agents have all reported; their
-work is verified and committed (see the stage notes).
+Not running (stopped on purpose to free memory; start them again when needed): the API on port
+8000, the storefront on port 3000, the demo API on 8010 and the production storefront on 3010.
+Containers up: Postgres (5433), Valkey (6380), Kafka (9092, the `streaming` profile). Jaeger (the
+`tracing` profile) was started, verified and stopped. No agent is running.
 
-Machine: one Python job at a time next to the training queue. Disk C: has about 5 GB free and the
-pagefile shrinks only on a reboot ("Needs the user" item 2). Never set `CUDA_VISIBLE_DEVICES=-1`
-for a CPU run of torch on this machine (it crashes); pass `--device cpu`.
+Machine: the GPU is free. **Free disk on C: follows the Windows pagefile, which grows with
+committed memory**: three heavy Python jobs at once took the disk from 10 GB to 0.9 GB free, and
+stopping one gave it back at once. Run at most one heavy job next to another, and check
+`(Get-PSDrive C).Free` before starting anything large. A torch CUDA process commits about 4 GB.
+Never set `CUDA_VISIBLE_DEVICES=-1` for a CPU run of torch on this machine (it crashes); pass
+`--device cpu`.
+
+**The environment is half way through a dependency change.** `pyproject.toml` and `uv.lock` have a
+new group `mlops` (Kafka client, dbt, Feast, Dagster, Locust, OpenTelemetry). Its new packages are
+installed, but the four downgrades the lock asks for are not (pandas 3.1.2 to 2.3.3,
+prometheus-client, protobuf, python-dateutil), because a sync cannot replace files a running
+Python holds. When no `reco` or `python` job is running:
+`export TMP="$(pwd -W)/.uvtmp" TEMP="$(pwd -W)/.uvtmp"; uv sync --group train --group mlops`,
+then `uv run --no-sync pytest tests/unit/test_feature_store.py` (its point-in-time test fails
+under pandas 3, as Feast's own pin predicts) and the whole suite.
 
 Next steps, in order:
 
-1. When the neural queue is done: `reco rank prepare` (fits TRAIN-only copies of the missing
-   sources), `reco rank train` with all sources, add the `for_you_ranked` policy and the neural
-   retriever policies to `configs/policies.yaml`, then `reco eval cold-start`, `reco eval ablation`,
-   `reco serve export-faiss`, `reco serve export-topk`, `reco eval sync-tracking`,
-   `reco eval leaderboard`. Rerun the notebook 05 self-test. Regenerate the notebooks
-   (`scripts/build_*_notebooks.py`) if library modules changed; the notebook tests fail when they
-   drift. Commit `configs/models/lightgcn.yaml` (written by the queue) with those results. Then
-   `reco eval export-markdown model_cards --out docs/model-cards.md` and the README result tables.
-2. When the GPU is free: the full-catalog RL runs and `reco rl export-presets` (commands at the end
-   of `docs/rl.md`, or notebook 06 on Colab), then the `rl_<preset>` policies in
-   `configs/policies.yaml` if the owner agrees to serve them ("Needs the user" item 20).
-3. When `artifacts/logs/rl-owed.log` ends with `RL_OWED_DONE`: read it for failures, open the two
-   regenerated Lab documents, bring the tables and the "Not run" statements in `docs/rl.md` up to
-   date, tick only the Stage 7 sub-items the new results cover.
-4. Stage 8 remainder (containers; needs disk space), Stage 11, Stage 12.
-5. Lighthouse again on a quiet machine (no training, no RL run): `npx lighthouse@13.9.1 http://localhost:3010/d/electronics` and the home and product pages, mobile and desktop; then profile the listing page's blocking time if it is still above 300 ms.
-6. Leftovers listed as "Open" under each stage below (RecTools cross-check, image embeddings,
-   Lighthouse, visual regression, deployment). The contrast gate is done (Stage 12 note). The
-   pre-commit git hook is installed again.
+1. When the evaluation queue is done: read `artifacts/logs/eval-queue.log` for failures; write the
+   ablation and cold-start numbers into the Stage 5 note; `reco eval export-markdown model_cards
+   --out docs/model-cards.md`; README result tables; rerun the notebook 05 self-test and regenerate
+   the notebooks (`scripts/build_*_notebooks.py`) if carried modules changed.
+2. The dependency sync above, then the full test suite (`-m "not train"`, `-m train`, and the
+   integration tests on Postgres with `TEST_DATABASE_URL`).
+3. One live session of the local MLOps profile, to verify what is only unit-tested so far and to
+   record the Stage 8 exit run. Start the API with `RECO_KAFKA_BOOTSTRAP=127.0.0.1:9092`,
+   `OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318`, `RECO_REGISTRY_URI=local`, an
+   `INTERNAL_TOKEN` and a high `RATE_LIMIT_PER_MINUTE`; start the `tracing` and `observability`
+   Compose profiles; run `reco stream worker`; drive traffic with Locust
+   (`loadtest/locustfile.py`, never run so far); then `reco pipeline run events`,
+   `reco stream report`, `reco ops registry seed | challenge | reload | promote`, and check
+   Prometheus targets and rules, the Grafana dashboard and the traces in Jaeger. Measure the
+   resident memory of a real API process under `RECO_PROFILE=live` (the engine alone measures
+   444 MB against the 450 MB budget). Then rewrite `docs/mlops.md` (it still says these parts are
+   not built) and tick the Stage 8 lines that the session verified.
+4. The official GRU4Rec check on the GPU, alone:
+   `uv run --no-sync python -m reco train check-gru4rec --repo artifacts/external/GRU4Rec_PyTorch_Official`
+   (hours; the clone is in the gitignored `artifacts/external/`). It was started once and stopped
+   for memory; there is no result yet.
+5. When `artifacts/logs/rl-owed.log` ends with `RL_OWED_DONE`: read it for failures, open the two
+   regenerated Lab documents, bring `docs/rl.md` up to date, tick only the Stage 7 sub-items the
+   new results cover. Then, on the GPU: the full-catalog RL runs and `reco rl export-presets`
+   ("Needs the user" item 20 decides whether they are served).
+6. Stage 11, Stage 12, and the leftovers listed as "Open" under each stage (RecTools cross-check,
+   image embeddings, Lighthouse on a quiet machine, visual regression, deployment, the scheduled
+   refresh job, which needs a live deployment).
 
 ## Needs the user
 
@@ -308,8 +329,9 @@ Added later the same day:
   rows, what it is bad at, how it is served) as the Lab document `model_cards`. Checked in the
   browser.
 
-Open: BPR, Mult-VAE and LightGCN final rows (training), image-embedding neighbours, FAISS export
-of the trained models.
+BPR, Mult-VAE and LightGCN final rows are in the Stage 5 table below.
+
+Open: image-embedding neighbours.
 
 ### Stage 5: Neural models, ranker, re-rankers (2026-12-25, partly open)
 
@@ -393,9 +415,114 @@ buy-it-again baseline of PLAN 7.5 cannot be measured. "Product type" is the data
 category, which is noisy (a grip case filed under another console family counts as another type).
 The external check against hand-labelled bundle sets (Sun et al.) has not been run.
 
-Open: final rows for Mult-VAE, LightGCN and the two other SASRec losses (training now); GRU4Rec
-check against the official implementation; the full ranker run and its policy; the multi-task
-ranker; image embeddings.
+**Neural models, final rows (queue finished 2026-12-25 22:17).** All eight are trained on the
+laptop GPU, exported, scored once on the test period (50,000 users) by the serving
+implementation, and saved for serving. Each is also a policy in `configs/policies.yaml`.
+
+| Model | Test NDCG@10 | 95% interval | Recall@10 | Coverage@10 | Tuning trials | Training time of the chosen trial |
+|---|---|---|---|---|---|---|
+| SASRec, full cross-entropy | 0.0127 | 0.0121 to 0.0133 | 0.0207 | 0.176 | 1 | 43 min |
+| SASRec, sampled softmax | 0.0124 | 0.0118 to 0.0130 | 0.0198 | 0.196 | 1 | 11 min |
+| SASRec, gBCE | 0.0121 | 0.0115 to 0.0127 | 0.0195 | 0.131 | 1 | 36 min |
+| GRU4Rec | 0.0112 | 0.0106 to 0.0118 | 0.0177 | 0.100 | 1 | 32 min |
+| Two-tower | 0.0104 | 0.0098 to 0.0109 | 0.0170 | 0.131 | 4 | 4 min |
+| Mult-VAE | 0.0080 | 0.0075 to 0.0085 | 0.0128 | 0.211 | 1 | 50 min |
+| BPR | 0.0078 | 0.0073 to 0.0083 | 0.0126 | 0.141 | 4 | 4 min |
+| LightGCN | 0.0072 | 0.0068 to 0.0077 | 0.0116 | 0.021 | 1 | 57 min |
+| RP3beta (best classical, for reference) | 0.0081 | 0.0076 to 0.0086 | 0.0130 | 0.687 | 10 | seconds |
+
+What the table supports and what it does not:
+
+- The sequence models lead. SASRec with full cross-entropy is 57% above RP3beta on NDCG@10 and
+  the intervals do not overlap.
+- The three SASRec losses are **not separated**: their intervals overlap, and each had one trial.
+  The sampled softmax reached 98% of the full-softmax score in a quarter of the training time,
+  which is the practical finding. gBCE did not beat either here; with one trial at its default
+  `t = 0.75` that is not evidence against the method.
+- Mult-VAE, BPR and LightGCN do not beat RP3beta. LightGCN recommends from 2.1% of the catalog,
+  the narrowest of all models: without user vectors it is a smoothed popularity-weighted
+  neighbour model, and it took the longest to train. It is kept as a documented negative result.
+- **The tuning budget was not equal.** Classical models had 10 trials each, the two-tower and BPR
+  4, the others 1, because one trial of a sequence model takes 30 to 60 minutes on this GPU and
+  each model had a 90-minute limit. The neural rows are lower bounds for tuned models, and the
+  plan's "same-budget tuning for every model" stays unticked.
+
+**Learned ranker over all fourteen retrievers, and the full pipeline as the default
+(2026-12-25, 23:05).** `reco rank prepare` fitted the training-period copies the ranker's features
+need; `reco rank train --threads 6` collected candidates for 120,000 validation-period users
+(36% have a retrieved positive; the candidate lists hold 21.9% of the label-period interactions;
+717 candidates per user on average), ran 6 tuning trials, refitted on all label users and scored
+the test period once (50,000 users) through the serving `score()`.
+
+| Model | Test NDCG@10 | 95% interval | Recall@10 | Coverage@10 | Sources |
+|---|---|---|---|---|---|
+| `ltr`: LambdaMART over 14 retrievers | 0.0159 | 0.0152 to 0.0166 | 0.0262 | 0.235 | rp3beta, ease, itemknn, copurchase, als, sasrec, gru4rec, twotower, multvae, bpr, lightgcn, text_emb, trending, popular |
+| `ltr_lite`: LambdaMART over 7 classical retrievers, no text vectors | 0.0134 | 0.0128 to 0.0141 | 0.0216 | 0.211 | rp3beta, ease, itemknn, copurchase, als, trending, popular |
+| SASRec (best single model, for reference) | 0.0127 | 0.0121 to 0.0133 | 0.0207 | 0.176 | |
+| RP3beta (best classical, for reference) | 0.0081 | 0.0076 to 0.0086 | 0.0130 | 0.687 | |
+
+- The full ranker is 25% above the best single model on NDCG@10 and the intervals do not overlap.
+  The compact ranker, with no neural model at all, is level with SASRec (its interval overlaps
+  SASRec's, so the two are not separated) and 66% above RP3beta, the best of its own sources.
+- Top features of the full ranker by gain: recent popularity 22.7%, rank in SASRec 9.5%, score in
+  SASRec 9.3%, history in the same department 7.0%, popularity 5.2%, merged retrieval score 5.1%,
+  text similarity to a recent item 4.4%, days in the catalog 4.2%. Of the compact one: recent
+  popularity 24.2%, history in the same department 12.5%, merged retrieval score 10.4%.
+- Coverage falls from 0.687 (RP3beta) to 0.235: the ranker leans on popularity. That is the
+  accuracy-for-coverage trade the re-rankers and the ablation table are there to show.
+
+What changed in `configs/policies.yaml`:
+
+- `for_you` is now the full pipeline (14 retrievers, `ranker: ltr`, diversity), which is the
+  Stage 5 exit. `for_you_plain` (merged, no ranker), `for_you_ranked` (ranker, no re-ranking) and
+  `for_you_mmr / dpp / calibrated / exposure / rules` (ranker plus one re-ranker) share its
+  candidates, so the ablation table reads one stage per row. `for_you_llm` follows `for_you`.
+- `for_you_lite` is the previous default (five classical retrievers, hand-set weights, no ranker)
+  and the fallback of every ranked policy. `for_you_compact` is seven classical retrievers with
+  `ltr_lite`. `next_item` now leads with SASRec and GRU4Rec.
+- The retriever weights matter only where no ranker runs (the ranker's own merged-score feature
+  is unweighted). They are set by hand from the single-model results, not tuned.
+- **Deployment profiles.** `profiles.live` lists the models the live host publishes (no neural
+  retriever, no text vectors, `ltr_lite`) and makes `for_you_compact` the default of the four
+  surfaces that `for_you` serves locally. `RECO_PROFILE` picks the profile; a model that is not
+  listed is absent for that process whatever is on the disk.
+
+Measured against PLAN 10.5 (engine time for one slate, no HTTP, no database; resident memory of
+one process after every surface was served by its default policy; `reco ops measure-profile`):
+
+| Profile | Resident memory | Slowest surface p95 | `for_you` surfaces p95 | Models loaded |
+|---|---|---|---|---|
+| `local` (full pipeline) | 1,213 MB | 110 ms | 92 to 110 ms | 18 |
+| `live` (compact pipeline) | 444 MB | 45 ms | 32 to 45 ms | 11 |
+| budget | 450 MB | 150 ms | | |
+
+- Both runs shared the CPU with a ranker training job and an RL job, so the latencies are upper
+  bounds: `for_you` alone, on a quieter machine, measured p50 36 ms, p95 41 ms, p99 49 ms
+  (`reco ops measure-policy --policy for_you`, 300 slates of 20).
+- The full pipeline does not fit a 512 MB host: Mult-VAE alone is 446 MB resident once it has
+  scored, the catalog is 200 MB, the text vectors 70 MB. Hence the live profile. **The 444 MB is
+  the engine process, not an API process**; FastAPI and SQLAlchemy add to it, so the live budget
+  is not yet shown to hold for the real server. That measurement is step 3 of "Resume here".
+- Two engine changes came out of this. A learned ranker now runs only when every retriever it
+  was trained on is loaded (and its text vectors, if it was trained with them); with one missing
+  the policy serves its merged order and says so in its notes, because the ranker would otherwise
+  score inputs it never saw in training. And the item vectors (70 MB) are loaded only for a
+  policy whose re-rankers compare items (MMR, DPP), not on every request.
+- A policy's configuration hash now includes the re-ranker settings (`params`); before, two
+  policies that differed only in, say, the MMR weight had the same hash. Hashes of all policies
+  change once, so the `policies` table gets one new row per policy at the next API start.
+
+Tests added: the ranker is skipped when a source is missing (pool equals the unranked policy's);
+profiles override defaults and are all validated; a profile's model list hides saved artifacts;
+item vectors are read only for MMR and DPP; `measure-profile` serves every surface with its
+default. The ablation and cold-start tables with the ranker are being recomputed (see "Resume
+here"); the numbers below this note predate the ranker.
+
+Open: GRU4Rec check against the official implementation (the adapter, the command
+`reco train check-gru4rec` and six tests exist and pass, including parity with the official
+`batch_eval`; the full training run on this dataset was started and stopped for memory, so there
+is no result yet); equal tuning budgets for the neural models (Colab, notebook 05); image
+embeddings.
 
 ### Stage 6: Simulator, off-policy evaluation, bandits (2026-12-25, partly open)
 
@@ -687,8 +814,53 @@ Both have alert rules in `infra/observability/alerts.yml` and rows on the Lab pa
 tests (array sizing with views and shared arrays, the verdict of a link, the seeded sample, the
 report without any URL in it, the readings' states) and one integration test on the API.
 
-Open: Kafka path, Parquet lake, dbt, Feast, Dagster, MLflow registry server, OpenTelemetry, the
-scheduled refresh job. All wait for disk space or a live deployment.
+**Stage 8, second part: the stream, the lake, dbt, Feast, the registry, Dagster and tracing
+(2026-12-25, late evening).** The first part of this stage stopped at "needs a new container or
+a new dependency". This part adds both, kept to what the laptop can hold: one new dependency
+group, `mlops` (versions read from PyPI on 2026-12-25: confluent-kafka 2.16.2, dbt-core 1.12.8,
+dbt-duckdb 1.12.0, feast 0.69.0, dagster 1.13.35, locust 2.48.0, opentelemetry-sdk 1.46.2), and
+two small containers (`apache/kafka-native:4.4.0`, 58 MB, single node in KRaft mode;
+`jaegertracing/jaeger:2.23.0`, 57 MB). Nothing of it is imported by the serving path unless its
+setting is on, and the live demo runs without any of it.
+
+| Piece | What was built | How it was verified | Not verified |
+|---|---|---|---|
+| Event stream | After a database commit the API hands the stored row to a Kafka producer (`RECO_KAFKA_BOOTSTRAP`); a rollback sends nothing; `reco stream backfill` re-sends from the database with the same event ids | 16 unit tests; 4 API tests (events reach the sink only after commit, with the stored values); one test against the real broker: 150 events consumed exactly once across two workers, per-visitor order kept, lag 0 | A run with the real API and real traffic (step 3 of "Resume here") |
+| Lake | `reco stream worker` writes Parquet by day; a file name carries partition and offset range and a rewritten batch replaces its files, so a crash between write and commit leaves no duplicates | In the tests above | Size and speed at volume |
+| dbt | `pipelines/dbt`: 2 staging models, 6 marts, 4 tests of its own plus column tests; `reco stream models` runs `dbt build` in-process into one DuckDB file | 7 tests on a lake with hand-counted numbers, including an empty lake and repeated events | The real lake |
+| Feature store | `reco/features`: two Feast views over the dbt feature tables; each row is stamped with the end of its day; time-to-live two days; SQLite or Valkey online store | The export test passes | **The point-in-time test fails under pandas 3**, as Feast's pin (`pandas<3`) predicts; it waits for the dependency sync. Valkey as the online store is unverified |
+| Registry | `reco/ops/registry.py`: one registered MLflow model per surface, a version per policy configuration hash, aliases `champion` and `challenger`; the gateway resolves them at start and on `POST /v1/ops/registry/reload` (`RECO_REGISTRY_URI`); `reco ops registry seed / status / challenge / promote / clear / reload` | 7 unit tests (one against a real MLflow SQLite store: register, alias, promote, idempotence) and 4 API tests (reload applies, a removed alias stops applying, an unreachable or stale registry changes nothing, the endpoint needs the operator token) | The CLI against the project's own store, and a reload of the real API |
+| Pipelines | `reco/pipeline`: the steps as plain functions and as Dagster assets in two jobs, `model_refresh_job` (validate dataset, retrain cheap models, leaderboard and cards, gate, export, register) and `event_loop_job` (drain stream, dbt, features); the gate is a blocking asset check | 6 tests, two of them whole Dagster runs on the synthetic dataset: one green, one where a failing champion stops export and registry | A run on the real dataset; the Dagster UI; the schedules (defined, stopped) |
+| Tracing | Optional OpenTelemetry spans in the engine (`reco.recommend` with `retrieve`, `rank`, `rerank`, `explore`) and `reco.log_impression`; FastAPI instrumentation in the gateway when `OTEL_EXPORTER_OTLP_ENDPOINT` is set | 7 tests with an in-memory exporter (one trace per request, stages nested, no visitor id or cookie in any attribute, probes not traced, a traced engine decides the same slate); and a real run: the demo API sent traces to Jaeger 2.23.0, read back through its query API (3 requests, 3 traces, service `recommendstore-api`) | Under load. Span times on Windows are coarse (about half a millisecond), so the span carries the engine's own `reco.latency_ms` |
+| Lab pages | `registry` (live, from the gateway) and `pipeline` (`reco stream report`) | The document builders are covered by the tests above | In the browser |
+
+Design decisions worth knowing:
+
+- **The database stays the system of record.** The stream is a copy made after the commit, built
+  from the stored row, so a consumer can never see an event the database does not have, and a
+  re-send is byte-identical. The cost is that a broker outage loses the copy, not the event;
+  `reco stream backfill` closes the gap.
+- **The registry names who, the files say what and how.** A policy is defined in
+  `configs/policies.yaml`; a registry version is its id and configuration hash. An alias is
+  applied only when the running code has that policy with that hash; anything else is refused and
+  the file default serves. A challenger the rollout file does not mention runs as a shadow.
+- **Promotion is still a decision.** `reco ops registry promote` checks the gate and moves the
+  alias; the pipeline's publish step registers versions and seeds missing champions and never
+  moves an alias.
+- **Feast does not feed the recommenders.** Every model here scores from a history. The feature
+  store is built to show the point-in-time join done correctly, and is described that way.
+
+Deviations: the plan names OpenTelemetry Collector 0.167.0; Jaeger v2 is a Collector build with
+storage and a UI in one container, which is what a laptop can afford. Feast's DuckDB offline
+store needs `duckdb<2` and the project runs 2.0.1, so Feast uses its default file offline store.
+The `mlops` group pins pandas below 3 (Feast), which downgrades pandas for the whole
+environment; the full test suite has to pass again after that sync before this stage is closed.
+
+Open: the dependency sync and the Feast point-in-time test; the live session that runs the whole
+loop once with real traffic (Locust, Prometheus and Grafana started for the first time, the real
+API reloading the registry) and records it as the stage's exit; the rewrite of `docs/mlops.md`;
+the scheduled refresh job (needs a live deployment). No Stage 8 line in `PLAN.md` is ticked for
+this part until that session has run.
 
 ### Stage 9: Experimentation platform (2026-12-25)
 

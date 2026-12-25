@@ -1,0 +1,43 @@
+model: ltr
+params:
+  sources:
+  - model: rp3beta
+    n: 150
+  - model: ease
+    n: 150
+  - model: itemknn
+    n: 100
+  - model: copurchase
+    n: 100
+  - model: als
+    n: 100
+  - model: sasrec
+    n: 150
+  - model: gru4rec
+    n: 100
+  - model: twotower
+    n: 150
+  - model: multvae
+    n: 100
+  - model: bpr
+    n: 100
+  - model: lightgcn
+    n: 100
+  - model: text_emb
+    n: 100
+  - model: trending
+    n: 50
+  - model: popular
+    n: 50
+  boost:
+    learning_rate: 0.04402767144162216
+    num_leaves: 15
+    min_data_in_leaf: 20
+    feature_fraction: 0.6729803327858666
+    lambda_l2: 0.5984644523779861
+    lambdarank_truncation_level: 50
+  rounds: 362
+selected_by: ndcg@10 on held-out validation users
+validation_score: 0.2504538816580422
+trials: 6
+dataset_version: 41a308703b3f

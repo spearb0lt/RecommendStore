@@ -19,6 +19,8 @@ export const LAB_DOC_TITLES: Record<LabDocKind, string> = {
   gate: "Promotion gate",
   drift: "Drift",
   loadtest: "Load test",
+  registry: "Model registry",
+  pipeline: "Event pipeline",
 };
 
 export function isLabDocKind(value: string): value is LabDocKind {

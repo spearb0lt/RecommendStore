@@ -109,6 +109,13 @@ NOTES: dict[str, tuple[str, str]] = {
         "It can only reorder what the retrievers found. Its validation row is scored on held-out "
         "users of the label period and is not comparable with the other models' validation rows.",
     ),
+    "ltr_lite": (
+        "The ranking stage of the compact pipeline, for a host that cannot hold the neural retrievers: "
+        "it re-scores the candidates of seven classical retrievers and reads no text vectors.",
+        "Fewer and weaker candidate lists than the full ranker sees, so it finds fewer of the test "
+        "interactions. Its validation row is scored on held-out users of the label period and is not "
+        "comparable with the other models' validation rows.",
+    ),
 }
 
 SERVING = {
@@ -153,6 +160,50 @@ def _fmt_params(params: dict[str, Any]) -> str:
         return str(v)
 
     return ", ".join(f"{k}={one(v)}" for k, v in params.items() if not isinstance(v, dict)) or "none"
+
+
+def _reference_check(name: str) -> list[dict[str, Any]]:
+    """For GRU4Rec: the comparison with the official implementation, when it has been run
+    (`reco train check-gru4rec`, reco/train/official_gru4rec.py)."""
+    if name != "gru4rec":
+        return []
+    check = _load(runner.EVAL_DIR / "checks" / "gru4rec_official.json")
+    if check is None:
+        return []
+    rows = [
+        {
+            "model": label,
+            "ndcg": check[key]["metrics"].get("ndcg@10"),
+            "recall": check[key]["metrics"].get("recall@10"),
+            "users": check[key]["n_users"],
+        }
+        for key, label in (
+            ("ours_test", "This project's GRU4Rec (served)"),
+            ("official_test", f"Official GRU4Rec, settings {check.get('chosen', '')}"),
+        )
+    ]
+    tried = ", ".join(
+        f"{t['paramfile']} (validation NDCG@10 {t['val']['metrics']['ndcg@10']['value']:.4f})"
+        for t in check.get("tried", [])
+    )
+    return [
+        {
+            "type": "table",
+            "title": "Checked against the official implementation (test)",
+            "columns": [
+                {"key": "model", "label": "Model", "format": "text"},
+                {"key": "ndcg", "label": "NDCG@10", "format": "ci", "align": "right"},
+                {"key": "recall", "label": "Recall@10", "format": "ci", "align": "right"},
+                {"key": "users", "label": "Users", "format": "integer", "align": "right"},
+            ],
+            "rows": rows,
+            "caption": (
+                f"Same interactions, same users, same evaluator. Result: {check.get('verdict', 'n/a')}. "
+                f"Official settings tried: {tried}. {check.get('caveat', '')} "
+                f"Official code: {check.get('official_repo', '')} (not part of this repository)."
+            ),
+        }
+    ]
 
 
 def card(name: str) -> dict[str, Any] | None:
@@ -237,6 +288,7 @@ def card(name: str) -> dict[str, Any] | None:
                 "rows": by_history,
             }
         )
+    blocks.extend(_reference_check(name))
     if use:
         blocks.append({"type": "note", "tone": "info", "text": f"Use it for: {use}"})
     if caveat:

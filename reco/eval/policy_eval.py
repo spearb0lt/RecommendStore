@@ -132,6 +132,13 @@ ABLATION: tuple[tuple[str, str, bool, str], ...] = (
     ("Ranker + calibration", "for_you_calibrated", False, "Category mix calibrated to the history."),
     ("Ranker + exposure cap", "for_you_exposure", False, "A cap on the head's share of exposure."),
     ("Ranker + brand rule", "for_you_rules", False, "At most one item per brand."),
+    (
+        "Compact pipeline (live profile)",
+        "for_you_compact",
+        False,
+        "Seven classical retrievers, a ranker trained on those seven, diversity. No neural model.",
+    ),
+    ("Classical hybrid, no ranker", "for_you_lite", False, "Five classical retrievers merged, diversity."),
 )
 
 _COLUMNS = (

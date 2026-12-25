@@ -109,6 +109,16 @@ def reset(state: AppState, surface: str | None = None) -> list[str]:
     return done
 
 
+def forget_health(state: AppState, surfaces: list[str]) -> None:
+    """Drop the rollback windows of these surfaces: their challenger changed, so what the window
+    counted describes a policy that is no longer the challenger."""
+    with _GUARD:
+        windows: dict[str, HealthWindow] = state.extras.get(HEALTH) or {}
+        for surface in surfaces:
+            if windows.pop(surface, None) is not None:
+                metrics.CANARY_STATE.labels(surface).set(CANARY_OFF)
+
+
 # ------------------------------------------------------------------ the request path
 
 

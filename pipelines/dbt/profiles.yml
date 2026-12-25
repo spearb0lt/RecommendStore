@@ -1,0 +1,8 @@
+# One local DuckDB file. Nothing here is a secret. `reco stream models` sets RECO_DBT_DUCKDB.
+recommendstore:
+  target: local
+  outputs:
+    local:
+      type: duckdb
+      path: "{{ env_var('RECO_DBT_DUCKDB', '../../artifacts/lake/warehouse.duckdb') }}"
+      threads: 2

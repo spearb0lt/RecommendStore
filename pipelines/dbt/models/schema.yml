@@ -1,0 +1,72 @@
+version: 2
+
+models:
+  - name: stg_impressions
+    description: One row per item shown in a slate, de-duplicated. Source is the lake's impressions table.
+    columns:
+      - name: row_key
+        description: Hash of the event id and the position.
+        data_tests: [unique, not_null]
+      - name: event_id
+        data_tests: [not_null]
+      - name: item
+        data_tests: [not_null]
+      - name: policy_id
+        data_tests: [not_null]
+      - name: surface
+        data_tests: [not_null]
+
+  - name: stg_outcomes
+    description: One row per shopper action, de-duplicated. Source is the lake's outcomes table.
+    columns:
+      - name: event_id
+        data_tests: [unique, not_null]
+      - name: item
+        data_tests: [not_null]
+      - name: event_type
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [seen, click, add_to_cart, wishlist, purchase, remove, dwell]
+
+  - name: fct_policy_surface_daily
+    description: Slates and attributed actions per day, surface and policy. Simulated traffic is a separate row.
+    columns:
+      - name: slates
+        data_tests: [not_null]
+      - name: slate_ctr
+        description: Share of slates with at least one attributed click.
+
+  - name: fct_item_daily
+    description: Exposures and actions per item and day; read by the feature store.
+    columns:
+      - name: item
+        data_tests: [not_null]
+      - name: event_date
+        data_tests: [not_null]
+
+  - name: fct_position_ctr
+    description: Click-through by slate position, per surface.
+
+  - name: fct_propensity_daily
+    description: Per policy and day, whether the logged propensities are usable for off-policy evaluation.
+    columns:
+      - name: invalid_propensities
+        description: Sampled positions whose propensity is missing or outside (0, 1]. Must be zero.
+
+  - name: fct_item_features_daily
+    description: Seven-day activity per item and day. feature_ts is the end of the day, when the row becomes known.
+    columns:
+      - name: item
+        data_tests: [not_null]
+      - name: feature_ts
+        data_tests: [not_null]
+
+  - name: fct_visitor_features_daily
+    description: Seven-day activity per visitor and day. feature_ts is the end of the day.
+    columns:
+      - name: visitor_id
+        data_tests: [not_null]
+      - name: feature_ts
+        data_tests: [not_null]

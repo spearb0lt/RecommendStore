@@ -69,6 +69,51 @@ def gate(
     raise typer.Exit(0 if code == 2 and allow_unchecked else code)
 
 
+@app.command("measure-policy")
+def measure_policy(
+    policy: str = typer.Option(..., help="A policy id from configs/policies.yaml."),
+    requests: int = typer.Option(300, min=20),
+    k: int = typer.Option(20, min=1, max=60),
+    surface: str = "home_for_you",
+    seed: int = 0,
+) -> None:
+    """Time a whole policy in a fresh serving engine: p50, p95 and p99 of the engine time, and the
+    resident memory with the catalog and that policy's models loaded (the budgets of PLAN.md 10.5)."""
+    from reco.ops import measure as m
+
+    result = m.measure_policy(policy, requests=requests, seed=seed, k=k, surface=surface)
+    typer.echo(
+        f"{policy}: p50 {result['serving_p50_ms']} ms, p95 {result['serving_p95_ms']} ms, "
+        f"p99 {result['serving_p99_ms']} ms over {result['requests']} slates of {k} "
+        f"({result['served_by_model']} served by the policy itself); resident {result['resident_mb']} MB "
+        f"with {len(result['models'])} model(s) -> {m.store(result)}"
+    )
+
+
+@app.command("measure-profile")
+def measure_profile(
+    profile: str = typer.Option("local", help="A deployment profile: local or live."),
+    requests: int = typer.Option(40, min=5, help="Requests per surface."),
+    seed: int = 0,
+) -> None:
+    """Serve every surface with its default policy in one fresh engine and report the resident
+    memory with that whole default set loaded, and each surface's p95 (PLAN.md 10.5)."""
+    from reco.ops import measure as m
+
+    result = m.measure_profile(profile, requests=requests, seed=seed)
+    for surface, row in result["surfaces"].items():
+        served = ", ".join(f"{k} {v}" for k, v in row["served_by"].items())
+        typer.echo(
+            f"  {surface:22s} {row['default_policy']:16s} p50 {row['serving_p50_ms']:7.2f} ms  "
+            f"p95 {row['serving_p95_ms']:7.2f} ms  served by: {served}"
+        )
+    typer.echo(
+        f"profile {profile}: resident {result['resident_mb']} MB with {len(result['models_loaded'])} "
+        f"model(s) loaded ({', '.join(result['models_loaded'])}); slowest surface p95 "
+        f"{result['slowest_p95_ms']} ms -> {m.store(result)}"
+    )
+
+
 @app.command("gate-report")
 def gate_report() -> None:
     """Write artifacts/lab/gate.json: the verdict of every model that has a test row."""
@@ -86,13 +131,30 @@ def gate_report() -> None:
     typer.echo(str(path))
 
 
+def _gate_policy(policy, surface: str) -> str:
+    """Print the gate's verdict for every model a policy uses; return pass, fail or incomplete."""
+    from reco.ops import gate as g
+    from reco.serving.policy import load_policies
+
+    cfg = g.load_config()
+    rows = g.load_rows()
+    champion, how = g.champion_model(cfg, load_policies(), surface)
+    typer.echo(f"gate baseline: {cfg.baseline}; coverage is compared with {champion or 'none'} ({how})")
+    verdicts = [g.check(model, rows, cfg, champion) for model in policy.models]
+    for v in verdicts:
+        typer.echo(g.format_table(v))
+    states = {v.verdict for v in verdicts}
+    overall = "fail" if "fail" in states else ("incomplete" if "incomplete" in states else "pass")
+    typer.echo(f"gate for {policy.id}: {overall.upper()}")
+    return overall
+
+
 @app.command()
 def promote(
     surface: str = typer.Option(..., help="The surface whose challenger would become the default."),
 ) -> None:
     """Print (never apply) the edit that makes a surface's challenger its champion, after checking
     the gate for every model the challenger policy uses. Exit code: 0 pass, 1 fail, 2 incomplete."""
-    from reco.ops import gate as g
     from reco.ops.rollout import load_rollouts, promotion_edit
     from reco.serving.policy import SURFACES, load_policies
 
@@ -110,19 +172,10 @@ def promote(
     champion_policy = defaults[surface]
     challenger = book.get(rollout.challenger)
     assert challenger is not None  # load_rollouts checked it against the policy book
-    cfg = g.load_config()
-    rows = g.load_rows()
-    champion, how = g.champion_model(cfg, book, surface)
     typer.echo(
         f"surface {surface}: champion {champion_policy}, challenger {challenger.id} (mode {rollout.mode})"
     )
-    typer.echo(f"gate baseline: {cfg.baseline}; coverage is compared with {champion or 'none'} ({how})")
-    verdicts = [g.check(model, rows, cfg, champion) for model in challenger.models]
-    for v in verdicts:
-        typer.echo(g.format_table(v))
-    states = {v.verdict for v in verdicts}
-    overall = "fail" if "fail" in states else ("incomplete" if "incomplete" in states else "pass")
-    typer.echo(f"gate for {challenger.id}: {overall.upper()}")
+    overall = _gate_policy(challenger, surface)
     if overall == "fail":
         typer.echo("No edit is proposed: a model of the challenger failed the gate.")
         raise typer.Exit(1)
@@ -222,3 +275,187 @@ def loadtest(
             f"p50={row['p50_ms']} p95={row['p95_ms']} p99={row['p99_ms']} ms"
         )
     typer.echo(str(write_document(lt.lab_document(summary, note))))
+
+
+# ---------------------------------------------------------------------------------------
+# the model registry (reco/ops/registry.py)
+# ---------------------------------------------------------------------------------------
+
+registry_app = typer.Typer(
+    no_args_is_help=True,
+    help="Champion and challenger as aliases in the MLflow model registry (docs/mlops.md).",
+)
+app.add_typer(registry_app, name="registry")
+
+
+def _registry(uri: str):
+    from reco.ops import registry as r
+
+    return r.Registry(uri or None)
+
+
+def _surface(surface: str) -> str:
+    from reco.serving.policy import SURFACES
+
+    if surface not in SURFACES:
+        raise typer.BadParameter(f"unknown surface {surface}")
+    return surface
+
+
+@registry_app.command("seed")
+def registry_seed(
+    uri: str = typer.Option("", help="Registry address. Default: the local MLflow store."),
+) -> None:
+    """Register every surface's default policy and point `champion` at it where none is set.
+    Never moves an existing alias."""
+    from reco.ops import registry as r
+    from reco.serving.policy import load_policies
+
+    for row in r.seed_champions(_registry(uri), load_policies()):
+        typer.echo(
+            f"  {row['surface']:22s} {row['policy_id']:16s} version {row['version']:<3d} {row['state']}"
+        )
+
+
+@registry_app.command("status")
+def registry_status(
+    uri: str = typer.Option("", help="Registry address. Default: the local MLflow store."),
+) -> None:
+    """Show the aliases and what a gateway started now would do with them. Writes the Lab page."""
+    from reco.ops import registry as r
+    from reco.ops.labdoc import write_document
+    from reco.ops.rollout import load_rollouts
+    from reco.serving.policy import SURFACES, load_policies
+
+    book = load_policies()
+    defaults = {s: book.default_for(s) for s in SURFACES}
+    rollouts = load_rollouts(policies=set(book.policies), defaults=defaults, strict=False)
+    reg = _registry(uri)
+    entries = reg.entries()
+    resolution = r.resolve(entries, book, defaults, rollouts)
+    for row in resolution.applied:
+        typer.echo(
+            f"  {row['surface']:22s} {row['alias']:10s} v{row['version']:<3d} {row['policy_id']:16s} "
+            f"{row['state']:8s} {row['detail']}"
+        )
+    if not entries:
+        typer.echo("  no aliases are set; run `reco ops registry seed`")
+    for problem in resolution.problems:
+        typer.echo(f"  problem: {problem}")
+    history = {s: reg.versions(s) for s in sorted({e.surface for e in entries})}
+    typer.echo(str(write_document(r.lab_document(resolution, defaults, rollouts, history))))
+
+
+@registry_app.command("challenge")
+def registry_challenge(
+    surface: str = typer.Option(..., help="The surface."),
+    policy: str = typer.Option(..., help="The policy that becomes its challenger."),
+    uri: str = typer.Option("", help="Registry address. Default: the local MLflow store."),
+    note: str = typer.Option("", help="Why, in a sentence. Stored with the version."),
+) -> None:
+    """Name a surface's challenger, after the gate: register the policy's current configuration and
+    point `challenger` at it. Exit code: 0 pass, 1 fail (no alias is set), 2 incomplete."""
+    from reco.ops import registry as r
+    from reco.ops.rollout import fixed_order
+    from reco.serving.policy import load_policies
+
+    surface = _surface(surface)
+    book = load_policies()
+    spec = book.get(policy)
+    if spec is None:
+        raise typer.BadParameter(f"unknown policy {policy}")
+    if fixed_order(surface):
+        typer.echo(f"{surface} is a bundle block or a listing: it has no shadow or canary.")
+        raise typer.Exit(1)
+    reg = _registry(uri)
+    champion = next((e for e in reg.entries() if e.surface == surface and e.alias == r.CHAMPION), None)
+    champion_policy = champion.policy_id if champion else book.default_for(surface)
+    if champion_policy == policy:
+        typer.echo(f"{policy} already is the champion of {surface}.")
+        raise typer.Exit(1)
+    overall = _gate_policy(spec, surface)
+    if overall == "fail":
+        typer.echo("No alias was set: a model of this policy failed the gate.")
+        raise typer.Exit(1)
+    version = reg.register(surface, spec, note=note)
+    reg.set_alias(surface, r.CHALLENGER, version)
+    typer.echo(
+        f"{surface}: challenger -> {policy} (version {version}). A running gateway picks it up at its "
+        "next start or reload (`reco ops registry reload`); how it is exposed is configs/rollout.yaml."
+    )
+    raise typer.Exit(EXIT[overall])
+
+
+@registry_app.command("promote")
+def registry_promote(
+    surface: str = typer.Option(..., help="The surface whose challenger becomes its champion."),
+    uri: str = typer.Option("", help="Registry address. Default: the local MLflow store."),
+) -> None:
+    """Move `champion` to the challenger's version, after checking the gate again and that the
+    registered configuration is the one this code has. Exit code: 0 pass, 1 fail, 2 incomplete."""
+    from reco.ops import registry as r
+    from reco.serving.policy import load_policies
+
+    surface = _surface(surface)
+    book = load_policies()
+    reg = _registry(uri)
+    challenger = next((e for e in reg.entries() if e.surface == surface and e.alias == r.CHALLENGER), None)
+    if challenger is None:
+        typer.echo(f"{surface} has no challenger alias. Name one with `reco ops registry challenge`.")
+        raise typer.Exit(2)
+    spec = book.get(challenger.policy_id)
+    if spec is None or spec.config_hash() != challenger.config_hash:
+        typer.echo(
+            f"The challenger is version {challenger.version} of {challenger.policy_id}, which is not the "
+            "configuration this code has. Nothing was moved; name the challenger again."
+        )
+        raise typer.Exit(1)
+    overall = _gate_policy(spec, surface)
+    if overall == "fail":
+        typer.echo("Nothing was moved: a model of the challenger failed the gate.")
+        raise typer.Exit(1)
+    new, old = reg.promote(surface)
+    typer.echo(
+        f"{surface}: champion -> {new.policy_id} (version {new.version})"
+        + (f", was {old.policy_id} (version {old.version})" if old else "")
+        + ". The challenger alias is removed. A running gateway serves it after its next start or reload."
+    )
+    raise typer.Exit(EXIT[overall])
+
+
+@registry_app.command("clear")
+def registry_clear(
+    surface: str = typer.Option(..., help="The surface."),
+    alias: str = typer.Option("challenger", help="champion or challenger."),
+    uri: str = typer.Option("", help="Registry address. Default: the local MLflow store."),
+) -> None:
+    """Remove an alias. Without a champion alias the surface's default in configs/policies.yaml serves."""
+    _registry(uri).clear_alias(_surface(surface), alias)
+    typer.echo(f"{surface}: the alias {alias} is removed.")
+
+
+@registry_app.command("reload")
+def registry_reload(url: str = typer.Option("http://127.0.0.1:8000", help="The gateway.")) -> None:
+    """Send the reload signal to a running gateway. Needs INTERNAL_TOKEN in its environment and here."""
+    import json
+
+    import httpx
+
+    from reco import config
+
+    token = config.local_setting("INTERNAL_TOKEN")
+    if not token:
+        typer.echo("INTERNAL_TOKEN is not set (environment or .env.local): the gateway would refuse.")
+        raise typer.Exit(2)
+    response = httpx.post(
+        f"{url.rstrip('/')}/v1/ops/registry/reload", headers={"x-reco-internal": token}, timeout=30
+    )
+    if response.status_code != 200:
+        typer.echo(f"the gateway answered {response.status_code}")
+        raise typer.Exit(1)
+    body = response.json()
+    typer.echo(
+        json.dumps(
+            {k: body.get(k) for k in ("state", "detail", "defaults", "challengers", "problems")}, indent=1
+        )
+    )

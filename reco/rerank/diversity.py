@@ -45,6 +45,11 @@ def _finish(
     return np.concatenate([ids[chosen], ids[rest]]), np.concatenate([head_scores, _monotone(tail)])
 
 
+# Re-rankers that compare items with each other. The engine loads the item vectors only for a policy
+# that runs one of these: they are 70 MB that a deployment on a small host need not hold.
+USES_VECTORS = frozenset({"mmr", "dpp"})
+
+
 def similarity(ids: np.ndarray, catalog: Catalog, ctx: dict) -> np.ndarray:
     """Pairwise similarity in [0, 1] between the given items, with ones on the diagonal."""
     vectors = ctx.get("vectors")

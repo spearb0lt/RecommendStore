@@ -105,10 +105,11 @@ Demo coupon codes: `WELCOME10` (10% off), `FREESHIP` (free shipping). Free shipp
 | POST | `/v1/lab/assistant` | *AssistantRequest* | *AssistantResponse* (409 unless LLM mode is `full`) |
 
 `kind` for `/v1/lab/docs/{kind}` is one of `ope, bandits, presets, rl, multitask, experiments, simulator,
-model_cards, data_card, ablation, cold_start, complements, health, monitors, gate, drift, loadtest`. Each returns
-`{kind, generated_at, data}`; `data` is described in `docs/lab-documents.md`. A document that has not been generated
-yet returns 404, and the UI shows a "not generated yet" state. `health` and `monitors` are computed when they are
-asked for and never return 404; `gate`, `drift` and `loadtest` are written by `reco ops ...` (`docs/mlops.md`).
+model_cards, data_card, ablation, cold_start, complements, health, monitors, gate, drift, loadtest, registry,
+pipeline`. Each returns `{kind, generated_at, data}`; `data` is described in `docs/lab-documents.md`. A document that
+has not been generated yet returns 404, and the UI shows a "not generated yet" state. `health`, `monitors` and
+`registry` are computed when they are asked for and never return 404; `gate`, `drift` and `loadtest` are written by
+`reco ops ...` and `pipeline` by `reco stream report` (`docs/mlops.md`).
 
 ## Ops
 
@@ -121,6 +122,11 @@ not apply), plus `reco_monitor_age_seconds` and `reco_monitor_refresh_ok`. Rollo
 (0 off, 1 running, 2 rolled back), `reco_canary_requests_total`, `reco_canary_rollbacks_total`,
 `reco_shadow_requests_total` (`outcome`: `scored`, `error`, `dropped`), `reco_shadow_seconds` and
 `reco_shadow_queue_depth`. The monitor gauges appear once the process has served a recommendation or a Lab document.
+
+`GET /v1/ops/registry` reports what the gateway resolved from the model registry: `{enabled, state, detail,
+checked_at, resolved_at, store, defaults, challengers, applied, problems}`, or `{enabled: false, state: "off"}` when
+`RECO_REGISTRY_URI` is not set. `POST /v1/ops/registry/reload` reads the aliases again and applies them; it answers
+403 unless the request carries the value of `INTERNAL_TOKEN` in the header `X-Reco-Internal` (`docs/mlops.md`).
 
 ## Conventions that the shapes alone do not say
 

@@ -6,8 +6,6 @@ database); `app` at the bottom is the production entry point: `uvicorn recoapi.m
 
 from __future__ import annotations
 
-import hashlib
-import json
 import logging
 import time
 from contextlib import asynccontextmanager
@@ -22,7 +20,7 @@ from reco.llm.layer import LlmLayer
 from reco.serving.catalog import Catalog
 from reco.serving.engine import Engine, ModelStore
 from reco.serving.policy import PolicyBook, load_policies
-from recoapi import metrics
+from recoapi import metrics, tracing
 from recoapi.db import make_engine, make_session_factory
 from recoapi.models import PolicyRow
 from recoapi.routers import catalog as catalog_router
@@ -36,7 +34,9 @@ from recoapi.routers import session as session_router
 from recoapi.routers import simulator as simulator_router
 from recoapi.services import llm as llm_service
 from recoapi.services import monitors as monitors_service
+from recoapi.services import registry as registry_service
 from recoapi.services import rollout as rollout_service
+from recoapi.services import stream as stream_service
 from recoapi.settings import Settings, get_settings
 from recoapi.state import AppState, load_personas
 
@@ -47,15 +47,7 @@ def snapshot_policies(factory: sessionmaker[Session], book: PolicyBook) -> None:
     """Record every policy configuration that can serve, so a logged decision can be reproduced later."""
     with factory() as db:
         for p in book.policies.values():
-            config = {
-                "retrievers": [{"model": r.model, "weight": r.weight, "n": r.n} for r in p.retrievers],
-                "ranker": p.ranker,
-                "rerankers": list(p.rerankers),
-                "exploration": p.explore.to_json(),
-                "fallback": p.fallback,
-                "trained_on": p.trained_on,
-            }
-            digest = hashlib.blake2b(json.dumps(config, sort_keys=True).encode(), digest_size=8).hexdigest()
+            config, digest = p.config(), p.config_hash()
             exists = db.scalar(
                 select(PolicyRow.id).where(PolicyRow.policy_id == p.id, PolicyRow.config_hash == digest)
             )
@@ -84,7 +76,11 @@ def create_app(
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         cat = catalog or Catalog.load()
-        eng = engine or Engine(cat, load_policies(), ModelStore())
+        if engine is None:
+            book = load_policies(profile=settings.reco_profile)
+            eng = Engine(cat, book, ModelStore(only=book.published))
+        else:
+            eng = engine
         factory = session_factory or make_session_factory(make_engine(settings.database_url))
         state = AppState(settings=settings, catalog=cat, engine=eng, db=factory)
         state.personas = load_personas(None, cat)
@@ -95,10 +91,14 @@ def create_app(
         except Exception as exc:  # the API can still browse the catalog without a database
             log.warning("could not snapshot policies: %s", type(exc).__name__)
         llm_service.install(state, llm)
+        stream_service.install(state)  # only when RECO_KAFKA_BOOTSTRAP is set
+        registry_service.install(state)  # only when RECO_REGISTRY_URI is set
         app.state.reco = state
         monitors_service.attach(state)  # the monitor gauges are on /metrics from the first scrape
         yield
         rollout_service.shutdown(state)  # stops the shadow worker thread
+        stream_service.shutdown(state)  # waits briefly for queued stream events
+        tracing.shutdown(app)  # flushes queued spans
         llm_service.shutdown(state)
 
     app = FastAPI(
@@ -130,6 +130,8 @@ def create_app(
         response.headers["x-content-type-options"] = "nosniff"
         response.headers["cache-control"] = response.headers.get("cache-control", "no-store")
         return response
+
+    tracing.install(app, settings)  # only when OTEL_EXPORTER_OTLP_ENDPOINT is set
 
     for r in (
         session_router,

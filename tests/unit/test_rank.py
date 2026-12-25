@@ -255,7 +255,8 @@ def test_engine_applies_the_ranker_and_reports_feature_contributions(tiny_ds, ti
     store = ModelStore(root=Path("does-not-exist"))
     for name, model in early.items():
         store.put(name, model)
-    served = LTRRanker(sources=ranker.params["sources"])
+    assert ranker.params["text_model"] is None  # fitted without text vectors, and the params say so
+    served = LTRRanker(sources=ranker.params["sources"], text_model=ranker.params["text_model"])
     served.booster, served.table, served.n_items = ranker.booster, ranker.table, ranker.n_items
     store.put("ltr", served)
     book = load_policies()
@@ -301,3 +302,18 @@ def test_engine_applies_the_ranker_and_reports_feature_contributions(tiny_ds, ti
         bare.put(name, model)
     degraded = Engine(tiny_catalog, book, bare).recommend(dataclasses.replace(ctx, trace=False))
     assert len(degraded.items) == 12 and any("ltr" in note for note in degraded.notes)
+
+    # the ranker is there but one of its retrievers is not: it would see inputs it was never trained
+    # on, so the engine serves the merged order (the same pool as the policy without a ranker)
+    gap = ModelStore(root=Path("does-not-exist"))
+    dropped = SOURCES[0][0]
+    for name, model in early.items():
+        if name != dropped:
+            gap.put(name, model)
+    gap.put("ltr", served)
+    partial = Engine(tiny_catalog, book, gap)
+    unranked = partial.recommend(dataclasses.replace(ctx, trace=False))
+    reference = partial.recommend(dataclasses.replace(ctx, policy_id="t_rrf", trace=False))
+    assert unranked.policy.id == "t_ltr" and unranked.pool_ids == reference.pool_ids
+    assert any("not used" in note for note in unranked.notes)
+    assert any(dropped in note for note in unranked.notes)

@@ -29,6 +29,8 @@ const DESCRIPTIONS: Record<string, string> = {
   "/lab/docs/gate": "Which models pass the promotion rules, and which checks could not be made.",
   "/lab/docs/drift": "How far the validation and test periods moved from the training period.",
   "/lab/docs/loadtest": "Requests per second, error rate and latency percentiles per endpoint.",
+  "/lab/docs/registry": "Champion and challenger per surface, and which registry aliases the gateway applied or refused.",
+  "/lab/docs/pipeline": "Events from the API through Kafka into a Parquet lake, the dbt models over it, and the feature store.",
   "/lab/llm": "Switch the LLM layer between off, light and full for this session.",
   "/lab/assistant": "A conversational assistant that searches the store for you (full mode only).",
 };

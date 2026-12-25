@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import dataclasses
+
 import numpy as np
 import pytest
 
@@ -97,6 +99,104 @@ def test_policy_file_is_valid_and_covers_every_surface():
     book = load_policies()
     for surface in SURFACES:
         assert book.get(book.default_for(surface)) is not None
+
+
+def test_profiles_override_surface_defaults():
+    doc = {
+        "policies": {
+            "a": {"retrievers": ["popular"], "fallback": None},
+            "b": {"retrievers": ["trending"], "fallback": None},
+        },
+        "surfaces": dict.fromkeys(SURFACES, "a"),
+        "profiles": {"live": {"surfaces": {"home_for_you": "b"}}},
+    }
+    assert parse_policies(doc).default_for("home_for_you") == "a"
+    assert parse_policies(doc, "local").default_for("home_for_you") == "a"  # no such profile: the base
+    live = parse_policies(doc, "live")
+    assert live.default_for("home_for_you") == "b" and live.default_for("home_trending") == "a"
+    # a profile that is not the one asked for is still checked
+    with pytest.raises(ValueError, match=r"profile live.*unknown policy"):
+        parse_policies({**doc, "profiles": {"live": {"surfaces": {"home_for_you": "zzz"}}}}, "local")
+    with pytest.raises(ValueError, match=r"profile live.*unknown surface"):
+        parse_policies({**doc, "profiles": {"live": {"surfaces": {"nope": "a"}}}})
+
+
+def test_a_profile_publishes_only_the_models_it_lists(tiny_catalog, tiny_models):
+    from reco.serving.engine import Engine, ModelStore
+
+    doc = {
+        "policies": {
+            "a": {"retrievers": ["popular", "rp3beta"], "fallback": None},
+            "b": {"retrievers": ["trending"], "fallback": None},
+        },
+        "surfaces": dict.fromkeys(SURFACES, "a"),
+        "profiles": {"small": {"models": ["popular", "trending"]}},
+    }
+    assert parse_policies(doc).published is None and parse_policies(doc, "local").published is None
+    book = parse_policies(doc, "small")
+    assert book.published == frozenset({"popular", "trending"})
+    with pytest.raises(ValueError, match="list of model names"):
+        parse_policies({**doc, "profiles": {"small": {"models": "popular"}}})
+
+    # the artifact of rp3beta is on the disk, but this deployment does not publish it
+    for name, model in tiny_models.loaded().items():
+        model.save(tiny_models.root / name)
+    store = ModelStore(root=tiny_models.root, only=book.published)
+    assert store.has("popular") and not store.has("rp3beta") and store.get("rp3beta") is None
+    engine = Engine(tiny_catalog, book, store)
+    assert engine.missing_models("a") == ["rp3beta"]
+    slate = engine.recommend(RecContext(surface="home_for_you", history=[1, 2, 3], seed=2))
+    assert slate.items and any("without rp3beta" in n for n in slate.notes)
+    assert sorted(store.loaded()) == ["popular"]
+    assert ModelStore(root=tiny_models.root).has("rp3beta")  # without a list, what is saved may load
+
+
+def test_item_vectors_are_read_only_for_rerankers_that_compare_items(tiny_engine, monkeypatch):
+    from reco.rerank.diversity import USES_VECTORS
+
+    assert frozenset({"mmr", "dpp"}) == USES_VECTORS
+    asked: list[int] = []
+    real = type(tiny_engine)._item_vectors
+    monkeypatch.setattr(type(tiny_engine), "_item_vectors", lambda self: asked.append(1) or real(self))
+    ctx = RecContext(surface="home_for_you", history=[1, 2, 3], seed=4)
+    tiny_engine.recommend(ctx)  # for_you: diversity by category and brand
+    tiny_engine.recommend(dataclasses.replace(ctx, policy_id="for_you_calibrated"))
+    assert asked == []
+    tiny_engine.recommend(dataclasses.replace(ctx, policy_id="for_you_mmr"))
+    tiny_engine.recommend(dataclasses.replace(ctx, policy_id="for_you_dpp"))
+    assert asked == [1, 1]
+
+
+def test_shipped_profiles_point_at_policies_that_exist():
+    local, live = load_policies(profile="local"), load_policies(profile="live")
+    assert set(local.policies) == set(live.policies)
+    for surface in SURFACES:
+        assert live.default_for(surface) in live.policies
+    # a ranked policy lists exactly its ranker's sources: checked against the saved ranker elsewhere,
+    # and here that no ranked default falls back to a policy that needs the same ranker
+    for book in (local, live):
+        for surface in SURFACES:
+            spec = book.get(book.default_for(surface))
+            if spec.ranker:
+                assert spec.fallback and not book.get(spec.fallback).ranker
+    # the live profile serves the compact pipeline and publishes everything that pipeline needs,
+    # and nothing neural
+    assert local.published is None and live.published is not None
+    assert live.default_for("home_for_you") == "for_you_compact" != local.default_for("home_for_you")
+    assert set(live.get("for_you_compact").models) <= live.published
+    assert not live.published & {
+        "sasrec",
+        "gru4rec",
+        "twotower",
+        "multvae",
+        "lightgcn",
+        "bpr",
+        "text_emb",
+        "ltr",
+    }
+    for surface in SURFACES:  # every live default can serve from the published set alone
+        spec = live.get(live.default_for(surface))
+        assert any(r.model in live.published for r in spec.retrievers), surface
 
 
 def test_policy_parser_rejects_bad_configs():
@@ -286,9 +386,20 @@ def test_lab_override_and_unavailable_policy(tiny_engine):
     assert tiny_engine.available("als") is False  # this fixture does not fit ALS
     assert tiny_engine.available("similar") is True
     # a pipeline with one model missing still serves, and says what it is running without
-    assert tiny_engine.available("for_you") is True and tiny_engine.missing_models("for_you") == ["als"]
-    degraded = tiny_engine.recommend(RecContext(surface="home_for_you", history=[1, 2], seed=1))
-    assert degraded.policy.id == "for_you" and any("without als" in n for n in degraded.notes)
+    assert tiny_engine.available("for_you_lite") is True
+    assert tiny_engine.missing_models("for_you_lite") == ["als"]
+    degraded = tiny_engine.recommend(
+        RecContext(surface="home_for_you", history=[1, 2], policy_id="for_you_lite", seed=1)
+    )
+    assert degraded.policy.id == "for_you_lite" and any("without als" in n for n in degraded.notes)
+    # the full pipeline without its neural retrievers and its ranker: the merged order of what is there
+    assert "ltr" in tiny_engine.missing_models("for_you") and "sasrec" in tiny_engine.missing_models(
+        "for_you"
+    )
+    full = tiny_engine.recommend(RecContext(surface="home_for_you", history=[1, 2], seed=1))
+    assert (
+        full.policy.id == "for_you" and full.items and any("without" in n and "ltr" in n for n in full.notes)
+    )
 
 
 def test_reward_presets_move_the_slate_in_the_stated_direction(tiny_engine, tiny_ds, tiny_catalog):

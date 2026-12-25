@@ -58,6 +58,16 @@ def _parse_env_file(path: Path) -> dict[str, str]:
     return out
 
 
+def local_setting(name: str) -> str | None:
+    """A setting of this checkout: the process environment first, then `.env.local` (gitignored).
+    For values a command needs to talk to the local gateway. Never printed by the caller."""
+    value = os.environ.get(name, "").strip()
+    if value:
+        return value
+    path = ROOT / ".env.local"
+    return _parse_env_file(path).get(name) if path.is_file() else None
+
+
 @lru_cache(maxsize=1)
 def secrets() -> dict[str, str]:
     """Provider API keys, read from the file named by RECO_SECRETS_FILE.

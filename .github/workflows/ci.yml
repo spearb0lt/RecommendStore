@@ -67,6 +67,60 @@ jobs:
         # exit code 5 means "no tests collected", which is fine until training tests exist
         run: uv run pytest -q -m "train" || [ $? -eq 5 ]
 
+  python-mlops:
+    name: Python (stream, warehouse, feature store, pipelines, registry, tracing)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      # The same single-node broker as the `streaming` Compose profile. The image has no shell
+      # tools for a health command, so the job waits for the port itself.
+      kafka:
+        image: apache/kafka-native:4.4.0
+        env:
+          KAFKA_NODE_ID: 1
+          KAFKA_PROCESS_ROLES: broker,controller
+          KAFKA_LISTENERS: PLAINTEXT://0.0.0.0:9092,CONTROLLER://localhost:9093
+          KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://127.0.0.1:9092
+          KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+          KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+          KAFKA_CONTROLLER_QUORUM_VOTERS: 1@localhost:9093
+          KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+          KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+          KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+          KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+          KAFKA_NUM_PARTITIONS: 3
+          KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+        ports: ["9092:9092"]
+    env:
+      RECO_KAFKA_BOOTSTRAP: 127.0.0.1:9092
+      SESSION_SECRET: ci-only-not-a-secret
+      MLFLOW_DISABLE_AGENT_HINT: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+      - name: Install (core + dev + train + mlops)
+        # train brings MLflow (the registry); mlops brings Kafka, dbt, Feast, Dagster, OpenTelemetry
+        run: uv sync --frozen --group train --group mlops
+      - name: Wait for the broker
+        run: |
+          for i in $(seq 1 30); do
+            if uv run python -c "import sys; from reco.stream.worker import broker_reachable; sys.exit(0 if broker_reachable('127.0.0.1:9092') else 1)"; then
+              echo "broker is up"; exit 0
+            fi
+            sleep 2
+          done
+          echo "no broker after 60 seconds"; exit 1
+      - name: Tests that need the optional stack
+        # -rs prints every skip with its reason: a skipped Kafka test here means the broker is missing
+        run: >-
+          uv run pytest -q -rs
+          tests/unit/test_stream.py tests/unit/test_stream_models.py tests/unit/test_feature_store.py
+          tests/unit/test_pipeline.py tests/unit/test_ops_registry.py
+          tests/integration/test_stream_api.py tests/integration/test_stream_kafka.py
+          tests/integration/test_tracing.py tests/integration/test_registry_api.py
+
   web:
     name: Web (lint, typecheck, build)
     runs-on: ubuntu-latest

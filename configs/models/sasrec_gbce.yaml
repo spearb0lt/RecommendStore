@@ -1,0 +1,20 @@
+model: sasrec_gbce
+params:
+  d: 96
+  n_layers: 2
+  n_heads: 2
+  ff_mult: 2
+  dropout: 0.2
+  max_len: 50
+  loss: gbce
+  n_neg: 256
+  gbce_t: 0.75
+  lr: 0.001
+  weight_decay: 0.0
+  batch_size: 512
+  max_targets: 8192
+  epochs: 9
+selected_by: ndcg@10 on validation
+validation_score: 0.0122318309437242
+trials: 1
+dataset_version: 41a308703b3f

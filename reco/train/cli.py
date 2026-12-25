@@ -69,3 +69,25 @@ def embed_images(batch_size: int = 128, workers: int = 16, limit: int = 0, devic
     from reco.train import embed
 
     embed.run_images(Dataset.load(), batch_size, workers, limit or None, device or None)
+
+
+@app.command("check-gru4rec")
+def check_gru4rec(
+    repo: str = typer.Option(..., help="Directory holding a clone of the official GRU4Rec PyTorch code."),
+    paramfiles: str = typer.Option(
+        "", help="Comma-separated names from the clone's paramfiles/. Default: two."
+    ),
+    max_users: int = typer.Option(50_000, help="Users per split, as on the leaderboard. 0 = all."),
+    device: str = typer.Option("", help="cuda or cpu. Default: cuda when available."),
+) -> None:
+    """Train the official GRU4Rec on the same data and compare it with this project's on the test period."""
+    from pathlib import Path
+
+    from reco.data.store import Dataset
+    from reco.train import official_gru4rec as check
+
+    names = [p.strip() for p in paramfiles.split(",") if p.strip()] or list(check.DEFAULT_PARAMFILES)
+    summary = check.run_check(
+        Path(repo), Dataset.load(), paramfiles=names, eval_users=max_users or None, device=device or None
+    )
+    typer.echo(summary["verdict"])

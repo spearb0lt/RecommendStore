@@ -1,0 +1,15 @@
+model: lightgcn
+params:
+  d: 96
+  n_hops: 1
+  n_neg: 8
+  reg: 1.0e-05
+  lr: 0.002
+  max_len: 50
+  batch_size: 4096
+  max_targets: 32768
+  epochs: 21
+selected_by: ndcg@10 on validation
+validation_score: 0.0068678494392318745
+trials: 1
+dataset_version: 41a308703b3f

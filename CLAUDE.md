@@ -45,6 +45,12 @@ Reviews 2023, eight departments. Store name: RecommendStore. Folder name stays `
 - **Never serve a deterministic policy.** The exploration layer always applies and propensities are
   logged at decision time.
 - **Everything trained on simulated data is labelled as simulated** in code, UI and docs.
+- **A learned ranker serves only with every retriever it was trained on.** A ranked policy's
+  retriever list repeats the ranker's sources with the same `n`; with a source missing the engine
+  serves the merged order. Train a second ranker for a smaller source set, never reuse one.
+- **The local MLOps stack is optional at every point.** Kafka, tracing and the registry are off
+  unless their setting is set (`RECO_KAFKA_BOOTSTRAP`, `OTEL_EXPORTER_OTLP_ENDPOINT`,
+  `RECO_REGISTRY_URI`); their packages are imported lazily. The live demo runs without them.
 - Quote every path: the user profile path contains a space.
 
 ## Machine constraints (measured 2026-12-25)
@@ -52,6 +58,9 @@ Reviews 2023, eight departments. Store name: RecommendStore. Folder name stays `
 - RTX 3050 Laptop, 4 GB VRAM, driver 566.07. Use `torch==2.14.1+cu126`; the cu132 builds need a
   newer driver. Keep batch sizes small; prefer sampled softmax.
 - 15 GB RAM. Use DuckDB for anything large; do not load whole rating files into memory.
+- Free disk on C: follows the Windows pagefile, which grows with committed memory. Three heavy
+  Python jobs at once took the disk from 10 GB to under 1 GB free; stopping one gave it back. Run
+  at most one heavy job next to another. A torch CUDA process commits about 4 GB.
 - About 20 GB free disk. Stream and filter raw data; never store the 26 GB review files locally.
 - Docker Desktop must be started manually; it is not always running.
 
@@ -68,11 +77,17 @@ Reviews 2023, eight departments. Store name: RecommendStore. Folder name stays `
 ```bash
 uv sync                          # core + dev
 uv sync --group train            # adds torch (CUDA 12.6), implicit, embeddings, mlflow
+uv sync --group train --group mlops   # adds Kafka client, dbt, Feast, Dagster, Locust, OpenTelemetry
 uv run pytest -q                 # tests
 uv run ruff check . && uv run ruff format --check .
 uv run reco --help               # data, train, eval, export, serve commands
 uv run --no-sync python -m reco serve demo --port 8010   # the store on a made-up catalog (docs/demo.md)
 docker compose -f infra/compose/docker-compose.yml --profile core up -d
+# profiles: core (Postgres, Valkey), streaming (Kafka), tracing (Jaeger), observability (Prometheus, Grafana)
+uv run --no-sync python -m reco ops measure-profile --profile live   # memory and p95 of a profile's default set
+uv run --no-sync python -m reco stream worker | models | report      # lake writer, dbt build, Lab page
+uv run --no-sync python -m reco pipeline run refresh | events        # the Dagster jobs, in-process
+uv run --no-sync python -m reco ops registry status                  # champion / challenger aliases
 ```
 
 Gotchas measured on this machine:
@@ -86,7 +101,11 @@ Gotchas measured on this machine:
   plain `uv run` (it syncs first) fail with "failed to remove file ... reco.exe". Start anything
   long-running as `uv run --no-sync python -m reco ...` (API server, training, evaluation), and add
   dependencies with `uv add --no-sync X` followed by `uv sync --group train` once no launcher runs.
-- Always pass `--group train` to `uv sync`; without it the torch stack is uninstalled.
+- Always pass `--group train` to `uv sync`; without it the torch stack is uninstalled. Once the
+  `mlops` group is installed, pass `--group mlops` too, or its packages are removed again. The
+  group pins pandas below 3 (Feast) and protobuf below 7 (dbt) for the whole environment.
+- A deployment profile (`RECO_PROFILE`, `profiles:` in `configs/policies.yaml`) changes surface
+  defaults and which saved models may load. `live` serves the compact pipeline (`ltr_lite`).
 - The user's keys file contains non-assignment lines. `reco.config` parses it tolerantly and
   silently; never switch back to a parser that echoes unparsable lines.
 - Evaluation rule: tune on VAL (fit on TRAIN), refit on TRAIN+VAL, score TEST once, and save that

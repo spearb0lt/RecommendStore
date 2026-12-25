@@ -49,6 +49,10 @@ def api(tiny_ds, tiny_frames, tiny_catalog, tiny_engine, tmp_path):
         session_secret="test-secret-value",
         rate_limit_per_minute=100_000,
         auth_rate_limit_per_minute=100_000,
+        reco_kafka_bootstrap="",  # never a real broker from a developer's .env.local
+        otel_exporter_otlp_endpoint="",  # and never a real collector
+        reco_registry_uri="",  # nor a real registry
+        internal_token="test-internal-token",
     )
     app = create_app(
         settings=settings,

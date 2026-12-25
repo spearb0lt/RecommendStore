@@ -689,6 +689,8 @@ export const LAB_DOC_KINDS = [
   "gate",
   "drift",
   "loadtest",
+  "registry",
+  "pipeline",
 ] as const;
 export type LabDocKind = (typeof LAB_DOC_KINDS)[number];
 

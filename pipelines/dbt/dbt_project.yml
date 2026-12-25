@@ -1,0 +1,25 @@
+# dbt models over the event lake (data/lake, written by `reco stream worker`).
+# Run them with `reco stream models`, which passes absolute paths; see docs/mlops.md.
+name: recommendstore
+version: "1.0.0"
+config-version: 2
+profile: recommendstore
+
+model-paths: ["models"]
+macro-paths: ["macros"]
+test-paths: ["tests"]
+target-path: "target"
+clean-targets: ["target"]
+
+vars:
+  lake_root: "../../data/lake"   # overridden with an absolute path by `reco stream models`
+
+models:
+  recommendstore:
+    staging:
+      +materialized: view
+    marts:
+      +materialized: table
+
+flags:
+  send_anonymous_usage_stats: false

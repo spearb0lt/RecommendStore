@@ -16,6 +16,11 @@ REC_LATENCY = Histogram(
 REC_SERVED = Counter("reco_slates_total", "Slates served", ["surface", "policy", "fallback"])
 REC_EMPTY = Counter("reco_empty_slates_total", "Requests that produced no items", ["surface"])
 OUTCOMES = Counter("reco_outcomes_total", "Outcome events recorded", ["event_type"])
+STREAM_EVENTS = Counter(
+    "reco_stream_events_total",
+    "Events handed to the stream, by what happened to them (queued, delivered, failed, dropped, error)",
+    ["kind", "result"],
+)
 MODELS_LOADED = Gauge("reco_models_loaded", "Models held in memory")
 # champion / challenger rollouts (configs/rollout.yaml)
 CANARY_STATE = Gauge("reco_canary_state", "Canary per surface: 0 off, 1 running, 2 rolled back", ["surface"])

@@ -50,6 +50,20 @@ dev = [
     "nbformat>=5.11.1",
     "pre-commit>=4.7",
 ]
+mlops = [
+    "confluent-kafka>=2.16",
+    "dagster>=1.13",
+    "dagster-webserver>=1.13",
+    "dbt-core>=1.12",
+    "dbt-duckdb>=1.12",
+    "feast>=0.69",
+    "hiredis>=2,<4",
+    "locust>=2.48",
+    "opentelemetry-exporter-otlp-proto-http>=1.46",
+    "opentelemetry-instrumentation-fastapi>=0.67b0",
+    "opentelemetry-sdk>=1.46",
+    "redis>=5,<8",
+]
 train = [
     "torch>=2.12,<2.15",
     "implicit>=0.7.2",

@@ -96,7 +96,7 @@ def measure(
 ) -> dict[str, Any]:
     """Time `requests` slates of `k` items from one model in the serving engine."""
     from reco.serving.catalog import Catalog
-    from reco.serving.engine import Engine, ModelStore, RecContext
+    from reco.serving.engine import Engine, ModelStore
     from reco.serving.policy import PolicyBook, PolicySpec, RetrieverSpec, load_policies
 
     book = load_policies()
@@ -113,6 +113,21 @@ def measure(
     )
     if not engine.available(policy.id):
         raise FileNotFoundError(f"no saved artifact for {model} under artifacts/models")
+    timed = _time(engine, policy.id, requests, warmup, seed, k, surface)
+    return {
+        "model": model,
+        **timed,
+        "what": "engine time for one slate (no HTTP, no database); resident memory of a process holding the "
+        "catalog and this model only",
+    }
+
+
+def _time(
+    engine: Any, policy_id: str, requests: int, warmup: int, seed: int, k: int, surface: str
+) -> dict[str, Any]:
+    """Ask the engine for `requests` slates from sampled histories and summarise the engine time."""
+    from reco.serving.engine import RecContext
+
     histories = sample_histories(requests + warmup, seed)
     if not histories:
         raise RuntimeError("no user histories could be read from data/processed")
@@ -121,29 +136,141 @@ def measure(
     served = 0
     for i, history in enumerate(histories):
         slate = engine.recommend(
-            RecContext(surface=surface, history=history, k=k, policy_id=policy.id, now_ms=now_ms)
+            RecContext(surface=surface, history=history, k=k, policy_id=policy_id, now_ms=now_ms)
         )
         if i >= warmup:
             latencies.append(slate.latency_ms)
-            served += int(bool(slate.items) and slate.policy.id == policy.id)
+            served += int(bool(slate.items) and slate.policy.id == policy_id)
     return {
-        "model": model,
         "serving_p50_ms": round(percentile(latencies, 0.50), 3),
         "serving_p95_ms": round(percentile(latencies, 0.95), 3),
+        "serving_p99_ms": round(percentile(latencies, 0.99), 3),
         "resident_mb": None if (rss := resident_mb()) is None else round(rss, 1),
         "requests": len(latencies),
         "served_by_model": served,
         "k": k,
         "surface": surface,
         "measured_at": datetime.now(UTC).isoformat(timespec="seconds"),
-        "what": "engine time for one slate (no HTTP, no database); resident memory of a process holding the "
-        "catalog and this model only",
+    }
+
+
+def measure_policy(
+    policy_id: str,
+    requests: int = 300,
+    warmup: int = 20,
+    seed: int = 0,
+    k: int = 20,
+    surface: str = "home_for_you",
+) -> dict[str, Any]:
+    """Time a whole policy from configs/policies.yaml (retrievers, merge, ranker, re-rankers,
+    exploration) in a fresh serving engine, and read the resident memory afterwards.
+
+    Models load on first use, so the memory is that of a process holding the catalog and exactly the
+    models this policy needs: the number PLAN.md 10.5 budgets when the policy is a surface default.
+    """
+    from reco.serving.catalog import Catalog
+    from reco.serving.engine import Engine, ModelStore
+    from reco.serving.policy import load_policies
+
+    book = load_policies()
+    policy = book.get(policy_id)
+    if policy is None:
+        raise KeyError(f"unknown policy {policy_id}")
+    engine = Engine(Catalog.load(), book, ModelStore())
+    missing = engine.missing_models(policy_id)
+    if missing:
+        raise FileNotFoundError(f"policy {policy_id} needs models that are not saved: {sorted(missing)}")
+    timed = _time(engine, policy_id, requests, warmup, seed, k, surface)
+    return {
+        "policy": policy_id,
+        "models": list(policy.models),
+        **timed,
+        "what": "engine time for one slate of the whole policy (no HTTP, no database); resident memory of a "
+        "process holding the catalog and the models this policy uses",
+    }
+
+
+def measure_profile(
+    profile: str = "local", requests: int = 40, warmup: int = 5, seed: int = 0
+) -> dict[str, Any]:
+    """Serve every surface with its default policy under one deployment profile, in one fresh engine,
+    and read the resident memory afterwards: "the default policy set loaded" of PLAN.md 10.5.
+
+    Each sampled history plays every part a surface may ask for (history, recently viewed, cart,
+    wishlist, purchases, the product being viewed), so every surface has something to seed from.
+    """
+    import numpy as np
+
+    from reco.serving.catalog import Catalog
+    from reco.serving.engine import Engine, ModelStore, RecContext
+    from reco.serving.policy import SURFACES, load_policies
+
+    book = load_policies(profile=profile)
+    catalog = Catalog.load()
+    engine = Engine(catalog, book, ModelStore(only=book.published))
+    before = resident_mb()
+    histories = sample_histories(requests + warmup, seed)
+    if not histories:
+        raise RuntimeError("no user histories could be read from data/processed")
+    rng = np.random.default_rng(seed)
+    now_ms = int(datetime.now(UTC).timestamp() * 1000)
+    surfaces: dict[str, Any] = {}
+    for surface, spec in SURFACES.items():
+        default = book.default_for(surface)
+        latencies: list[float] = []
+        served: dict[str, int] = {}
+        for i, history in enumerate(histories):
+            given = rng.choice(catalog.n_items, size=min(500, catalog.n_items), replace=False)
+            slate = engine.recommend(
+                RecContext(
+                    surface=surface,
+                    history=history,
+                    viewed=history[-5:],
+                    cart=history[-3:],
+                    wishlist=history[-3:],
+                    purchased=history[-5:],
+                    anchor_item=history[-1],
+                    candidates=given.astype(np.int64) if spec.scope == "given" else None,
+                    shipping_gap=10.0,
+                    now_ms=now_ms,
+                )
+            )
+            if i >= warmup:
+                latencies.append(slate.latency_ms)
+                key = slate.policy.id if slate.items else "(empty)"
+                served[key] = served.get(key, 0) + 1
+        surfaces[surface] = {
+            "default_policy": default,
+            "k": spec.k,
+            "serving_p50_ms": round(percentile(latencies, 0.50), 3),
+            "serving_p95_ms": round(percentile(latencies, 0.95), 3),
+            "served_by": served,
+        }
+    defaults = sorted({book.default_for(s) for s in SURFACES})
+    return {
+        "profile": profile,
+        "default_policies": defaults,
+        "models_loaded": sorted(engine.models.loaded()),
+        "resident_mb": None if (rss := resident_mb()) is None else round(rss, 1),
+        "resident_mb_before_models": None if before is None else round(before, 1),
+        "slowest_p95_ms": max(s["serving_p95_ms"] for s in surfaces.values()),
+        "requests_per_surface": len(histories) - warmup,
+        "surfaces": surfaces,
+        "measured_at": datetime.now(UTC).isoformat(timespec="seconds"),
+        "what": "engine time per slate of each surface's default size (no HTTP, no database); resident "
+        "memory of one process after every surface was served by its default policy",
     }
 
 
 def store(result: dict[str, Any], out_dir: Path | None = None) -> Path:
     out_dir = Path(out_dir or MEASURED_DIR)
     out_dir.mkdir(parents=True, exist_ok=True)
-    path = out_dir / f"{result['model']}.json"
+    if "model" in result:
+        name = result["model"]
+    elif "policy" in result:
+        name = f"policy_{result['policy']}"
+    else:
+        name = f"profile_{result['profile']}"
+    path = out_dir / f"{name}.json"
     path.write_text(json.dumps(result, indent=1), encoding="utf-8", newline="\n")
     return path

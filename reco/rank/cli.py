@@ -23,6 +23,9 @@ def train(
     threads: int = 8,
     seed: int = 0,
     name: str = "ltr",
+    text_model: str = typer.Option(
+        "text_emb", help="Model whose item vectors feed the text-similarity feature. Empty = none."
+    ),
 ) -> None:
     """Train on validation-period labels with training-period features, then score the test period once."""
     import json
@@ -48,6 +51,7 @@ def train(
         seed=seed,
         threads=threads,
         name=name,
+        text_model=text_model or None,
     )
     leaderboard()
     typer.echo(
