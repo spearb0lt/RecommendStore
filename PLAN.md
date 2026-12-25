@@ -1021,10 +1021,10 @@ Durations are my estimates for part-time work and will move **[D]**. Stages over
 - [ ] Free disk space first (section 2.1). Not done; the stack was fitted in by running one Compose profile at a time.
 - [x] Kafka event path and stream worker; Parquet lake; dbt models over events.
 - [x] Feast feature definitions; point-in-time correctness test (passes on the locked versions, in CI; needs pandas below 3).
-- [ ] Dagster assets for the pipelines in section 12.1, with the promotion gate.
+- [x] Dagster assets for the pipelines in section 12.1, with the promotion gate.
   - [x] The promotion gate itself: a pure function and commands with exit codes (`reco ops gate`, `gate-report`, `promote`).
   - [x] Dagster assets that call it, as a blocking check (tested on the synthetic dataset; the event job also on real events).
-  - [ ] The model refresh job run on the real dataset.
+  - [x] The model refresh job run on the real dataset (2026-12-26: 10 minutes, gate passed, the six models reproduced byte for byte).
 - [x] MLflow registry with aliases; shadow and canary in the gateway.
   - [x] Shadow and canary in the gateway, with automatic rollback of a canary (`configs/rollout.yaml`).
   - [x] MLflow registry with aliases, applied by the gateway at start and on a reload signal.
@@ -1039,7 +1039,7 @@ Durations are my estimates for part-time work and will move **[D]**. Stages over
   - [x] The Locust file run (Locust 2.48.0), its result on the same page (`reco ops locust-report`).
 - [ ] Scheduled GitHub Actions job that refreshes the cheap models on the live site.
 
-**Exit:** a recorded run of the whole loop: simulated traffic, events, features, retraining, gate, shadow, canary, promotion, dashboards. Recorded on 2026-12-26 (`docs/mlops.md`, section 12) with every step except retraining, which waits for the model refresh job on the real dataset.
+**Exit:** a recorded run of the whole loop: simulated traffic, events, features, retraining, gate, shadow, canary, promotion, dashboards. Recorded on 2026-12-26 (`docs/mlops.md`, section 12) with every step except retraining; the model refresh job then ran on the real dataset on its own the same day (`docs/mlops.md`, section 10).
 
 ### Stage 9: Experimentation platform (about 1.5 weeks; can run alongside Stage 6)
 

@@ -19,7 +19,7 @@ conditions are stated next to each.
 | Event stream and lake (6) | API to Kafka to a worker to Parquet, exactly once in effect | Tests against a real broker (also in CI); the recorded run | Volume |
 | Warehouse models (7) | dbt: 2 staging models, 6 marts, 22 tests, into DuckDB | Tests; the recorded run | |
 | Feature store (8) | Two Feast views with a point-in-time join; SQLite or Valkey online | Tests (in CI on the locked versions) | Not read by any recommender, by design |
-| Pipelines (10) | Dagster: a model refresh job and an event job, the gate as a blocking check | Tests; the event job in the recorded run | The refresh job on the real dataset; schedules are defined and stopped |
+| Pipelines (10) | Dagster: a model refresh job and an event job, the gate as a blocking check | Tests; the event job in the recorded run; the refresh job on the real dataset (2026-12-26) | Schedules are defined and stopped; the Dagster web UI was not opened |
 | Tracing (11) | OpenTelemetry spans for every stage of a recommendation, to Jaeger | Tests; the recorded run | |
 
 **Everything from section 6 on is optional.** Kafka, the registry and tracing are off unless their
@@ -655,13 +655,17 @@ machine.
 
 **Checked.** Six tests, two of them whole Dagster runs on the synthetic dataset: one green, one where a
 failing champion stops export and registry. The recorded run: `reco pipeline run events` on the real
-event stream (three assets, about 58 s). **Not yet run: `model_refresh_job` on the real dataset** (it
-rewrites saved models and evaluation rows, so it waits until the evaluation queue of Stage 5 has
-finished), and the Dagster web UI.
+event stream (three assets, about 58 s). `reco pipeline run refresh` on the real dataset on 2026-12-26 (six steps and the asset check,
+10 minutes, 7 min 41 s of it retraining and scoring the six cheap models on the leaderboard's 50,000
+users): the run succeeded, the champion passed the gate, exports and the registry step ran, and no
+alias moved. Every refreshed model came out byte for byte the file it replaced, with the same test
+score, which is what a refresh on unchanged data must do (checked by hashing the model files before
+and after; the old files are kept in `artifacts/backup/before-refresh/`). The export step added one
+table, `itemknn_i2i`. Not opened: the Dagster web UI.
 
 ```bash
 reco pipeline run events                    # one run in this process, no UI
-reco pipeline run refresh --max-users 0     # retrain, gate, export, register
+reco pipeline run refresh                   # retrain, gate, export, register (rows on the leaderboard's 50,000 users)
 reco pipeline assets
 dagster dev -m reco.pipeline.definitions    # the UI
 ```
@@ -747,15 +751,16 @@ laptop was also running an evaluation job and a reinforcement-learning job on th
    the container was killed for memory at first, and holds at a peak of 371 MiB after models are loaded
    once, at start, and the freed heap is returned.
 
-**What the run did not cover.** Retraining: the model refresh job was not run on the real dataset (section
-10). A real rollback: the canary stayed healthy. Real visitors: none. More than one API process.
+**What the run did not cover.** Retraining inside the recorded run: the model refresh job ran on the real
+dataset afterwards, on its own (section 10), on data that had not changed, so it reproduced the models it
+replaced. A real rollback: the canary stayed healthy. Real visitors: none. More than one API process.
 
 ## 13. What is still open
 
 | Item of `PLAN.md` Stage 8 | State | Reason |
 |---|---|---|
 | Free disk space first | Not done | The owner's to do. The stack was fitted into what there is by starting one Compose profile at a time and stopping it afterwards; see `PROGRESS.md` for what it cost. |
-| Model refresh pipeline on the real dataset | Not yet run | It rewrites saved models and evaluation rows; it waits for the evaluation queue of Stage 5. Tested on the synthetic dataset. |
+| Model refresh pipeline on new data | Run on the real dataset with unchanged data (2026-12-26): identical models | A refresh that changes a model needs new interactions, which need a live store. |
 | Evidently | Not used | The drift measures are native, behind an interface a second backend can implement. |
 | Alertmanager | Not built | Rules are evaluated and shown; nothing is sent. A laptop has nobody to page. |
 | Scheduled GitHub Actions job that refreshes the cheap models | Not built | It needs a live deployment and a place to publish artifacts, which do not exist yet. |

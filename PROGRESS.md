@@ -74,10 +74,7 @@ Next steps, in order:
    ranker's contributions come back from the real engine for every item of the home feed (checked
    in a script); seeing them in the Lab inspector in a browser with the real ranker is still owed
    before that roadmap line is ticked.
-2. Only then (it rewrites saved models and evaluation rows): `uv run --no-sync python -m reco
-   pipeline run refresh --max-users 0` on the real dataset. That is the one step of the Stage 8
-   loop that has not run on real data; record it and tick "The model refresh job run on the real
-   dataset".
+2. Done 2026-12-26: `reco pipeline run refresh` on the real dataset (`docs/mlops.md`, section 10).
 3. The dependency sync above, then the full test suite (`-m "not train"`, `-m train`, and the
    integration tests on Postgres with `TEST_DATABASE_URL`).
 4. RL: the laptop-scale studies are finished and written up (`docs/rl.md`, "Finished on
@@ -1124,6 +1121,20 @@ whose pass began as the run ended and who sent nothing. A visitor is now counted
 a request.
 
 Not verified: anything on a real host (CPU share, pull time, its memory accounting).
+
+
+**2026-12-26: the refresh job on the real dataset.** `uv run --no-sync python -m reco pipeline run
+refresh` (default 50,000 users per row, the leaderboard's sample), next to a GPU training run: six
+Dagster steps and the asset check, run succeeded in 10 minutes (retrain and score 7 min 41 s,
+exports 1 min 51 s, registry 4 s). The champion passed the gate; no alias moved. The six
+refreshed models (`popular`, `trending`, `category_popular`, `copurchase`, `itemknn`, `rp3beta`)
+are byte for byte the files they replaced and their test rows are equal to the last digit,
+checked by hashing before and after; the previous files and rows are in the gitignored
+`artifacts/backup/before-refresh/`. So the ranker still runs on exactly the retrievers it was
+trained with. New: the export step wrote `itemknn_i2i`. Not shown by this run: a refresh that
+changes a model, which needs new interactions. The command in the docs said `--max-users 0`; that
+would have rewritten six leaderboard rows on a different user sample than the other models, so
+the default was used and the docs corrected.
 
 ### Stage 9: Experimentation platform (2026-12-25)
 
