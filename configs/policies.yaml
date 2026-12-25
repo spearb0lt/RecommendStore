@@ -160,6 +160,23 @@ policies:
       - {model: copurchase, weight: 0.5}
     rerankers: [diversify, preset]
 
+  # ---------------------------------------------------------------- neural ranker, simulated (never a surface default)
+  # The ranker artifact comes from `reco rank multitask publish`. Without it the policy is listed as
+  # not loaded. The candidate lists are short on purpose: the ranker replaces the retrieval order, so
+  # what it may choose from has to be complements already.
+  addons_multitask:
+    name: Add-ons by purchase probability
+    family: pipeline
+    trained_on: simulated
+    description: Complement candidates re-ordered by a multi-task network's probability that showing the item ends in a purchase. The network was trained on simulated logs, not on real shoppers, so this is a demonstration of the technique and is never a surface default.
+    retrievers:
+      - {model: complement, weight: 1.0, n: 40}
+      - {model: copurchase, weight: 0.5, n: 40}
+      - {model: rp3beta, weight: 0.3, n: 20}
+    ranker: multitask
+    rerankers: [diversify, preset]
+    fallback: complements
+
   # ---------------------------------------------------------------- llm (never a surface default)
   for_you_llm:
     name: For you + LLM re-rank

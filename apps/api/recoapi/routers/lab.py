@@ -26,6 +26,7 @@ DOC_KINDS = {
     "bandits",
     "presets",
     "rl",
+    "multitask",
     "experiments",
     "simulator",
     "model_cards",

@@ -1,0 +1,20 @@
+# Model 19, the multi-task ranker (reco/train/multitask.py). Read by `reco rank multitask train`;
+# a command-line option overrides the value here.
+model: multitask
+params:
+  emb_dim: 8            # every categorical field gets an embedding of this size
+  cross_layers: 2       # DCN-V2 cross layers, full rank, stacked before the experts
+  n_experts: 4          # MMoE experts shared by all stages; one softmax gate per stage
+  expert_dims: [64, 32]
+  tower_dims: [16]
+  dropout: 0.0
+  lr: 0.002
+  weight_decay: 1.0e-06
+  batch_size: 2048
+  epochs: 30            # upper limit; early stopping on the validation period chooses the number
+  patience: 3
+selected_by: fixed defaults, not tuned; the number of epochs is chosen by validation log loss
+trials: 0
+trained_on:
+  - rees46_electronics (benchmark, real events; view -> cart -> purchase)
+  - sim (store catalog, SIMULATED logs; click -> cart -> purchase)

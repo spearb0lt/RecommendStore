@@ -1,6 +1,6 @@
 # Lab documents
 
-Every analytical page in the Lab (off-policy evaluation, bandits, reward presets, reinforcement learning, experiments,
+Every analytical page in the Lab (off-policy evaluation, bandits, reward presets, reinforcement learning, the multi-task ranker, experiments,
 simulator, model cards, data card, ablation, cold start, complements, health, monitors, promotion gate, drift, load
 test) is rendered from one generic document format,
 so a new analysis needs no new frontend code. The Python side writes these documents to

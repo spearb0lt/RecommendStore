@@ -16,6 +16,7 @@ const DESCRIPTIONS: Record<string, string> = {
   "/lab/docs/bandits": "Regret curves and replay results for the bandit policies.",
   "/lab/docs/presets": "One model family trained under different rewards, measured side by side.",
   "/lab/docs/rl": "Policy gradient and offline RL on simulated logs: true value against what the logs claim.",
+  "/lab/docs/multitask": "One network for click, cart and purchase, against separate models, on a benchmark and on simulated logs.",
   "/lab/docs/experiments": "A/B and interleaving status, plus A/A, power and peeking demonstrations.",
   "/lab/docs/simulator": "Policies run against simulated shoppers: cumulative reward and regret.",
   "/lab/docs/model_cards": "Data, split, metrics and known limitations for each model.",

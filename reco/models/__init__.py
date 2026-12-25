@@ -53,7 +53,7 @@ CLASSES["PrecomputedItemToItem"] = PrecomputedItemToItem
 
 
 # Classes that live outside this package (they build on it) are imported when first needed.
-_ELSEWHERE = {"LTRRanker": "reco.rank.ltr"}
+_ELSEWHERE = {"LTRRanker": "reco.rank.ltr", "MultiTaskRanker": "reco.rank.multitask_ranker"}
 
 
 def load_model(path: Path) -> Recommender:

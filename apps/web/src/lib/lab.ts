@@ -6,6 +6,7 @@ export const LAB_DOC_TITLES: Record<LabDocKind, string> = {
   bandits: "Bandits",
   presets: "Reward presets",
   rl: "Reinforcement learning",
+  multitask: "Multi-task ranker",
   experiments: "Experiments",
   simulator: "Simulator",
   model_cards: "Model cards",

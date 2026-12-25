@@ -4,7 +4,10 @@ from __future__ import annotations
 
 import typer
 
+from reco.rank import multitask_cli
+
 app = typer.Typer(no_args_is_help=True, help="Train and evaluate the learned ranker.")
+app.add_typer(multitask_cli.app, name="multitask")
 
 
 @app.command()
