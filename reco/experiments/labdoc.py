@@ -539,7 +539,6 @@ def _position_model(r: dict[str, Any]) -> dict[str, Any]:
             "by_item": lg["max_abs_error"]["by_item"],
             "by_features": lg["max_abs_error"]["by_features"],
             "swap": lg["max_abs_error"]["swap"],
-            "rounds": lg["rounds_used"],
             "gap": lg["relevance_gap"],
         }
         for lg in pm["logging"]
@@ -579,11 +578,10 @@ def _position_model(r: dict[str, Any]) -> dict[str, Any]:
             table(
                 [
                     ("logging", "How the slate is filled", "text"),
-                    ("naive", "Click rate by position", "number"),
-                    ("by_item", "EM, one relevance per item", "number"),
-                    ("by_features", "Regression-based EM", "number"),
-                    ("swap", "Swap intervention", "number"),
-                    ("rounds", "EM rounds", "integer"),
+                    ("naive", "Click rate", "number"),
+                    ("by_item", "EM per item", "number"),
+                    ("by_features", "Regression EM", "number"),
+                    ("swap", "Swap", "number"),
                     ("gap", "Relevance gap", "number"),
                 ],
                 rows,
