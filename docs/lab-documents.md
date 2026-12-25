@@ -1,7 +1,7 @@
 # Lab documents
 
 Every analytical page in the Lab (off-policy evaluation, bandits, reward presets, experiments,
-simulator, model cards, data card, ablation, cold start, health) is rendered from one generic document format,
+simulator, model cards, data card, ablation, cold start, complements, health) is rendered from one generic document format,
 so a new analysis needs no new frontend code. The Python side writes these documents to
 `artifacts/lab/<kind>.json`; the API serves them at `GET /v1/lab/docs/{kind}`.
 

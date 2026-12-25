@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 
 from reco.models.base import EmbeddingModel, HistoryBatch, ItemToItem, Recommender
+from reco.models.complement import Complement
 from reco.models.latent import ALS, GraphPooled, PooledEmbedding
 from reco.models.neighbors import EASE, CoPurchase, ItemKNN, RP3beta
 from reco.models.onnx_models import AutoencoderModel, SequenceEncoderModel
@@ -20,6 +21,7 @@ CLASSES: dict[str, type[Recommender]] = {
         CategoryPopular,
         CategoryAffinity,
         CoPurchase,
+        Complement,
         ItemKNN,
         RP3beta,
         EASE,
@@ -73,6 +75,7 @@ __all__ = [
     "CategoryAffinity",
     "CategoryPopular",
     "CoPurchase",
+    "Complement",
     "EmbeddingModel",
     "GraphPooled",
     "HistoryBatch",

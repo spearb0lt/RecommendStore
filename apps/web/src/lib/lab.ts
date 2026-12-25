@@ -11,6 +11,7 @@ export const LAB_DOC_TITLES: Record<LabDocKind, string> = {
   data_card: "Data card",
   ablation: "Ablation",
   cold_start: "Cold start",
+  complements: "Complements and bundles",
   health: "System health",
 };
 

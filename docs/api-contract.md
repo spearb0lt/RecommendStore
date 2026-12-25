@@ -99,7 +99,7 @@ Demo coupon codes: `WELCOME10` (10% off), `FREESHIP` (free shipping). Free shipp
 | POST | `/v1/lab/assistant` | *AssistantRequest* | *AssistantResponse* (409 unless LLM mode is `full`) |
 
 `kind` for `/v1/lab/docs/{kind}` is one of `ope, bandits, presets, experiments, simulator,
-model_cards, data_card, ablation, cold_start, health`. Each returns `{kind, generated_at, data}`; `data` is
+model_cards, data_card, ablation, cold_start, complements, health`. Each returns `{kind, generated_at, data}`; `data` is
 described in `docs/lab-documents.md`. A document that has not been generated yet returns 404, and
 the UI shows a "not generated yet" state.
 

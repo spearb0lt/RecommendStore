@@ -13,7 +13,8 @@ def _names(models: str) -> list[str]:
     if models in ("", "classical"):
         return list(CLASSICAL)
     if models == "all":
-        return list(ZOO)
+        # the complement model is tuned on baskets by `reco eval complements`, not on next-item accuracy
+        return [n for n in ZOO if n != "complement"]
     return [m.strip() for m in models.split(",") if m.strip()]
 
 
@@ -109,6 +110,19 @@ def cold_start(models: str = "", max_users: int = 20_000, seed: int = 0) -> None
     names = [m.strip() for m in models.split(",") if m.strip()] or None
     result = coldstart.run(Dataset.load(), names=names, max_users=max_users or None, seed=seed)
     typer.echo(str(coldstart.write(result)))
+
+
+@app.command("complements")
+def complements_cmd(trials: int = 8, max_tasks: int = 20_000, seed: int = 0) -> None:
+    """Tune and save the complement model on basket completion; score every model and the bundle rule."""
+    from reco.data.store import Dataset
+    from reco.eval import complements
+
+    result = complements.run(Dataset.load(), trials=trials, max_tasks=max_tasks or None, seed=seed)
+    raw, doc = complements.write(result)
+    typer.echo(f"{raw}\n{doc}")
+    if result["missing"]["test"]:
+        typer.echo("not measured (no fitted model): " + ", ".join(result["missing"]["test"]))
 
 
 @app.command()

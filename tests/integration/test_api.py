@@ -389,7 +389,9 @@ def test_checkout_records_purchases_attributed_to_the_rail_that_caused_them(api,
             json={"item_id": target["item"]["id"], "request_id": rail["request_id"], "position": 2},
         )
     )
-    ok(api.post("/v1/cart/lines", json={"item_id": 200, "quantity": 3}))  # organic
+    # the rail is sampled, so its third item can be any item: the organic line must be another one
+    organic = 200 if target["item"]["id"] != 200 else 201
+    ok(api.post("/v1/cart/lines", json={"item_id": organic, "quantity": 3}))
     ok(api.post("/v1/cart/coupon", json={"code": "WELCOME10"}))
     before = ok(api.get("/v1/cart"))
     address = {
@@ -421,7 +423,7 @@ def test_checkout_records_purchases_attributed_to_the_rail_that_caused_them(api,
         and rec.position == 2
         and rec.revenue_cents == round(target["item"]["price"] * 100)
     )
-    assert buys[200].request_id is None and buys[200].quantity == 3
+    assert buys[organic].request_id is None and buys[organic].quantity == 3
 
     # purchased items stop being recommended, and seed the "next" rail
     nxt = ok(api.get("/v1/recommendations", params={"surface": "order_next"}))

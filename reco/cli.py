@@ -4,17 +4,23 @@ from __future__ import annotations
 
 import typer
 
+from reco.bandits import cli as bandits_cli
 from reco.data import cli as data_cli
 from reco.eval import cli as eval_cli
+from reco.ope import cli as ope_cli
 from reco.rank import cli as rank_cli
 from reco.serving import cli as serving_cli
+from reco.sim import cli as sim_cli
 from reco.train import cli as train_cli
 
 app = typer.Typer(no_args_is_help=True, add_completion=False, help="RecommendStore pipelines.")
+app.add_typer(bandits_cli.app, name="bandits")
 app.add_typer(data_cli.app, name="data")
 app.add_typer(eval_cli.app, name="eval")
+app.add_typer(ope_cli.app, name="ope")
 app.add_typer(rank_cli.app, name="rank")
 app.add_typer(serving_cli.app, name="serve")
+app.add_typer(sim_cli.app, name="sim")
 app.add_typer(train_cli.app, name="train")
 
 if __name__ == "__main__":

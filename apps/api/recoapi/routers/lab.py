@@ -31,6 +31,7 @@ DOC_KINDS = {
     "data_card",
     "ablation",
     "cold_start",
+    "complements",
     "health",
 }
 HEADLINE = ("ndcg@10", "recall@10", "recall@50", "coverage@10")

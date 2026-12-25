@@ -3,6 +3,36 @@
 The task checklist lives in `PLAN.md` section 16. This file records what was actually built,
 what was measured, where the build deviated from the plan, and what is still open.
 
+## Resume here
+
+Kept current so that a new session can continue without re-reading everything. Last update:
+2026-12-25, about 15:35 local.
+
+Running in the background when this was written (a new session must check, they may have died):
+
+| Job | How to check | If it died |
+|---|---|---|
+| Neural training queue: SASRec, then GRU4Rec, Mult-VAE, LightGCN, SASRec sampled-softmax, SASRec gBCE (1 trial each, up to 90 minutes each) | `artifacts/logs/train-neural.log` ends with `TRAIN_NEURAL_DONE`; finished models have `artifacts/eval/test/<name>.json` | `HF_HUB_OFFLINE=1 uv run --no-sync python -m reco train run --models <the missing ones> --trials 1 --max-minutes 90` |
+| API on port 8000, storefront on port 3000 | `curl localhost:8000/healthz`, open `localhost:3000` | `uv run --no-sync python -m reco serve api --port 8000`; `npm run dev -- --port 3000` in `apps/web`. The API must be restarted anyway to pick up the ranker, re-ranker notes, the complement model and new Lab documents |
+| Stage 9 agent (experimentation platform) writing `reco/experiments/`, `configs/experiments.yaml`, `docs/experiments.md`, `tests/**/test_experiments*`, small edits to `services/recs.py` and `engine.py` | `git status`; `uv run --no-sync python -m pytest tests/unit -q -k experiments` | Read what exists, finish it from PLAN.md 9.3 and Stage 9 |
+
+Next steps, in order:
+
+1. `reco eval complements` results: note them under Stage 5, make `complement` the first retriever
+   of the `complements` policy if it wins on validation, tick the Stage 5 complement/bundle item
+   after a browser check of the cart and product page.
+2. When the neural queue is done: `reco rank prepare` (fits TRAIN-only copies of the missing
+   sources), `reco rank train` with all sources, add the `for_you_ranked` policy and the neural
+   retriever policies to `configs/policies.yaml`, then `reco eval cold-start`, `reco eval ablation`,
+   `reco serve export-faiss`, `reco serve export-topk`, `reco eval sync-tracking`,
+   `reco eval leaderboard`. Regenerate the notebooks (`scripts/build_*_notebooks.py`) if library
+   modules changed; `tests/unit/test_notebooks.py` fails when they drift.
+3. Stage 6 leftovers: wire the live policy-selection bandit into `services/recs.py` (steps are in
+   the Stage 6 note), the multi-task ranker, a browser check of the three Lab documents.
+4. Stage 7 (RL R1 to R4, reward presets), Stage 8 (MLOps stack; needs disk space), Stage 11, Stage 12.
+5. Leftovers listed as "Open" under each stage below (pre-commit config, RecTools cross-check,
+   end-to-end browser test, image embeddings, deployment).
+
 ## Needs the user
 
 | # | Item | Why it cannot be done for you | Needed by |
@@ -252,6 +282,65 @@ live).
 Open: final rows for SASRec (three losses), GRU4Rec, BPR, LightGCN, Mult-VAE (training now);
 GRU4Rec check against the official implementation; the full ranker run and its policy; the
 multi-task ranker; complement and bundle evaluation; image embeddings.
+
+### Stage 6: Simulator, off-policy evaluation, bandits (2026-12-25, partly open)
+
+Everything in this stage is measured on simulated shoppers unless it says otherwise, and is
+labelled so in code and in the Lab.
+
+Built:
+
+- **Simulator** (`reco/sim/`). Item factors, quality, prices and categories are fitted from the
+  real data; 60,000 real histories become shoppers. Assumed, and listed as assumptions in the Lab
+  document: how attention falls with position (position-based, cascade and single-choice
+  variants), price sensitivity, patience, boredom with repeated categories. Nine variants serve
+  as misspecification checks. About 41,000 requests per second. Events are written in the
+  production schema with `is_simulated = true`.
+- **Off-policy estimators** (`reco/ope/`): replay, IPS, clipped IPS, SNIPS, direct method, doubly
+  robust, Switch-DR, MIPS, slate IPS, independent IPS, position-based IPS, reward-interaction IPS,
+  Cascade-DR. Each is tested against exact truth in the simulator: unbiased where theory says so,
+  biased where theory says so, and the 95% interval covers the truth in 90 to 99% of 300 logs.
+- **Bandits** (`reco/bandits/`): B1 item arms, B2 and B3 linear contextual, B4 policy selection
+  (with a discounted variant for regime change), B5 bundle discount level.
+- **Open Bandit Dataset** (real data): loader, data card, and the replay experiment on the public
+  10,000-row sample of each campaign.
+- `reco sim`, `reco ope`, `reco bandits` commands; Lab documents `simulator`, `ope`, `bandits`.
+
+Measured (simulated; from the Lab documents):
+
+- Slates of 5 from pools of 20, true value 0.2969, uncorrected log mean 0.2054. Independent and
+  position-based IPS recover it (0.2973, RMSE 0.0032); whole-slate IPS is unbiased but noisy
+  (RMSE 0.0174); the direct method's interval covers the truth 7% of the time.
+- When the assumption breaks the estimators fail as expected: under single-choice behaviour the
+  position-based estimators are off by about +9%; without common support whole-slate IPS is off
+  by -96%.
+- **Under the store's own exploration settings (12 items from a pool of 60) the effective sample
+  size of whole-slate IPS is 1 in 20,000.** Comparing two different rankers from serving logs by
+  whole-slate weighting is not possible. Decision: rankers are compared with the position-marginal
+  estimators (stating their independence assumption), with interleaving, and by randomising
+  between whole policies (bandit B4), never by whole-slate weights.
+- Policy-selection bandit, 6 arms, 30,000 requests: Thompson sampling regret 220, Exp3 258, an
+  even split 576; 74% of traffic reaches the best arm (ceiling 75% with the 5% floor).
+- Open Bandit Dataset (real): 38 to 69 clicks per sample log. IPS and DR intervals cover the
+  realised value in all three campaigns. Too few clicks to rank policies; said so in the Lab.
+
+Verified: 96 unit tests pass (run again after the hand-over), lint clean, the core modules import
+neither torch nor gymnasium.
+
+Deviations and limits:
+
+- The simulator samples slates with a vectorised copy of the exploration sampler, because the
+  sampler handles one request at a time. A test holds the copy equal to the sampler to 1e-12.
+- The world is fitted on all periods (as PLAN 8.4 says), and the ALS policy is a factor model like
+  the simulator itself, so its simulated value flatters it.
+- The funnel rates come from the REES46 prefix read locally (another shop); the bundle demand curve
+  in B5 is invented, so its dollar figures say nothing about real shoppers.
+- The full Open Bandit Dataset (413 MB by `Content-Length`) was not downloaded; its licence is not
+  stated on the data page (unverified).
+
+Open: the policy-selection bandit is not yet live in the API (the hook points are `serve()` in
+`apps/api/recoapi/services/recs.py` for the draw and a periodic job for the reward update; state
+table `bandit_state` exists); the multi-task ranker; a browser check of the three Lab documents.
 
 ### Stage 10: LLM layer (2026-12-25, partly open)
 

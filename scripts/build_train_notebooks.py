@@ -32,6 +32,7 @@ CORE = (
     "reco/models/base.py",
     "reco/models/popularity.py",
     "reco/models/neighbors.py",
+    "reco/models/complement.py",
     "reco/models/latent.py",
     "reco/models/onnx_models.py",
     "reco/eval/__init__.py",

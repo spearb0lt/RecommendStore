@@ -10,6 +10,7 @@ rule with a bandit that learns which discount level converts.
 from __future__ import annotations
 
 import hashlib
+from collections.abc import Sequence
 from dataclasses import dataclass
 
 import numpy as np
@@ -20,6 +21,42 @@ from reco.serving.engine import Engine, Slate
 
 DISCOUNT_BY_SIZE = {2: 5.0, 3: 8.0}  # bundle size (anchor included) -> percent off
 MAX_ADDONS = 2
+ADDON_PRICE_CEILING = 1.5  # the add-ons together cost at most this multiple of the anchor's price
+EVIDENCE_MODEL = "copurchase"  # "bought together" is claimed only for pairs this model attests
+
+
+def pick_addons(
+    candidates: Sequence[int],
+    leaf: np.ndarray,
+    price: np.ndarray,
+    anchor: int,
+    max_addons: int = MAX_ADDONS,
+    ceiling: float | None = ADDON_PRICE_CEILING,
+) -> list[int]:
+    """Choose a bundle's add-ons from candidates listed best first.
+
+    An add-on is a different product type from the anchor and from every add-on already chosen
+    (leaf category), and the add-ons together stay within `ceiling` times the anchor's price, so a
+    bundle is the anchor plus accessories and not a second large purchase. `ceiling=None` switches
+    the price rule off. Used by the storefront and by the offline bundle evaluation.
+    """
+    taken: list[int] = []
+    types = {int(leaf[anchor])}
+    budget = float("inf") if ceiling is None else float(ceiling) * float(price[anchor])
+    spent = 0.0
+    for c in candidates:
+        c = int(c)
+        if len(taken) >= max_addons:
+            break
+        if c == anchor or c in taken or int(leaf[c]) in types:
+            continue
+        cost = float(price[c])
+        if spent + cost > budget:
+            continue
+        taken.append(c)
+        types.add(int(leaf[c]))
+        spent += cost
+    return taken
 
 
 @dataclass(frozen=True)
@@ -89,16 +126,19 @@ def bundles_from_slate(
 ) -> list[BundleOffer]:
     """Group a complement slate into bundles.
 
-    Each add-on is attached to the anchor it complements most, according to the serving policy's
-    first retriever (the co-purchase model in the default policy). An add-on with no co-purchase
-    evidence for any anchor is left out, so a bundle never claims "bought together" without data.
+    Each add-on is attached to the anchor it complements most according to the co-purchase model
+    (the policy's first retriever when that model is not loaded). An add-on with no such evidence
+    for any anchor is left out, so a bundle never claims "bought together" without data. Inside a
+    group, `pick_addons` keeps distinct product types within the price ceiling.
     """
     catalog = engine.catalog
     anchors = [a for a in dict.fromkeys(anchors) if catalog.valid(a)]
     addons = [i for i in slate.items if i not in anchors]
     if not anchors or not addons:
         return []
-    model = engine.model(slate.policy.retrievers[0].model) if slate.policy.retrievers else None
+    model = engine.model(EVIDENCE_MODEL)
+    if model is None and slate.policy.retrievers:
+        model = engine.model(slate.policy.retrievers[0].model)
     if model is None or not model.uses_history:
         # A popularity scorer gives every item a positive score whatever the anchor is, which is
         # not evidence that two items go together. This happens when the slate is a fallback.
@@ -111,6 +151,10 @@ def bundles_from_slate(
         if not np.isfinite(col).any() or float(col.max()) <= 0:
             continue  # no evidence that it goes with any anchor: not a "bought together" item
         groups.setdefault(anchors[int(np.argmax(col))], []).append(addon)
-    offers = [price_bundle(catalog, a, tuple(items[:MAX_ADDONS])) for a, items in groups.items() if items]
+    offers = []
+    for a, items in groups.items():
+        chosen = pick_addons(items, catalog.cat, catalog.price, a)
+        if chosen:
+            offers.append(price_bundle(catalog, a, tuple(chosen)))
     offers.sort(key=lambda o: -o.savings_cents)
     return offers[:max_bundles]

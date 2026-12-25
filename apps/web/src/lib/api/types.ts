@@ -647,6 +647,7 @@ export const LAB_DOC_KINDS = [
   "data_card",
   "ablation",
   "cold_start",
+  "complements",
   "health",
 ] as const;
 export type LabDocKind = (typeof LAB_DOC_KINDS)[number];
