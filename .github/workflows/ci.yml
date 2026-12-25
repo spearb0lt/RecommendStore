@@ -56,25 +56,38 @@ jobs:
       - name: Install (core + dev + train)
         run: uv sync --frozen --group train
       - name: Training tests
-        run: uv run pytest -q -m "train"
+        # exit code 5 means "no tests collected", which is fine until training tests exist
+        run: uv run pytest -q -m "train" || [ $? -eq 5 ]
 
   web:
     name: Web (lint, typecheck, build)
     runs-on: ubuntu-latest
-    if: ${{ hashFiles('apps/web/package.json') != '' }}
-    defaults:
-      run:
-        working-directory: apps/web
     steps:
       - uses: actions/checkout@v4
+      - name: Is the web app present?
+        id: has
+        run: echo "web=$([ -f apps/web/package.json ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-node@v4
+        if: steps.has.outputs.web == 'true'
         with:
           node-version: 24
           cache: npm
           cache-dependency-path: apps/web/package-lock.json
-      - run: npm ci
-      - run: npm run lint
-      - run: npm run typecheck
-      - run: npm run build
+      - name: Install
+        if: steps.has.outputs.web == 'true'
+        working-directory: apps/web
+        run: npm ci
+      - name: Lint
+        if: steps.has.outputs.web == 'true'
+        working-directory: apps/web
+        run: npm run lint
+      - name: Typecheck
+        if: steps.has.outputs.web == 'true'
+        working-directory: apps/web
+        run: npm run typecheck
+      - name: Build
+        if: steps.has.outputs.web == 'true'
+        working-directory: apps/web
+        run: npm run build
         env:
           NEXT_PUBLIC_API_URL: http://localhost:8000
