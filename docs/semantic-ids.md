@@ -75,3 +75,14 @@ No PyTorch on the serving path: NumPy and ONNX Runtime.
 - **End to end on the CPU** (`tests/unit/test_train_models.py`, in CI's training job): IDs from
   content vectors, eight epochs, validation through the served search, both ONNX graphs, PyTorch
   against ONNX within 1e-3, a score above twice the random level, and the save and load round trip.
+
+## 4. Results
+
+**None yet.** The first training run on the store's data was started on 2026-12-26 on the laptop
+GPU (`reco train run --models semantic_ids --trials 1 --max-minutes 60`; log in
+`artifacts/logs/semantic-ids.log`). The IDs it trains on: 37,867 distinct tuples for 48,000 items
+after three levels, 15,622 items sharing a tuple with at least one other, the largest group 31, so
+the collision code has 31 values and the vocabulary 801 tokens; three levels leave 48% of the
+variance of the text vectors unexplained. With four levels there would be 44,545 distinct tuples
+and a largest group of 14. This section is replaced by the validation and test rows, the comparison
+with SASRec on the same users, and the new-item recall when the run has finished.
