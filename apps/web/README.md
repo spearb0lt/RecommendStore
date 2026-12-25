@@ -154,6 +154,21 @@ Two automated checks, and what each one covers:
   Lab pages), in the light and the dark theme, on the desktop and the phone project. Contrast is
   measured on the rendered page there, which covers nested backgrounds the token test cannot see.
 
+## Visual regression
+
+`e2e/visual.spec.ts` compares the first screen of six pages (home, a listing sorted by price, a
+product, the cart and the checkout with one product, the Lab; plus the home page in the dark theme)
+with baselines in `e2e/__screenshots__/`, at desktop and phone size. The baselines are of the
+made-up demo catalog: it is the only catalog whose pictures may be committed and the only one that
+is the same on every machine. Recommendation rails are sampled on every request, so they are
+masked. Against the real catalog the tests are skipped.
+
+There is one baseline set per operating system, because text is rasterised differently on each.
+To refresh the set for your system, start the demo store and a production build, then run
+`UPDATE_VISUAL=1 npx playwright test e2e/visual.spec.ts --update-snapshots`. The Linux set that CI
+compares against is made by CI itself: run the CI workflow by hand with `update_visual` ticked,
+download the `visual-baselines-linux` artifact, look at the pictures, and commit them.
+
 Status badges use opaque wash tokens (`--success-wash`, `--sale-wash`, `--warning-wash`), so a
 badge has the same contrast on every surface. An automated scan finds a subset of accessibility
 problems: hover and focus states, open menus and dialogs, and screen-reader behaviour are not

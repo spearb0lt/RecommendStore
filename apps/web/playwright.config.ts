@@ -24,6 +24,8 @@ export default defineConfig({
   retries: 0,
   reporter: [["list"]],
   outputDir: "./e2e/.results",
+  // Screenshot baselines, one per project and operating system (fonts are rasterised differently).
+  snapshotPathTemplate: "{testDir}/__screenshots__/{arg}-{projectName}-{platform}{ext}",
   use: {
     baseURL,
     channel: "chrome",

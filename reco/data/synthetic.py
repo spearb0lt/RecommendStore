@@ -283,9 +283,13 @@ def dress_for_demo(items, cats):
 
     import polars as pl
 
+    from reco.serving.catalog import DEPT_NAMES  # the storefront's department names
+
     names: dict[int, str] = {}
     by_id = {int(c["category_id"]): c for c in cats.iter_rows(named=True)}
     for cid, c in by_id.items():
+        if c["level"] == 0:
+            names[cid] = DEPT_NAMES.get(c["dept"], c["name"])
         if c["level"] == 1:
             names[cid] = _GROUPS[(cid - 10) % len(_GROUPS)][0]
     # A shelf is named after what is on it ("Speakers 2", "Kettles & Blenders 1"): a bundle's title

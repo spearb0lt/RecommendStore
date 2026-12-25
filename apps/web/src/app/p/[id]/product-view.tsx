@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { ChevronRight, PackageSearch } from "lucide-react";
 import { ApiError } from "@/lib/api/client";
-import { useItem } from "@/lib/api/hooks";
+import { useIsDemoCatalog, useItem } from "@/lib/api/hooks";
 import type { ItemDetail, ItemImage } from "@/lib/api/types";
 import { formatMoney } from "@/lib/format";
 import { readRecContext, type RecContext } from "@/lib/rec";
@@ -143,8 +143,11 @@ function Description({ text }: { text: string }) {
 }
 
 function ProductDetail({ item, rec }: { item: ItemDetail; rec: RecContext | null }) {
-  const leaf = item.category_path.at(-1);
-  const middle = item.category_path.slice(0, -1);
+  // The path starts with the department, which the breadcrumb already links by name.
+  const below = item.category_path.slice(1);
+  const leaf = below.at(-1);
+  const middle = below.slice(0, -1);
+  const demo = useIsDemoCatalog();
 
   // Remember the visit in this browser for the "Recently viewed" row on the home page.
   useEffect(() => {
@@ -203,7 +206,10 @@ function ProductDetail({ item, rec }: { item: ItemDetail; rec: RecContext | null
 
           <div>
             <p className="text-3xl font-semibold tracking-tight tabular-nums">{formatMoney(item.price)}</p>
-            <p className="mt-1 text-xs text-ink-3">A historical price from the dataset, in USD. Nothing here is for sale.</p>
+            <p className="mt-1 text-xs text-ink-3">
+              {demo ? "A made-up price for the demo catalog." : "A historical price from the dataset, in USD."} Nothing
+              here is for sale.
+            </p>
           </div>
 
           <BuyBox key={`buy-${item.id}`} item={item} rec={rec} />

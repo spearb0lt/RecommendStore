@@ -48,6 +48,8 @@ export function RecRail({ rec, size = "default", headingLevel = "h2", confirmAdd
   return (
     <motion.section
       aria-labelledby={headingId}
+      // What is in a rail is sampled on every request; the screenshot tests mask rails by this.
+      data-rec-surface={rec.surface}
       initial={{ opacity: 0, y: 8 }}
       whileInView={{ opacity: 1, y: 0 }}
       viewport={{ once: true, margin: "0px 0px -40px 0px" }}

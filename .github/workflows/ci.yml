@@ -4,6 +4,12 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
+    inputs:
+      update_visual:
+        description: Create the Linux screenshot baselines and upload them as an artifact
+        type: boolean
+        default: false
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -130,7 +136,22 @@ jobs:
             sleep 2
           done
           echo "the demo store did not come up"; tail -n 50 demo-api.log demo-web.log; exit 1
-      - name: Browser tests (shopping flow, keyboard, accessibility rules)
+      # Screenshot baselines differ by operating system, so the Linux set is made here, on request
+      # (Actions > CI > Run workflow > update_visual), downloaded, looked at and committed by hand.
+      - name: Create screenshot baselines (manual runs only)
+        if: github.event_name == 'workflow_dispatch' && inputs.update_visual
+        working-directory: apps/web
+        run: npx playwright test e2e/visual.spec.ts --update-snapshots
+        env:
+          UPDATE_VISUAL: "1"
+      - name: Upload screenshot baselines (manual runs only)
+        if: github.event_name == 'workflow_dispatch' && inputs.update_visual
+        uses: actions/upload-artifact@v4
+        with:
+          name: visual-baselines-linux
+          path: apps/web/e2e/__screenshots__/*-linux.png
+          retention-days: 7
+      - name: Browser tests (shopping flow, keyboard, accessibility rules, screenshots)
         working-directory: apps/web
         run: npx playwright test
       - name: Keep traces and logs when a test fails
