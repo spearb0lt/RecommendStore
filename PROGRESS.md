@@ -12,7 +12,7 @@ Running in the background when this was written (a new session must check, they 
 
 | Job | How to check | If it died |
 |---|---|---|
-| Cold-start evaluation, rerun (the first run died, see below) | `artifacts/logs/coldstart-rerun.log` ends with `COLDSTART_DONE` and `exit 0`; `artifacts/eval/coldstart.json` has `"complete": true` | `uv run --no-sync python -m reco eval cold-start --resume` (it keeps every model already in the file) |
+| Semantic-ID retriever (Stage 11), first training run on the GPU: `reco train run --models semantic_ids --trials 1 --max-minutes 60` | `artifacts/logs/semantic-ids.log` ends with `SEMANTIC_DONE` and `exit 0`; `artifacts/models/semantic_ids/` exists | run the same command again alone (about 3 hours: training, refit, and two beam-search evaluations on the CPU) |
 
 The evaluation queue finished at 02:03 (`EVAL_QUEUE_DONE`): ablation, FAISS and top-K exports,
 tracking sync, leaderboard, cards and gate report exited 0. **Its cold-start step failed after 77
@@ -68,9 +68,9 @@ locally under pandas 3, as Feast's own pin predicts) and the whole suite.
 
 Next steps, in order:
 
-1. When the cold-start rerun is done: `reco eval cards`, write the ablation and cold-start numbers
-   into the Stage 5 note; `reco eval export-markdown model_cards --out docs/model-cards.md`; README
-   result tables; tick the Stage 4 and 5 lines that became verified.
+1. Done 2026-12-26: ablation and cold-start tables in the Stage 5 note, `docs/model-cards.md`,
+   README results. Still to tick after a live check: "All surfaces wired to real policies" and the
+   ranker's contributions in the inspector.
 2. Only then (it rewrites saved models and evaluation rows): `uv run --no-sync python -m reco
    pipeline run refresh --max-users 0` on the real dataset. That is the one step of the Stage 8
    loop that has not run on real data; record it and tick "The model refresh job run on the real
@@ -592,7 +592,55 @@ exposure cap). The point estimates of the brand rule (0.0123) and the compact pi
 fall below the ranker's interval, but every re-ranked row's own interval overlaps the ranker's, so
 with 10,000 users and unpaired intervals no re-ranker's cost is separated from zero. Exploration as served costs nothing measurable (0.0129 both ways). The compact
 pipeline of the live profile keeps 0.0118, 84% of the ranked policy, with classical retrievers
-only. The cold-start table is being recomputed (see "Resume here").
+only.
+
+**Cold start with the final models, 2026-12-26** (`reco eval cold-start`; 7,540 users who
+first appear in the test period and have more than five events in it; 3,298 items with no
+interaction before it, ranked among themselves for 20,000 existing users who picked one;
+random order gives recall@10 of 0.0030 and recall@50 of 0.0152):
+
+| Model | Family | NDCG@10 after 1 event | 2 | 3 | 5 | New items: recall@10 | recall@50 |
+|---|---|---:|---:|---:|---:|---:|---:|
+| `ltr` | ranker | 0.0204 | 0.0260 | 0.0293 | 0.0401 | 0.0672 | 0.0805 |
+| `copurchase` | item-item | 0.0108 | 0.0166 | 0.0215 | 0.0337 | 0.0028 | 0.0112 |
+| `rp3beta` | item-item | 0.0121 | 0.0163 | 0.0213 | 0.0327 | 0.0028 | 0.0112 |
+| `itemknn` | item-item | 0.0096 | 0.0146 | 0.0206 | 0.0322 | 0.0028 | 0.0112 |
+| `ltr_lite` | ranker | 0.0174 | 0.0206 | 0.0245 | 0.0320 | 0.0028 | 0.0112 |
+| `twotower` | two-tower | 0.0147 | 0.0185 | 0.0228 | 0.0310 | 0.0776 | 0.1570 |
+| `sasrec` | sequential | 0.0164 | 0.0213 | 0.0239 | 0.0309 | 0.0021 | 0.0125 |
+| `sasrec_sampled` | sequential | 0.0159 | 0.0197 | 0.0232 | 0.0299 | 0.0019 | 0.0124 |
+| `gru4rec` | sequential | 0.0156 | 0.0204 | 0.0238 | 0.0296 | 0.0033 | 0.0159 |
+| `sasrec_gbce` | sequential | 0.0159 | 0.0196 | 0.0230 | 0.0289 | 0.0042 | 0.0171 |
+| `multvae` | latent | 0.0141 | 0.0167 | 0.0207 | 0.0284 | 0.0028 | 0.0148 |
+| `ease` | item-item | 0.0076 | 0.0129 | 0.0175 | 0.0272 | 0.0028 | 0.0112 |
+| `bpr` | latent | 0.0116 | 0.0169 | 0.0202 | 0.0262 | 0.0013 | 0.0109 |
+| `als` | latent | 0.0123 | 0.0143 | 0.0160 | 0.0210 | 0.0028 | 0.0112 |
+| `lightgcn` | graph | 0.0142 | 0.0145 | 0.0149 | 0.0162 | 0.0049 | 0.0204 |
+| `complement` | item-item | 0.0058 | 0.0089 | 0.0110 | 0.0154 | 0.0028 | 0.0112 |
+| `text_emb` | content | 0.0093 | 0.0105 | 0.0109 | 0.0148 | 0.0528 | 0.1146 |
+| `category_popular` | baseline | 0.0092 | 0.0094 | 0.0095 | 0.0101 | 0.0028 | 0.0112 |
+| `trending` | baseline | 0.0073 | 0.0073 | 0.0073 | 0.0073 | 0.0028 | 0.0112 |
+| `category_affinity` | content | 0.0023 | 0.0034 | 0.0042 | 0.0044 | 0.0183 | 0.0676 |
+| `popular` | baseline | 0.0043 | 0.0043 | 0.0043 | 0.0043 | 0.0028 | 0.0112 |
+| `random` | baseline | 0.0003 | 0.0002 | 0.0001 | 0.0001 | 0.0024 | 0.0147 |
+
+Read:
+
+- **New shoppers.** The ranked pipeline is best at every length, 0.0204 after one event and 0.0401
+  after five. Among single models the order turns over with the length of the history: after one
+  event the sequence models lead (SASRec 0.0164, GRU4Rec 0.0156, against 0.0096 to 0.0121 for the
+  item-to-item models); after five the item-to-item models are ahead (co-purchase 0.0337, RP3beta
+  0.0327, ItemKNN 0.0322, against 0.0289 to 0.0310). With nothing seen, only the two lists that
+  need no history have a value (trending 0.0073, popular 0.0043); the store falls back to trending.
+- **New items.** Four models find them: the two-tower model (0.078, 26 times random; its item
+  tower reads the product text), the ranker that has it among its sources (0.067), text
+  neighbours (0.053) and category affinity (0.018). Every model that knows an item only by its
+  interactions sits at the random level, as it must. `ltr_lite`, the live profile's ranker, is one
+  of them: under the live profile the only recommendation rail that reaches a brand-new item is
+  "New and noteworthy" (category affinity); listings and search show new items as any others.
+- Left out by rule and named on the Lab page: the multi-task ranker (trained on simulated logs)
+  and the three precomputed neighbour tables. The first run of this step scored the multi-task
+  ranker over the whole catalog for 49 minutes and then died with everything unsaved.
 
 Open: GRU4Rec check against the official implementation (the adapter, the command
 `reco train check-gru4rec` and six tests exist and pass, including parity with the official

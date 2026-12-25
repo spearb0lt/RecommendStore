@@ -982,7 +982,7 @@ Durations are my estimates for part-time work and will move **[D]**. Stages over
 - [ ] LightGBM ranker with leak-free features; feature contributions in the inspector.
 - [x] MMR, DPP, calibration, business rules, exposure constraint.
 - [x] Complement model, cart-context scoring, bundle generator, bundle offers in cart and checkout (section 7.5).
-- [ ] Cold-start evaluation for new users and new items.
+- [x] Cold-start evaluation for new users and new items. (Final models, 2026-12-26: 7,540 new users, 3,298 new items; table in PROGRESS.md, Lab page `cold_start`.)
 
 **Exit:** the default home policy is the full pipeline; the cart shows sensible complements and a priced bundle; an ablation table shows what each stage adds.
 
