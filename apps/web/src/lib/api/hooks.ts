@@ -88,6 +88,20 @@ export function useSession() {
   });
 }
 
+/** The dataset version the API reports for a made-up catalog (`reco serve demo`). */
+export const SYNTHETIC_CATALOG = "synthetic";
+
+/** Whether the API is serving the made-up demo catalog. Unknown (false) until the API has answered. */
+export function useIsDemoCatalog(): boolean {
+  const health = useQuery({
+    queryKey: qk.health,
+    queryFn: ({ signal }) => api.getHealth({ signal }),
+    staleTime: Infinity, // the catalog does not change while a server runs
+    retry: false,
+  });
+  return health.data?.dataset_version === SYNTHETIC_CATALOG;
+}
+
 /** True once the session request has settled either way; other queries wait for this. */
 export function useApiReady(): boolean {
   const session = useSession();

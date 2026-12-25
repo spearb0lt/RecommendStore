@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./store";
 
 /** The page must never scroll sideways: the check behind the phone-layout fixes. */
 async function expectNoSidewaysScroll(page: Page) {
@@ -9,7 +9,7 @@ async function expectNoSidewaysScroll(page: Page) {
   expect(scroll, `sideways scroll on ${page.url()}`).toBeLessThanOrEqual(client);
 }
 
-test("a visitor can browse, search, save, add to cart and check out", async ({ page }) => {
+test("a visitor can browse, search, save, add to cart and check out", async ({ page, store }) => {
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
 
@@ -23,10 +23,10 @@ test("a visitor can browse, search, save, add to cart and check out", async ({ p
   await expectNoSidewaysScroll(page);
 
   // Search, with a typo: the store corrects it and still finds products.
-  await page.goto("/search?q=blutooth+speeker");
+  await page.goto(`/search?q=${encodeURIComponent(store.typo.query)}`);
   const results = page.locator('a[href^="/p/"]');
   await expect(results.first()).toBeVisible();
-  await expect(page.getByText(/bluetooth speaker/i).first()).toBeVisible();
+  await expect(page.getByText(store.typo.corrected).first()).toBeVisible();
   await expectNoSidewaysScroll(page);
 
   // Product page, reached by clicking a result.

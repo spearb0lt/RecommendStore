@@ -4,7 +4,7 @@ import { useEffect } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Scale, X } from "lucide-react";
-import { useSession } from "@/lib/api/hooks";
+import { useIsDemoCatalog, useSession } from "@/lib/api/hooks";
 import { useCompare } from "@/lib/store/compare";
 import { useUi } from "@/lib/store/ui";
 import { Button } from "@/components/ui/button";
@@ -35,6 +35,24 @@ export function ApiStatusBanner() {
           {session.isFetching ? "Retrying…" : "Retry"}
         </Button>
       </div>
+    </div>
+  );
+}
+
+/**
+ * Shown on every page when the API serves the made-up demo catalog (`reco serve demo`): the hero and
+ * the footer describe the real catalog, and nothing on this server comes from it.
+ */
+export function DemoCatalogNotice() {
+  const demo = useIsDemoCatalog();
+  if (!demo) return null;
+  return (
+    <div role="note" aria-label="Demo catalog" className="border-b border-hairline bg-accent-wash">
+      <p className="container-page py-2.5 text-sm text-ink-2">
+        <span className="font-medium text-ink">Demo catalog.</span> Every product, price, rating, review and shopper
+        here is made up, and the recommenders were fitted on generated purchases a moment ago. Nothing on this server
+        comes from the Amazon Reviews dataset, and nothing measured here is a result.
+      </p>
     </div>
   );
 }

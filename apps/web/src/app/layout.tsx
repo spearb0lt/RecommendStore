@@ -5,7 +5,7 @@ import { GeistSans } from "geist/font/sans";
 import { AddedToCartSheet } from "@/components/cart/added-sheet";
 import { CartDrawer } from "@/components/cart/cart-drawer";
 import { Providers } from "@/components/layout/providers";
-import { ApiStatusBanner, CloseOverlaysOnNavigate, CompareTray } from "@/components/layout/shell-extras";
+import { ApiStatusBanner, CloseOverlaysOnNavigate, CompareTray, DemoCatalogNotice } from "@/components/layout/shell-extras";
 import { SiteFooter } from "@/components/layout/site-footer";
 import { SiteHeader } from "@/components/layout/site-header";
 import { Toaster } from "@/components/ui/toaster";
@@ -54,6 +54,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           </a>
           <SiteHeader />
           <ApiStatusBanner />
+          <DemoCatalogNotice />
           <main id="main" tabIndex={-1} className="flex-1 outline-none">
             {children}
           </main>

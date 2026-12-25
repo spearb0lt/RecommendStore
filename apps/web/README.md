@@ -20,7 +20,7 @@ npm run dev                    # http://localhost:3000
 | `npm run start` | Serve the production build. |
 | `npm run lint` | ESLint (`eslint-config-next`, core web vitals + TypeScript). |
 | `npm run typecheck` | `next typegen && tsc --noEmit`. `next typegen` writes the route types (`PageProps`, `LayoutProps`) that the pages use. |
-| `npm run e2e` | Playwright tests in `e2e/` against the running site, at desktop and phone size, in the installed Chrome (no browser download). Needs the API on port 8000 with a loaded catalog, so it runs locally and not in CI. Each test is a new anonymous visitor: it shops from search to a demo order and checks that no page scrolls sideways. |
+| `npm run e2e` | Playwright tests in `e2e/` against the running site, at desktop and phone size, in the installed Chrome (no browser download). Needs the API on port 8000: the real catalog locally, or the made-up one (`reco serve demo`), which is what CI starts. `e2e/store.ts` holds the few values that differ between the two. Each test is a new anonymous visitor: it shops from search to a demo order and checks that no page scrolls sideways. |
 
 The browser never calls the API host directly. `next.config.ts` rewrites `/api/:path*` to
 `${API_URL}/:path*`, so every request is same-origin (`/api/v1/...`) and the visitor cookie is a
@@ -143,7 +143,7 @@ Two automated checks, and what each one covers:
   scans the components for what the tokens cannot guarantee: accent text on `surface-2` (4.37:1 in
   the light theme), translucent status fills under text, and colours written into a component
   instead of taken from a token.
-- `e2e/a11y.spec.ts` (needs the running site, so it runs locally): axe-core's WCAG 2.x level A and
+- `e2e/a11y.spec.ts` (needs the running site; CI runs it on the demo store): axe-core's WCAG 2.x level A and
   AA rules on 13 pages (home, department, search, product, cart, wishlist, orders, about and five
   Lab pages), in the light and the dark theme, on the desktop and the phone project. Contrast is
   measured on the rendered page there, which covers nested backgrounds the token test cannot see.

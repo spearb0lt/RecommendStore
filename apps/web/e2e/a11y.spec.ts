@@ -1,6 +1,6 @@
 import path from "node:path";
 
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page, type StoreFacts } from "./store";
 
 /**
  * Automated accessibility rules (axe-core, WCAG 2.x levels A and AA) on the key pages, in the light
@@ -14,7 +14,7 @@ import { expect, test, type Page } from "@playwright/test";
 const AXE = path.join(__dirname, "..", "node_modules", "axe-core", "axe.min.js");
 const TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
 
-type Target = { name: string; path: string; ready: (page: Page) => Promise<void> };
+type Target = { name: string; path: string | ((store: StoreFacts) => string); ready: (page: Page) => Promise<void> };
 
 const heading = (level: number) => async (page: Page) => {
   await expect(page.getByRole("heading", { level }).first()).toBeVisible();
@@ -26,8 +26,8 @@ const products = async (page: Page) => {
 const TARGETS: Target[] = [
   { name: "home", path: "/", ready: products },
   { name: "department", path: "/d/electronics", ready: products },
-  { name: "search", path: "/search?q=headphones", ready: products },
-  { name: "product", path: "/p/36286", ready: heading(1) },
+  { name: "search", path: (store) => `/search?q=${store.search}`, ready: products },
+  { name: "product", path: (store) => store.productPath, ready: heading(1) },
   { name: "cart", path: "/cart", ready: heading(1) },
   { name: "wishlist", path: "/wishlist", ready: heading(1) },
   { name: "orders", path: "/orders", ready: heading(1) },
@@ -70,8 +70,8 @@ for (const scheme of ["light", "dark"] as const) {
     test.use({ colorScheme: scheme, reducedMotion: "reduce" });
 
     for (const target of TARGETS) {
-      test(`${target.name} has no WCAG A or AA violation axe can detect`, async ({ page }) => {
-        await page.goto(target.path);
+      test(`${target.name} has no WCAG A or AA violation axe can detect`, async ({ page, store }) => {
+        await page.goto(typeof target.path === "string" ? target.path : target.path(store));
         await target.ready(page);
         await expect(page.locator("html")).toHaveAttribute("data-theme", scheme);
         // Let late content (recommendation rails, charts) arrive before the scan. A page whose

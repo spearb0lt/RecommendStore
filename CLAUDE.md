@@ -71,6 +71,7 @@ uv sync --group train            # adds torch (CUDA 12.6), implicit, embeddings,
 uv run pytest -q                 # tests
 uv run ruff check . && uv run ruff format --check .
 uv run reco --help               # data, train, eval, export, serve commands
+uv run --no-sync python -m reco serve demo --port 8010   # the store on a made-up catalog (docs/demo.md)
 docker compose -f infra/compose/docker-compose.yml --profile core up -d
 ```
 

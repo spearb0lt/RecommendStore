@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import subprocess
 import sys
+from pathlib import Path
 
 import typer
 
@@ -18,6 +19,22 @@ def api(host: str = "127.0.0.1", port: int = 8000, reload: bool = False) -> None
     import uvicorn
 
     uvicorn.run("recoapi.main:app", host=host, port=port, reload=reload, log_level="info")
+
+
+@app.command()
+def demo(
+    host: str = "127.0.0.1",
+    port: int = 8000,
+    workdir: Path | None = typer.Option(
+        None, help="where the SQLite file and fitted models go (default: a temporary directory)"
+    ),
+) -> None:
+    """Run the API over a small made-up catalog: no dataset, no artifacts, no Postgres, no keys."""
+    import uvicorn
+    from recoapi.demo import create_demo_app
+
+    typer.echo("Building the demo store (a made-up catalog of 240 products; a few seconds)...")
+    uvicorn.run(create_demo_app(workdir), host=host, port=port, log_level="info")
 
 
 @app.command()

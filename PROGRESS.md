@@ -6,13 +6,14 @@ what was measured, where the build deviated from the plan, and what is still ope
 ## Resume here
 
 Kept current so that a new session can continue without re-reading everything. Last update:
-2026-12-25, about 21:00 local.
+2026-12-25, about 21:30 local.
 
 Running in the background when this was written (a new session must check, they may have died):
 
 | Job | How to check | If it died |
 |---|---|---|
-| Neural training queue: SASRec, GRU4Rec and Mult-VAE are done; LightGCN is in its final refit; SASRec sampled-softmax and SASRec gBCE remain (1 trial each, up to 90 minutes each) | `artifacts/logs/train-neural.log` ends with `TRAIN_NEURAL_DONE`; finished models have `artifacts/eval/test/<name>.json` | `HF_HUB_OFFLINE=1 uv run --no-sync python -m reco train run --models <the missing ones> --trials 1 --max-minutes 90` |
+| Neural training queue: SASRec, GRU4Rec, Mult-VAE, LightGCN and SASRec sampled-softmax are done (test NDCG@10 0.0124 for the last); SASRec gBCE is training (1 trial, up to 90 minutes) | `artifacts/logs/train-neural.log` ends with `TRAIN_NEURAL_DONE`; finished models have `artifacts/eval/test/<name>.json` | `HF_HUB_OFFLINE=1 uv run --no-sync python -m reco train run --models <the missing ones> --trials 1 --max-minutes 90` |
+| Demo store on port 8010 and a production build of the storefront on port 3010 (only for trying demo mode; safe to stop) | `curl localhost:8010/healthz` says `synthetic` | `uv run --no-sync python -m reco serve demo --port 8010`; `API_URL=http://localhost:8010 npm run build && npx next start --port 3010` in `apps/web` |
 | API on port 8000, storefront on port 3000 | `curl localhost:8000/healthz`, open `localhost:3000` | `uv run --no-sync python -m reco serve api --port 8000`; `npm run dev -- --port 3000` in `apps/web` |
 | RL runs still owed at laptop scale (see the Stage 7 note): started one at a time after the commit, log `artifacts/logs/rl-owed.log` | the log ends with `RL_OWED_DONE`; `reco rl report` rewrites the two Lab documents | rerun the commands under "What is still owed" in `docs/rl.md`, one at a time; they continue from `artifacts/rl/cells/` |
 
@@ -831,3 +832,35 @@ needs a legend and a table view, and every chart has both. An automated scan doe
 and focus states, open menus and dialogs, or a screen reader. Still not done for the Stage 12
 "accessibility and performance pass" line, which therefore stays unticked: Lighthouse, a
 visual-regression baseline, a screen-reader pass.
+
+Demo mode and browser tests in CI (2026-12-25, about 21:30). A clean clone has no catalog (the
+dataset is not committed), so until now the store could not be started from the repository alone
+and the browser tests could not run in CI. `reco serve demo` runs the whole API over a made-up
+catalog; `docs/demo.md` describes it and says what it is not (a result).
+
+- Built: `reco/data/synthetic.py` (the generator moved out of `tests/conftest.py`, plus the demo
+  dressing: names that follow the category, ten drawn placeholder pictures as `data:` addresses,
+  generated reviews), `apps/api/recoapi/demo.py` (assembles the app: 240 products, 600 generated
+  shoppers, ten classical models fitted at start-up, a throwaway SQLite file, six demo shoppers),
+  the `reco serve demo` command, a notice on every storefront page while the API reports
+  `dataset_version: "synthetic"`, `apps/web/e2e/store.ts` (the three values the browser tests need
+  to know about the catalog), and an `e2e` job in CI.
+- Measured: building the dataset 2.0 s and fitting the ten models 1.8 s on this machine. Browser
+  suite against the demo store on a production build of the storefront: 60 passed, 2 skipped (the
+  keyboard test on the phone project). The same suite against the real catalog: 60 passed, 2
+  skipped. Python: 8 unit and 6 integration tests for the demo; the full `-m "not train"` suite
+  passes.
+- Found on the way, and what was done: (1) the generated dataset has a pair on one shelf while the
+  catalog puts its halves on sibling shelves, so the complement model, which never pairs two items
+  of one product type, discarded every planted pair (0 of 240 recovered): the demo fits its models
+  on the catalog's shelves. (2) With exactly one companion per product, a bundle vanished whenever
+  exploration left that item out: `make_dataset(extras=0.5)` adds a third item to half the baskets
+  (the default, 0, leaves the test dataset exactly as it was; a test pins that). (3) The
+  generator's prices (5 to 53) made cheap products unable to anchor a bundle under the 1.5x add-on
+  ceiling: the demo's prices sit in a band of 19.99 to 43.99. After these, 117 of 120 product
+  pages tried had a bundle offer and a new visitor gets home-page bundle deals. (4) A probe of 720
+  requests from one visitor hit the per-visitor rate limit (600 a minute) and looked like missing
+  bundles; nothing was wrong with the store.
+- Open: the CI job itself has not run yet when this note was written (it is checked after the
+  push; see the next note if it needed changes). A clean-clone run on a second machine is still
+  the Stage 12 item and stays unticked.

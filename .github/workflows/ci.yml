@@ -93,3 +93,53 @@ jobs:
         run: npm run build
         env:
           NEXT_PUBLIC_API_URL: http://localhost:8000
+
+  e2e:
+    name: Browser tests on the demo store
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+      - name: Install Python (core + dev)
+        run: uv sync --frozen
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+      - name: Install the web app
+        working-directory: apps/web
+        run: npm ci
+      - name: Build the web app
+        working-directory: apps/web
+        run: npm run build
+        env:
+          API_URL: http://localhost:8000
+      - name: Start the demo store
+        # The made-up catalog: no dataset, no artifacts, no database server (see docs/demo.md).
+        run: |
+          nohup uv run python -m reco serve demo --port 8000 > demo-api.log 2>&1 &
+          (cd apps/web && nohup npm start -- --port 3000 > ../../demo-web.log 2>&1 &)
+          for i in $(seq 1 60); do
+            if curl -fs http://localhost:3000/api/healthz | grep -q '"dataset_version":"synthetic"'; then
+              echo "demo store is up"; exit 0
+            fi
+            sleep 2
+          done
+          echo "the demo store did not come up"; tail -n 50 demo-api.log demo-web.log; exit 1
+      - name: Browser tests (shopping flow, keyboard, accessibility rules)
+        working-directory: apps/web
+        run: npx playwright test
+      - name: Keep traces and logs when a test fails
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-results
+          path: |
+            apps/web/e2e/.results
+            demo-api.log
+            demo-web.log
+          retention-days: 7

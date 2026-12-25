@@ -46,6 +46,14 @@ cp .env.example .env.local                # then edit; nothing in it is a secret
 docker compose -f infra/compose/docker-compose.yml --profile core up -d
 ```
 
+To look at the store without building the catalog, run it on a made-up one. This needs no dataset,
+no Docker and no keys ([docs/demo.md](docs/demo.md) says what it is and is not):
+
+```bash
+uv run python -m reco serve demo --port 8000     # 240 generated products, models fitted at start-up
+cd apps/web && npm ci && npm run dev             # http://localhost:3000
+```
+
 Building the catalog (downloads about 1 GB of ratings and streams about 8 GB of metadata without
 storing it):
 

@@ -1,11 +1,13 @@
 import { defineConfig, devices } from "@playwright/test";
 
 /**
- * End-to-end tests against a running site. They need the API (port 8000) with a loaded catalog and
- * the storefront, so they run locally, not in CI: the catalog is derived from a dataset that is not
- * committed. Start both first, or let this config start the storefront:
+ * End-to-end tests against a running site: the API on port 8000 and the storefront. The API can
+ * serve the real catalog (local only: it is derived from a dataset that is not committed) or the
+ * made-up demo catalog, which is what CI uses. `e2e/store.ts` adapts the tests to whichever it
+ * finds. Start the API first, then let this config start the storefront:
  *
- *   uv run --no-sync python -m reco serve api --port 8000      (repository root)
+ *   uv run --no-sync python -m reco serve api --port 8000      (repository root; real catalog)
+ *   uv run --no-sync python -m reco serve demo --port 8000     (or: the demo catalog)
  *   npm run e2e                                                 (apps/web)
  *
  * The installed Chrome is used, so no browser download is needed. Every test starts as a new

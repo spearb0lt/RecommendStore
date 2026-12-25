@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./store";
 
 /** What the keyboard focus is on, and whether it shows a focus ring. */
 async function focused(page: Page) {
@@ -43,7 +43,7 @@ async function tabTo(page: Page, want: (f: NonNullable<Awaited<ReturnType<typeof
 test.describe("keyboard", () => {
   test.skip(({ isMobile }) => isMobile, "a hardware keyboard is a desktop concern");
 
-  test("the store can be shopped without a mouse, and focus is always visible", async ({ page }) => {
+  test("the store can be shopped without a mouse, and focus is always visible", async ({ page, store }) => {
     // Focus styles fade in over 150 ms; with reduced motion they are there at once, so a style read
     // straight after a key press sees the finished state.
     await page.emulateMedia({ reducedMotion: "reduce" });
@@ -61,9 +61,9 @@ test.describe("keyboard", () => {
     await page.goto("/");
     const search = await tabTo(page, (f) => f.role === "combobox", 12);
     expect(search.ring).toBe(true);
-    await page.keyboard.type("headphones");
+    await page.keyboard.type(store.search);
     await page.keyboard.press("Enter");
-    await expect(page).toHaveURL(/\/search\?q=headphones/);
+    await expect(page).toHaveURL(new RegExp(`/search\\?q=${store.search}`));
     await expect(page.locator('main a[href^="/p/"]').first()).toBeVisible();
 
     // Every stop on the way to the first product shows the focus ring and is on screen.
