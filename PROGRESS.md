@@ -6,21 +6,19 @@ what was measured, where the build deviated from the plan, and what is still ope
 ## Resume here
 
 Kept current so that a new session can continue without re-reading everything. Last update:
-2026-12-25, about 15:35 local.
+2026-12-25, about 17:40 local.
 
 Running in the background when this was written (a new session must check, they may have died):
 
 | Job | How to check | If it died |
 |---|---|---|
-| Neural training queue: SASRec, then GRU4Rec, Mult-VAE, LightGCN, SASRec sampled-softmax, SASRec gBCE (1 trial each, up to 90 minutes each) | `artifacts/logs/train-neural.log` ends with `TRAIN_NEURAL_DONE`; finished models have `artifacts/eval/test/<name>.json` | `HF_HUB_OFFLINE=1 uv run --no-sync python -m reco train run --models <the missing ones> --trials 1 --max-minutes 90` |
+| Neural training queue: SASRec and GRU4Rec are done; Mult-VAE, LightGCN, SASRec sampled-softmax, SASRec gBCE remain (1 trial each, up to 90 minutes each) | `artifacts/logs/train-neural.log` ends with `TRAIN_NEURAL_DONE`; finished models have `artifacts/eval/test/<name>.json` | `HF_HUB_OFFLINE=1 uv run --no-sync python -m reco train run --models <the missing ones> --trials 1 --max-minutes 90` |
 | API on port 8000, storefront on port 3000 | `curl localhost:8000/healthz`, open `localhost:3000` | `uv run --no-sync python -m reco serve api --port 8000`; `npm run dev -- --port 3000` in `apps/web`. The API must be restarted anyway to pick up the ranker, re-ranker notes, the complement model and new Lab documents |
 | Stage 9 agent (experimentation platform) writing `reco/experiments/`, `configs/experiments.yaml`, `docs/experiments.md`, `tests/**/test_experiments*`, small edits to `services/recs.py` and `engine.py` | `git status`; `uv run --no-sync python -m pytest tests/unit -q -k experiments` | Read what exists, finish it from PLAN.md 9.3 and Stage 9 |
 
 Next steps, in order:
 
-1. `reco eval complements` results: note them under Stage 5, make `complement` the first retriever
-   of the `complements` policy if it wins on validation, tick the Stage 5 complement/bundle item
-   after a browser check of the cart and product page.
+1. Done: complement model, evaluation, policy switch, browser check (see Stage 5).
 2. When the neural queue is done: `reco rank prepare` (fits TRAIN-only copies of the missing
    sources), `reco rank train` with all sources, add the `for_you_ranked` policy and the neural
    retriever policies to `configs/policies.yaml`, then `reco eval cold-start`, `reco eval ablation`,
@@ -152,8 +150,11 @@ Test-period results (50,000 users, fitted on train+validation):
 
 | Model | NDCG@10 | Recall@10 | Coverage@10 |
 |---|---|---|---|
+| SASRec (full softmax) | 0.0127 | 0.0207 | 0.176 |
+| GRU4Rec | 0.0112 | 0.0177 | 0.100 |
 | Two-tower (in-batch softmax, logQ correction, text features) | 0.0104 | 0.0170 | 0.131 |
 | RP3beta | 0.0081 | 0.0130 | 0.687 |
+| BPR | 0.0078 | 0.0126 | 0.141 |
 | Co-purchase | 0.0076 | 0.0121 | 0.339 |
 | EASE (16,000 most-interacted items) | 0.0075 | 0.0119 | 0.242 |
 | Trending (time-decayed popularity) | 0.0073 | 0.0132 | 0.000 |
@@ -279,9 +280,52 @@ layer, which samples from the whole candidate pool. Business rules are now a fil
 so exploration can only choose among items that satisfy them (12 brands in 12 items when checked
 live).
 
-Open: final rows for SASRec (three losses), GRU4Rec, BPR, LightGCN, Mult-VAE (training now);
-GRU4Rec check against the official implementation; the full ranker run and its policy; the
-multi-task ranker; complement and bundle evaluation; image embeddings.
+- **Sequence models, first results.** SASRec with full softmax is the best single model so far
+  (test NDCG@10 0.0127, Recall@10 0.0207), then GRU4Rec (0.0112) and the two-tower (0.0104). Each
+  had one trial inside a 90-minute limit, so these are lower bounds for tuned models.
+- **Complement model** (`reco/models/complement.py`, `reco eval complements`). Three signals,
+  other product types only: same-day PMI, whole-history PMI, and a basket-pair embedding (SVD of
+  the shifted positive PMI matrix, the closed form of item2vec). Tuned on validation baskets,
+  refitted on train+validation, test baskets scored once.
+  Task: a shopper's last basket in the period with one item removed; the model sees the rest.
+  20,000 test baskets; in 80.7% the removed item is another product type than the rest.
+
+  | Model (complement cases, other product types only) | Hit@10 | 95% interval |
+  |---|---|---|
+  | Complement | 0.0232 | 0.0206 to 0.0253 |
+  | RP3beta | 0.0224 | 0.0201 to 0.0244 |
+  | Two-tower | 0.0224 | 0.0203 to 0.0246 |
+  | Co-purchase | 0.0216 | 0.0192 to 0.0237 |
+  | Trending | 0.0114 | 0.0098 to 0.0130 |
+  | Most popular | 0.0063 | 0.0051 to 0.0075 |
+
+  The complement model leads on validation and on test, but its lead over RP3beta is inside the
+  interval: the two are not separated. Two findings are stated in the Lab page. Same-day baskets
+  alone were not enough (the first version, without whole histories, scored 0.0208 on validation
+  against 0.0237 for co-purchase); and the tuned setting puts 99% of the weight on attested pairs,
+  so the embedding adds coverage (95% of carts answered against 83% for co-purchase), not accuracy.
+- **Bundles.** Add-ons are distinct product types and together cost at most 1.5 times the anchor
+  (`pick_addons`, shared by the store and the evaluation). "Bought together" evidence always comes
+  from the co-purchase model. Measured on the same test baskets: a bundle can be offered for 94%
+  of anchors and contains an item really bought in that basket in 0.85% of cases (1.18% without
+  the price ceiling: the ceiling is a merchandising rule and costs hits).
+- **Substitutes.** "Similar items" now puts the anchor's own product type first (surface scope
+  `substitute`). Found in the browser: a console's similar rail was filled with its accessories,
+  because the neighbours of an item are mostly bought with it, not instead of it.
+
+Checked in the browser after restarting the API: the complements Lab page; a product page (bundle
+of console, game and memory card; six other consoles lead the similar rail); the cart (bundle
+card and "Complete your cart"); no console errors (a duplicate React key on the product page was
+found and fixed).
+
+Limits: (user, item) pairs are unique in the data, so repeat purchases cannot be seen and the
+buy-it-again baseline of PLAN 7.5 cannot be measured. "Product type" is the dataset's leaf
+category, which is noisy (a grip case filed under another console family counts as another type).
+The external check against hand-labelled bundle sets (Sun et al.) has not been run.
+
+Open: final rows for Mult-VAE, LightGCN and the two other SASRec losses (training now); GRU4Rec
+check against the official implementation; the full ranker run and its policy; the multi-task
+ranker; image embeddings.
 
 ### Stage 6: Simulator, off-policy evaluation, bandits (2026-12-25, partly open)
 

@@ -977,7 +977,7 @@ Durations are my estimates for part-time work and will move **[D]**. Stages over
 - [ ] ONNX export with output-parity tests.
 - [ ] LightGBM ranker with leak-free features; feature contributions in the inspector.
 - [x] MMR, DPP, calibration, business rules, exposure constraint.
-- [ ] Complement model, cart-context scoring, bundle generator, bundle offers in cart and checkout (section 7.5).
+- [x] Complement model, cart-context scoring, bundle generator, bundle offers in cart and checkout (section 7.5).
 - [ ] Cold-start evaluation for new users and new items.
 
 **Exit:** the default home policy is the full pipeline; the cart shows sensible complements and a priced bundle; an ablation table shows what each stage adds.

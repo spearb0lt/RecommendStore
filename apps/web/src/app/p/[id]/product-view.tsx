@@ -205,7 +205,7 @@ function ProductDetail({ item, rec }: { item: ItemDetail; rec: RecContext | null
             <p className="mt-1 text-xs text-ink-3">A historical price from the dataset, in USD. Nothing here is for sale.</p>
           </div>
 
-          <BuyBox key={item.id} item={item} rec={rec} />
+          <BuyBox key={`buy-${item.id}`} item={item} rec={rec} />
 
           {item.features.length > 0 ? (
             <div>
@@ -218,7 +218,7 @@ function ProductDetail({ item, rec }: { item: ItemDetail; rec: RecContext | null
             </div>
           ) : null}
 
-          {item.description.trim() ? <Description key={item.id} text={item.description} /> : null}
+          {item.description.trim() ? <Description key={`description-${item.id}`} text={item.description} /> : null}
         </div>
       </div>
 

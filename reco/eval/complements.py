@@ -428,6 +428,14 @@ def lab_doc(result: dict[str, Any]) -> dict[str, Any]:
         f"{best_hit:.1%} of test baskets whose missing item is of another product type"
     )
     summary += f"; the popularity list manages {pop_hit:.1%}." if pop_hit is not None else "."
+    if len(ranked) > 1:
+        first = test[best]["complement"]["cross"]["hit@10"]
+        second = test[ranked[1]]["complement"]["cross"]["hit@10"]
+        if second["ci_high"] >= first["ci_low"]:
+            summary += (
+                f" The lead over {ranked[1]} ({second['value']:.1%}) is inside the bootstrap interval, "
+                "so the two are not separated by this test."
+            )
     bundle_rows = []
     for name, b in result["bundles"].items():
         for label, key in (("with price ceiling", "with_ceiling"), ("no price ceiling", "no_ceiling")):
@@ -512,7 +520,9 @@ def lab_doc(result: dict[str, Any]) -> dict[str, Any]:
                 f"storefront's rule: up to {rule['max_addons']} add-ons of distinct product types, "
                 f"together costing at most {rule['price_ceiling']:g} times the anchor. A bundle is a hit "
                 "when one of its add-ons was bought in that basket. Bundle discounts are demo pricing and "
-                "play no part here."
+                "play no part here.\n\n"
+                "The price ceiling is a merchandising rule, not an accuracy rule: it keeps a bundle from "
+                "turning into a second large purchase, and it costs hits, as the rows without it show."
             ),
             "blocks": [
                 {
@@ -552,7 +562,10 @@ def lab_doc(result: dict[str, Any]) -> dict[str, Any]:
                 f"{len(trials)} settings were fitted on the training period and scored on validation "
                 f"baskets ({result['tasks']['val']['n']:,} tasks). The best one (trial "
                 f"{best_trial['trial']}) was refitted on training plus validation; that model produced "
-                "the test rows above and is the one the store serves."
+                "the test rows above and is the one the store serves.\n\n"
+                "Read the weights before crediting the embedding: when the best setting puts nearly all "
+                "weight on attested pairs, the embedding only fills in for items that have no attested "
+                "pair, which shows as more carts answered, not as a higher hit rate."
             ),
             "blocks": [
                 {
@@ -576,6 +589,12 @@ def lab_doc(result: dict[str, Any]) -> dict[str, Any]:
                             "key": "min_support",
                             "label": "Minimum support",
                             "format": "integer",
+                            "align": "right",
+                        },
+                        {
+                            "key": "history",
+                            "label": "Share from whole histories",
+                            "format": "number",
                             "align": "right",
                         },
                         {"key": "alpha", "label": "Support exponent", "format": "number", "align": "right"},

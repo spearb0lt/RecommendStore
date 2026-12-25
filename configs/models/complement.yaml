@@ -1,0 +1,14 @@
+model: complement
+params:
+  min_support: 2
+  alpha: 0.38367755426188344
+  dim: 64
+  shift: 2.0
+  blend: 0.9865847371433609
+  history: 0.6855419844806947
+  history_min_support: 8
+  topk: 60
+  recency_decay: 0.8601837105071265
+tuned_on: validation baskets (leave one out), complement scope, cross-type tasks
+val_ndcg@10: 0.01617
+trials: 10

@@ -144,9 +144,10 @@ policies:
   complements:
     name: Complements
     family: pipeline
-    description: Items bought in the same basket as the seed items, from other categories.
+    description: Items bought together with the seed items, from other product types.
     retrievers:
-      - {model: copurchase, weight: 1.0}
+      - {model: complement, weight: 1.0}
+      - {model: copurchase, weight: 0.5}
       - {model: rp3beta, weight: 0.3}
     rerankers: [diversify, preset]
     fallback: category_popular
