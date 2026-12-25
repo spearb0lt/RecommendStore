@@ -89,16 +89,20 @@ def _trigrams(term: str) -> set[str]:
 
 
 def _edit_distance(a: str, b: str, cap: int = 3) -> int:
+    """Edit distance where swapping two neighbouring letters counts as one edit ("cabel" -> "cable"),
+    capped at `cap`. Transpositions are the most common typing slip, so they must not cost two."""
     if abs(len(a) - len(b)) >= cap:
         return cap
+    prev2: list[int] | None = None
     prev = list(range(len(b) + 1))
     for i, ca in enumerate(a, 1):
         cur = [i]
         for j, cb in enumerate(b, 1):
-            cur.append(min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (ca != cb)))
-        if min(cur) >= cap:
-            return cap
-        prev = cur
+            best = min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (ca != cb))
+            if prev2 is not None and i > 1 and j > 1 and ca == b[j - 2] and a[i - 2] == cb:
+                best = min(best, prev2[j - 2] + 1)
+            cur.append(best)
+        prev2, prev = prev, cur
     return min(prev[-1], cap)
 
 
@@ -476,12 +480,15 @@ class Catalog:
         best, best_key = None, None
         for t, shared in votes.most_common(40):
             term = self._terms[t]
+            if term == tok:
+                continue
             if shared / len(grams | _trigrams(term)) < 0.3:
                 continue
             d = _edit_distance(tok, term)
             if d > (1 if len(tok) <= 5 else 2):
                 continue
-            key = (d, -self._df[t])
+            # among equally close words prefer the one starting with the same letter, then the commoner
+            key = (d, term[0] != tok[0], -self._df[t])
             if best_key is None or key < best_key:
                 best, best_key = term, key
         return best
@@ -514,8 +521,17 @@ class Catalog:
                     fixed.append(tok)
                     continue
             if tok in self._vocab:
-                groups.append([self._vocab[tok]])
-                fixed.append(tok)
+                t = self._vocab[tok]
+                # a rare word with a far more common near-twin is probably a misspelling that also
+                # occurs in a few titles ("blutooth"): search for both, and say so
+                twin = self._correct(tok) if self._df[t] < 5 else None
+                if twin is not None and self._df[self._vocab[twin]] >= 20 * self._df[t]:
+                    groups.append([self._vocab[twin], t])
+                    fixed.append(twin)
+                    changed = True
+                else:
+                    groups.append([t])
+                    fixed.append(tok)
                 continue
             alt = self._correct(tok)
             if alt is not None:

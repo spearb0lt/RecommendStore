@@ -121,6 +121,9 @@ export function SearchBox({ className }: { className?: string }) {
         autoCorrect="off"
         spellCheck={false}
         enterKeyHint="search"
+        // Browsers and extensions add their own attributes to inputs before React hydrates
+        // (Chrome's autofill debugging does); that is not a mismatch in our markup.
+        suppressHydrationWarning
         onChange={(event) => {
           setValue(event.target.value);
           setOpen(true);

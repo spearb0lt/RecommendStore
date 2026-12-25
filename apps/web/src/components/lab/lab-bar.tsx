@@ -64,7 +64,10 @@ export function OverridePicker() {
   const [policy, setPolicy] = useState<string | undefined>(undefined);
 
   const overrides = Object.entries(lab.overrides);
-  const candidates = (policies.data?.policies ?? []).filter((entry) => entry.surfaces.includes(surface));
+  // Any policy can serve any surface; `surfaces` only says where a policy is the default.
+  const candidates = [...(policies.data?.policies ?? [])].sort(
+    (a, b) => Number(b.surfaces.includes(surface)) - Number(a.surfaces.includes(surface)),
+  );
   const defaultId = policies.data?.defaults[surface];
   const nameOf = (id: string) => policies.data?.policies.find((entry) => entry.id === id)?.name ?? id;
   const chosen = policy && candidates.some((entry) => entry.id === policy) ? policy : undefined;

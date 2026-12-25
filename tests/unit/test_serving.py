@@ -336,3 +336,24 @@ def test_bundles_from_a_product_page_and_from_a_cart(tiny_engine):
             seen_anchors.add(o.anchor)
     assert seen_anchors == {42, 130}
     assert bundles_from_slate(tiny_engine, slate, []) == []
+
+
+def test_a_popularity_slate_never_becomes_a_bundle(tiny_engine):
+    """A fallback to a popularity policy is not evidence that two items are bought together."""
+    for policy in ("popular", "trending"):
+        slate = tiny_engine.recommend(
+            RecContext(surface="pdp_bundle", anchor_item=42, k=2, seed=1, policy_id=policy)
+        )
+        assert slate.items
+        assert bundles_from_slate(tiny_engine, slate, [42]) == []
+
+
+def test_edit_distance_counts_a_swap_as_one_edit():
+    from reco.serving.catalog import _edit_distance
+
+    assert _edit_distance("cabel", "cable") == 1
+    assert _edit_distance("cable", "cable") == 0
+    assert _edit_distance("speakr", "speaker") == 1
+    assert _edit_distance("kitten", "sitting") == 3  # capped
+    assert _edit_distance("ab", "ba") == 1
+    assert _edit_distance("abc", "abcdefg") == 3

@@ -85,8 +85,13 @@ function PersonaCard({
       ) : null}
 
       <div className="mt-auto pt-1">
-        <Button variant={active ? "secondary" : "primary"} disabled={busy || active} onClick={onSelect}>
-          {active ? "Selected" : `Shop as ${persona.label}`}
+        <Button
+          variant={active ? "secondary" : "primary"}
+          disabled={busy || active}
+          onClick={onSelect}
+          aria-label={active ? `Shopping as ${persona.label}` : `Shop as ${persona.label}`}
+        >
+          {active ? "Selected" : "Shop as this persona"}
         </Button>
       </div>
     </li>

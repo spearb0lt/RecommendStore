@@ -248,7 +248,11 @@ export function CompareListsView() {
   const [k, setK] = useState("10");
   const [submitted, setSubmitted] = useState<CompareParams | null>(null);
 
-  const candidates = (policies.data?.policies ?? []).filter((policy) => policy.surfaces.includes(surface));
+  // Any policy can serve any surface (a surface only fixes the seed and what is eligible), so every
+  // policy is offered. The ones registered for this surface are listed first.
+  const candidates = [...(policies.data?.policies ?? [])].sort(
+    (a, b) => Number(b.surfaces.includes(surface)) - Number(a.surfaces.includes(surface)),
+  );
   const usable = candidates.filter((policy) => policy.available);
   const defaultId = policies.data?.defaults[surface];
   const has = (id: string | undefined) => (id ? usable.some((policy) => policy.id === id) : false);
@@ -396,8 +400,8 @@ export function CompareListsView() {
             {usable.length < 2 ? (
               <p className="text-sm text-ink-3">
                 {usable.length === 0
-                  ? "No loaded policy serves this surface."
-                  : "Only one loaded policy serves this surface, so there is nothing to compare it with."}
+                  ? "No policy is loaded on this deployment."
+                  : "Only one policy is loaded on this deployment, so there is nothing to compare it with."}
               </p>
             ) : chosenA === chosenB ? (
               <p className="text-sm text-ink-3">

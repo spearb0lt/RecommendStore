@@ -82,25 +82,31 @@ class Slate:
 
 
 class ModelStore:
-    """Loads saved models on first use and keeps them. A missing artifact marks the model unavailable."""
+    """Loads saved models on first use and keeps them. A missing artifact marks the model unavailable;
+    the check is repeated after a short while, so an artifact published later is picked up without a
+    restart."""
+
+    RECHECK_SECONDS = 30.0
 
     def __init__(self, root: Path | None = None) -> None:
         self.root = Path(root or config.ARTIFACTS / "models")
         self._models: dict[str, Recommender] = {}
-        self._missing: set[str] = set()
+        self._missing: dict[str, float] = {}
 
     def put(self, name: str, model: Recommender) -> None:
         self._models[name] = model
-        self._missing.discard(name)
+        self._missing.pop(name, None)
 
     def has(self, name: str) -> bool:
         if name in self._models:
             return True
-        if name in self._missing:
+        checked = self._missing.get(name)
+        if checked is not None and time.monotonic() - checked < self.RECHECK_SECONDS:
             return False
         if (self.root / name / "model.json").is_file():
+            self._missing.pop(name, None)
             return True
-        self._missing.add(name)
+        self._missing[name] = time.monotonic()
         return False
 
     def get(self, name: str) -> Recommender | None:

@@ -99,7 +99,9 @@ def bundles_from_slate(
     if not anchors or not addons:
         return []
     model = engine.model(slate.policy.retrievers[0].model) if slate.policy.retrievers else None
-    if model is None:
+    if model is None or not model.uses_history:
+        # A popularity scorer gives every item a positive score whatever the anchor is, which is
+        # not evidence that two items go together. This happens when the slate is a fallback.
         return []
     batch = HistoryBatch(items=[np.asarray([a], dtype=np.int32) for a in anchors])
     pair = model.score(batch)[:, addons]  # [anchors, addons]
