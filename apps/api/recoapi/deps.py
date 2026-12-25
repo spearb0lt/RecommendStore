@@ -22,6 +22,15 @@ def get_state(request: Request) -> AppState:
 
 
 def get_db(request: Request) -> Iterator[Session]:
+    """One session per request, committed when the endpoint returns.
+
+    The dependency has function scope (see `Db` below): its exit code runs after the endpoint has
+    produced its response and before that response is sent. With the default request scope the
+    commit runs after the response is on the wire, so a client that acts on the response at once
+    (a click event for the impression it was just shown, a cart read after a cart write) can reach
+    the database before the write it depends on is committed. A failed commit also becomes an error
+    response this way, not a success that was never stored.
+    """
     db: Session = request.app.state.reco.db()
     try:
         yield db
@@ -34,7 +43,7 @@ def get_db(request: Request) -> Iterator[Session]:
 
 
 State = Annotated[AppState, Depends(get_state)]
-Db = Annotated[Session, Depends(get_db)]
+Db = Annotated[Session, Depends(get_db, scope="function")]
 
 
 @dataclass
@@ -76,6 +85,12 @@ def current_visitor(request: Request, response: Response, db: Db, state: State) 
     user = db.get(User, visitor_id) if visitor_id else None
     if user is None:
         user = new_anonymous(db)
+        # Committed at once, not with the rest of the request. Parts of the request path work in
+        # transactions of their own (the experiment mirror, the bandit's settle run), and a request
+        # that already holds an uncommitted write would make them wait for it: on SQLite, where one
+        # writer locks the file, until the lock times out. A visitor row left by a request that fails
+        # later is harmless.
+        db.commit()
         set_session_cookie(response, state, user.id)
     else:
         stamp = datetime.now(UTC)

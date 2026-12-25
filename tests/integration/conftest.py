@@ -22,8 +22,10 @@ def api(tiny_ds, tiny_frames, tiny_catalog, tiny_engine, tmp_path):
     from reco.ops.rollout import RolloutBook
 
     # TEST_DATABASE_URL points the same tests at a real Postgres (CI does; so can you, with the
-    # Compose `core` profile up). Without it they run on in-memory SQLite.
-    url = os.environ.get("TEST_DATABASE_URL", "sqlite://")
+    # Compose `core` profile up). Without it they run on a SQLite file of their own. A file, not an
+    # in-memory database: in memory every session shares one connection and one transaction, so the
+    # shadow worker's thread and a request could undo each other's uncommitted writes.
+    url = os.environ.get("TEST_DATABASE_URL") or f"sqlite:///{(tmp_path / 'test.db').as_posix()}"
     engine = make_engine(url)
     Base.metadata.drop_all(engine)
     Base.metadata.create_all(engine)

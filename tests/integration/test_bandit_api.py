@@ -136,6 +136,42 @@ def test_an_impression_waits_for_its_window_before_it_counts(api, db):
     assert sum(a["s"] for a in done["arms"].values()) == pytest.approx(1.0)
 
 
+def test_an_impression_stamped_exactly_at_a_cutoff_is_counted_once(api, db):
+    """Consecutive runs cover half-open intervals: the row on the boundary belongs to the later run.
+    (With `ts > cursor` it belonged to neither, and a request that settled and logged its impression
+    within one tick of the clock lost that impression.)"""
+    sel = install(api, refresh_seconds=3600)
+    requests = []
+    for _ in range(2):
+        new_visitor(api)
+        requests.append(rail(api)["request_id"])
+    edge = datetime.now(UTC) + timedelta(minutes=10)
+    db.get(Impression, requests[0]).ts = edge - timedelta(seconds=1)
+    db.get(Impression, requests[1]).ts = edge
+    db.commit()
+    state = api.app_state
+
+    def pulls(now: datetime) -> int:
+        return sum(a["pulls"] for a in service.settle(state, sel, now=now)["arms"].values())
+
+    at = edge + service.IN_FLIGHT  # the cutoff of this run is exactly `edge`
+    assert pulls(at) == 1
+    assert pulls(at) == 1  # the same run again: nothing new
+    assert pulls(at + timedelta(minutes=1)) == 2
+    assert pulls(at + timedelta(minutes=2)) == 2
+
+
+def test_no_cutoff_comes_closer_to_the_present_than_a_request_takes_to_commit(api, db):
+    sel = install(api, refresh_seconds=3600)  # attribution window 0
+    new_visitor(api)
+    rail(api)
+    state = api.app_state
+    now = datetime.now(UTC)
+    assert sum(a["pulls"] for a in service.settle(state, sel, now=now)["arms"].values()) == 0
+    done = service.settle(state, sel, now=now + 2 * service.IN_FLIGHT)
+    assert sum(a["pulls"] for a in done["arms"].values()) == 1
+
+
 def test_a_discount_forgets_old_evidence(api, db):
     sel = install(api, half_life_updates=5, refresh_seconds=3600)
     for _ in range(20):

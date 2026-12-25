@@ -37,6 +37,10 @@ BOOK = "bandits"  # key in AppState.extras; tests put their own book there
 CACHE = "bandit_cache"
 LOCKS = "bandit_locks"
 CHUNK = 500  # request ids per outcome query
+# An impression gets its timestamp when it is written and is committed a moment later. A run whose
+# cutoff is the present could read just before such a row is committed and move the cursor past it
+# for good. So no cutoff comes closer to `now` than this, whatever the attribution window is.
+IN_FLIGHT = timedelta(seconds=2)
 _GUARD = threading.Lock()  # protects the creation of per-selector locks
 
 
@@ -95,13 +99,15 @@ def load(db: Session, sel: Selector) -> dict[str, Any]:
 def settle(state: AppState, sel: Selector, now: datetime | None = None) -> dict[str, Any]:
     """Count the impressions whose attribution window has closed, and return the new state.
 
-    Impressions of the selector's surface between the cursor and `now - window_minutes` that carry
-    this selector's tag are joined to their outcomes by request id; each is one observation for
-    the arm that served it. Runs in its own transaction and locks the selector's rows, so two
-    processes cannot count an impression twice.
+    Impressions of the selector's surface with `cursor <= ts < cutoff` that carry this selector's
+    tag are joined to their outcomes by request id; each is one observation for the arm that served
+    it. The cutoff is `now - window_minutes` and becomes the next cursor, so consecutive runs cover
+    half-open intervals that neither overlap nor leave a gap: an impression stamped exactly at a
+    cutoff belongs to the next run, never to both and never to neither. Runs in its own transaction
+    and locks the selector's rows, so two processes cannot count an impression twice.
     """
     now = now or datetime.now(UTC)
-    cutoff = now - timedelta(minutes=sel.window_minutes)
+    cutoff = now - max(timedelta(minutes=sel.window_minutes), IN_FLIGHT)
     with state.db() as db:
         rows = list(
             db.execute(select(BanditState).where(BanditState.policy_id == sel.id).with_for_update()).scalars()
@@ -113,11 +119,11 @@ def settle(state: AppState, sel: Selector, now: datetime | None = None) -> dict[
             return bandit_state  # nothing new can have closed
         query = (
             select(Impression.request_id, Impression.context_snapshot, Impression.is_simulated)
-            .where(Impression.surface == sel.surface, Impression.ts <= cutoff)
+            .where(Impression.surface == sel.surface, Impression.ts < cutoff)
             .order_by(Impression.ts, Impression.request_id)
         )
         if cursor is not None:
-            query = query.where(Impression.ts > cursor)
+            query = query.where(Impression.ts >= cursor)
         served: list[tuple[str, str, float, bool]] = []
         for request_id, snapshot, is_simulated in db.execute(query):
             tag = (snapshot or {}).get("bandit") or {}

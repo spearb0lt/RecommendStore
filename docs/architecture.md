@@ -109,7 +109,7 @@ anchor's price, with a demo discount that is labelled as such.
 | `services/experiments`, `services/bandit` | Experiments and the live bandit in the request path, and their live sections in the Lab. |
 | `routers/lab`, `routers/simulator`, `routers/experiments`, `routers/llm` | The Lab: stored documents, side-by-side comparison, personas, the simulator playground, experiment results, LLM status and the assistant. |
 | `routers/ops`, `metrics` | Health checks and Prometheus metrics. |
-| `models`, `db`, `loader` | SQLAlchemy tables (catalog, commerce, policies, experiments, bandit state, the two event tables) and the catalog loader. Postgres in development and CI; in-memory SQLite in the default test run. |
+| `models`, `db`, `loader` | SQLAlchemy tables (catalog, commerce, policies, experiments, bandit state, the two event tables) and the catalog loader. Postgres in development and CI; a SQLite file per test in the default test run. |
 
 ### Web (`apps/web/src/`)
 

@@ -96,6 +96,11 @@ def assign(
         typer.echo(f"sample-ratio check: p = {srm.p_value}  mismatch = {srm.mismatch}")
 
 
+def _num(value: float | None, spec: str) -> str:
+    """A number in the given format, or n/a where the analysis has none to give."""
+    return "n/a" if value is None else format(value, spec)
+
+
 def _session():
     from recoapi.db import make_engine, make_session_factory
     from recoapi.settings import get_settings
@@ -139,15 +144,17 @@ def analyze(
             if m["diff"] is None:
                 typer.echo(f"    {m['metric']:<18} not enough data")
                 continue
+            # a difference can exist where its interval and p-value do not (one visitor in an arm)
             typer.echo(
-                f"    {m['metric']:<18} {m['control']:.4f} -> {m['treatment']:.4f}  diff {m['diff']:+.4f} "
-                f"[{m['ci_low']:+.4f}, {m['ci_high']:+.4f}] p = {m['p_value']:.3f}; always-valid p = {m['av_p_value']}"
+                f"    {m['metric']:<18} {_num(m['control'], '.4f')} -> {_num(m['treatment'], '.4f')}  "
+                f"diff {_num(m['diff'], '+.4f')} [{_num(m['ci_low'], '+.4f')}, {_num(m['ci_high'], '+.4f')}] "
+                f"p = {_num(m['p_value'], '.3f')}; always-valid p = {_num(m['av_p_value'], '.3f')}"
             )
     if result["interleaving"]:
         il = result["interleaving"]
         typer.echo(
             f"  interleaving: {il['wins_a']} prefer {il['a']['variant']}, {il['wins_b']} prefer {il['b']['variant']}, "
-            f"{il['ties']} tied; sign test p = {il['p_value']:.3f}"
+            f"{il['ties']} tied; sign test p = {_num(il['p_value'], '.3f')}"
         )
 
 

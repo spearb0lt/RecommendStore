@@ -371,7 +371,12 @@ def test_a_rate_below_one_leaves_most_impressions_alone_but_always_logs_the_deci
 # ------------------------------------------------------------------ the Lab
 
 
-def test_the_lab_lists_experiments_and_reports_results_as_illustrative(api, db):
+def test_the_lab_lists_experiments_and_reports_results_as_illustrative(api, db, monkeypatch):
+    # Fixed visitor ids, so the split is the same in every run (6 and 4 with this salt). With random
+    # ids about one run in fifty puts at most one visitor in an arm, and that arm then has no ratio
+    # metrics to assert on.
+    ids = (f"{n:032x}" for n in range(1, 100))  # the shape of a real id: 32 hex digits
+    monkeypatch.setattr("recoapi.security.new_visitor_id", lambda: next(ids))
     doc = trending_ab()
     doc["experiments"]["draft_one"] = {
         "surfaces": ["home_for_you"],
@@ -399,6 +404,7 @@ def test_the_lab_lists_experiments_and_reports_results_as_illustrative(api, db):
         v: list(variants.values()).count(v) for v in ("control", "treatment")
     }
     assert [a["policy"] for a in live["arms"]] == ["trending", "popular"]
+    assert min(a["exposures"] for a in live["arms"]) >= 2
     # ten visitors: the chi-square test needs an expected count of 5 per arm, which this just meets
     assert live["srm"]["checked"] is True and 0 <= live["srm"]["p_value"] <= 1
     assert live["srm"]["threshold"] == 0.0005
@@ -470,6 +476,30 @@ def test_the_lab_document_gets_a_live_section_and_survives_without_one(api, db):
     json.dumps(doc, allow_nan=False)  # nothing in it that JSON cannot carry
     # the stored file is never rewritten by a read
     assert json.loads(path.read_text(encoding="utf-8")) == stored
+
+
+def test_the_cli_prints_arms_too_small_for_an_interval(api, db, monkeypatch):
+    """Three visitors: whatever the split, an arm has at most one, so differences come without an
+    interval or a p-value (or do not exist). The command prints n/a; it used to stop with a
+    TypeError on the first missing number."""
+    from types import SimpleNamespace
+
+    from typer.testing import CliRunner
+
+    from reco.experiments import cli
+
+    book = install(api, trending_ab())
+    for _ in range(3):
+        new_visitor(api)
+        res = rail(api)
+        click(api, res["items"][0]["item"]["id"], res["request_id"], 0)
+    monkeypatch.setattr(cli, "_book", lambda strict=True: book)
+    monkeypatch.setattr(cli, "_session", lambda: (SimpleNamespace(dispose=lambda: None), api.factory))
+    res = CliRunner().invoke(cli.app, ["analyze", "trend_test"])
+    assert res.exit_code == 0, res.output
+    assert "3 visitors" in res.output and "treatment against control" in res.output
+    assert "n/a" in res.output or "not enough data" in res.output
+    assert cli._num(None, ".3f") == "n/a" and cli._num(0.25, "+.4f") == "+0.2500"
 
 
 def test_the_cli_reads_the_same_event_log(api, db, tmp_path, monkeypatch):
