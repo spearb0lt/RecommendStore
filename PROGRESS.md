@@ -6,7 +6,7 @@ what was measured, where the build deviated from the plan, and what is still ope
 ## Resume here
 
 Kept current so that a new session can continue without re-reading everything. Last update:
-2026-12-25, about 18:40 local.
+2026-12-25, about 18:30 local.
 
 Running in the background when this was written (a new session must check, they may have died):
 
@@ -16,6 +16,7 @@ Running in the background when this was written (a new session must check, they 
 | API on port 8000, storefront on port 3000 | `curl localhost:8000/healthz`, open `localhost:3000` | `uv run --no-sync python -m reco serve api --port 8000`; `npm run dev -- --port 3000` in `apps/web` |
 | Stage 7 agent (RL R1 to R4, reward presets): `reco/rl/`, `tests/unit/test_rl*`, `docs/rl.md`, `scripts/build_rl_notebooks.py`, notebook 06. Uncommitted until verified | `git status`; `uv run --no-sync pytest tests/unit -q -k rl` | Read what exists, finish it from PLAN.md 8.2, 8.3 and Stage 7. It must not be mounted in `reco/cli.py` until its tests pass |
 | Multi-task ranker agent (model 19): `reco/train/multitask.py`, `reco/rank/multitask*.py`, `tests/unit/test_multitask*`, `docs/multitask-ranker.md`, notebook 07. Uncommitted until verified | `git status` | Finish it from PLAN.md section 7 (model 19) |
+| Stage 8 agent, in-process parts only (promotion gate, shadow and canary in the gateway, recommender monitors, drift report, load test): `reco/ops/`, `configs/gate.yaml`, `configs/rollout.yaml`, `configs/monitors.yaml`, `apps/api/recoapi/services/rollout.py` and `monitors.py`, `infra/observability/`, `loadtest/`, `docs/mlops.md`, `tests/**/test_ops*`, `test_rollout_api.py`, `test_monitors_api.py`. Uncommitted until verified | `git status` | Finish it from PLAN.md section 12; the containers (Kafka, Dagster, Feast, MLflow server, Prometheus, Grafana) wait for disk space |
 
 Next steps, in order:
 
@@ -510,5 +511,13 @@ mode the shopping assistant answered a request with five real products through o
 `search_products` tool call; the inspector shows the explanation of a recommended item above its
 pipeline trace. No console errors.
 
-Open: the optional persona simulator (not built); the assistant prints list markers as plain
-asterisks; the owner decisions in "Needs the user" items 13 and 14.
+Fixed after the browser check: the assistant's replies now render bullet lists, numbered lists
+and bold (as React text nodes, never as HTML). A hydration error on the assistant page led to a
+general fix in `apps/web/src/lib/api/hooks.ts`: the page shell could answer a shared query
+(session, cart, Lab state) before a later page segment hydrated, so that segment rendered
+something other than the server's skeleton. Every query now reads as pending during the
+hydrating render. Checked by hard-loading the assistant, account, Lab, home, product and cart
+pages: no hydration error.
+
+Open: the optional persona simulator (not built); the owner decisions in "Needs the user"
+items 13 and 14.

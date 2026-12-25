@@ -13,10 +13,14 @@ import {
   keepPreviousData,
   useMutation,
   useQueries,
-  useQuery,
+  useQuery as useBaseQuery,
   useQueryClient,
   type QueryClient,
+  type QueryKey,
+  type UseQueryOptions,
+  type UseQueryResult,
 } from "@tanstack/react-query";
+import { useHydrated } from "@/lib/use-hydrated";
 import * as api from "./client";
 import { ApiError } from "./client";
 import { qk } from "./keys";
@@ -45,6 +49,32 @@ import type {
 } from "./types";
 
 const MINUTE = 60_000;
+
+// ----------------------------------------------------------------------------------------------
+// hydration
+// ----------------------------------------------------------------------------------------------
+
+const HYDRATING = "__hydrating__";
+
+/**
+ * `useQuery`, except that the render which hydrates server HTML always sees a pending query.
+ *
+ * The server renders every query as pending. The page shell hydrates first and starts the shared
+ * queries (session, cart, Lab state); a page segment that hydrates a moment later would find them
+ * already answered, render something other than the server's skeleton, and React would throw the
+ * server HTML away with a hydration error. During hydration the query is therefore read under a
+ * key nothing ever fills; the next render, an instant later, uses the real key.
+ */
+function useQuery<TFn = unknown, TError = Error, TData = TFn, TKey extends QueryKey = QueryKey>(
+  options: UseQueryOptions<TFn, TError, TData, TKey>,
+): UseQueryResult<TData, TError> {
+  const hydrated = useHydrated();
+  return useBaseQuery(
+    hydrated
+      ? options
+      : { ...options, queryKey: [...options.queryKey, HYDRATING] as unknown as TKey, enabled: false },
+  );
+}
 
 // ----------------------------------------------------------------------------------------------
 // session

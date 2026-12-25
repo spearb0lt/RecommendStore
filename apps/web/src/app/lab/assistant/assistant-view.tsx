@@ -7,6 +7,7 @@ import { errorMessage, useAddCartLine, useAssistant, useLlmStatus, useSession } 
 import type { AssistantResponse, CartSuggestion, ChatMessage } from "@/lib/api/types";
 import { productHref } from "@/lib/rec";
 import { cn, titleCase } from "@/lib/utils";
+import { AssistantText } from "@/components/lab/assistant-text";
 import { DEFAULT_CHOICE, useLabUpdate } from "@/components/lab/lab-bar";
 import { PageHeader } from "@/components/layout/page-header";
 import { ProductTile } from "@/components/product/product-tile";
@@ -71,7 +72,7 @@ function AssistantTurn({ turn }: { turn: Turn }) {
   return (
     <li className="flex flex-col gap-3">
       <p className="text-xs font-medium text-ink-3">Assistant</p>
-      <div className="max-w-3xl text-ink whitespace-pre-wrap">{turn.message.content}</div>
+      <AssistantText text={turn.message.content} className="max-w-3xl text-ink" />
       {response && response.items.length > 0 ? (
         <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">
           {response.items.map((item) => (
