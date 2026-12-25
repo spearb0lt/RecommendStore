@@ -575,7 +575,7 @@ class Catalog:
                 {
                     "kind": "category",
                     "text": f"{name} in {DEPT_NAMES.get(dept, dept)}",
-                    "href": f"/c/{dept}?category={cid}",
+                    "href": f"/c/{cid}",
                     "item": None,
                 }
             )

@@ -105,3 +105,26 @@ the UI shows a "not generated yet" state.
 ## Ops
 
 `GET /healthz` (*Health*), `GET /readyz`, `GET /metrics` (Prometheus text).
+
+## Conventions that the shapes alone do not say
+
+- **Positions are 0-based.** `RecItem.position` is the index in the slate. In a paged listing the
+  position of a tile is `(page - 1) * page_size + index`; send it back unchanged in events.
+- **Percentages and fractions.** `Bundle.discount_pct` is a percentage (`5.0` means 5%).
+  `CompareResponse.overlap_at_k` and `jaccard` are fractions in `[0, 1]`.
+- **Lab state.** `PUT /v1/lab/state` leaves an omitted field unchanged; an explicit `null` clears
+  `reward_preset` or `llm_mode`; `overrides` replaces the whole map. Overrides, the reward preset and
+  the inspector take effect only while `enabled` is true, so an ordinary shopper always gets defaults.
+- **Suggestion links** are frontend paths: `/p/{id}` for a product, `/c/{category_id}` for a category,
+  `/search?q=...` for a brand or a query.
+- **Attribution is verified.** A `request_id` sent with an event, a cart add or a wishlist add is kept
+  only if that request was really served to the same visitor; otherwise the action is still recorded,
+  without the attribution. `seen` is accepted once per request and position.
+- **Browser events.** `/v1/events` accepts `seen`, `click` and `dwell`. Other types in a batch are
+  ignored, because the cart, wishlist and order endpoints record them server-side.
+- **Recommended listings are stable for a day.** For one visitor, filter and day, `sort=recommended`
+  returns one order across pages. The first 48 positions (or two pages, if larger) are sampled by the
+  exploration layer and logged with propensities; later positions follow by score and are logged with
+  `sampled: false`.
+- **Lab compare logs nothing.** Its slates are not shown in the store, so they never enter the event log.
+- **Empty rails.** A surface with nothing to show returns `items: []` (and `bundles: []`) with status 200.

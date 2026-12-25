@@ -94,9 +94,11 @@ class ALS(EmbeddingModel):
                 w = np.zeros(len(items))
                 np.maximum.at(w, np.searchsorted(items, raw_items), batch.weights[row])
             y_u = self.item_emb[items].astype(np.float64)
-            conf = alpha * w  # C_u - I on the observed items
-            a = self.yty + (y_u * conf[:, None]).T @ y_u + eye
-            b = ((1.0 + conf)[:, None] * y_u).sum(axis=0)
+            # Same system implicit solves in training (checked against implicit 0.7.3, cpu/als.py):
+            # confidence c = alpha * strength;  A = YtY + reg*I + sum (c - 1) y y^T;  b = sum c y
+            conf = alpha * w
+            a = self.yty + (y_u * (conf - 1.0)[:, None]).T @ y_u + eye
+            b = (conf[:, None] * y_u).sum(axis=0)
             out[row] = np.linalg.solve(a, b)
         return out
 

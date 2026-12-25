@@ -1,0 +1,160 @@
+# RecommendStore web
+
+The storefront and the Lab for RecommendStore: a Next.js App Router app that talks to the FastAPI
+gateway in `apps/api`. The design system follows `PLAN.md` section 5; the API contract is
+`docs/api-contract.md` and `apps/api/recoapi/schemas.py`.
+
+## Run it
+
+```bash
+cd apps/web
+npm install
+cp .env.example .env.local     # optional: API_URL defaults to http://localhost:8000
+npm run dev                    # http://localhost:3000
+```
+
+| Script | What it does |
+|---|---|
+| `npm run dev` | Development server (Turbopack). |
+| `npm run build` | Production build. Does not need the API: every page that needs data fetches it in the browser. |
+| `npm run start` | Serve the production build. |
+| `npm run lint` | ESLint (`eslint-config-next`, core web vitals + TypeScript). |
+| `npm run typecheck` | `next typegen && tsc --noEmit`. `next typegen` writes the route types (`PageProps`, `LayoutProps`) that the pages use. |
+
+The browser never calls the API host directly. `next.config.ts` rewrites `/api/:path*` to
+`${API_URL}/:path*`, so every request is same-origin (`/api/v1/...`) and the visitor cookie is a
+first-party cookie. `API_URL` is read when the server starts.
+
+With the API down, pages still render: data regions show an error state with a retry, rails are
+simply absent, and a banner says the API is not responding.
+
+## Stack
+
+Next.js 16 (App Router, `cacheComponents`), React 19, TypeScript strict, Tailwind CSS v4, Radix
+primitives (the `radix-ui` package) wrapped in `src/components/ui`, Motion, TanStack Query v5,
+Zustand, Geist and Geist Mono from the `geist` package (bundled, no font CDN), Recharts for the
+Lab charts, `lucide-react` icons. No analytics SDK, no UI kit.
+
+Because `cacheComponents` is on, each route is a small Server Component `page.tsx` (static
+metadata, a `<Suspense>` boundary) that renders a colocated client view. Client views that read
+`params` or the query string sit inside that boundary.
+
+## Structure
+
+```
+src/
+  app/                    routes
+    page.tsx, _home/      home
+    d/[dept]/             department listing
+    c/[categoryId]/       category listing
+    search/               search results
+    p/[id]/               product page (gallery, buy box, bundle, similar, reviews)
+    cart/, checkout/      cart page and demo checkout (no card fields)
+    orders/, orders/[id]/ order history and confirmation
+    wishlist/, account/, compare/
+    about/, privacy/, data-attribution/
+    lab/                  the Lab: overview, policies, personas, compare, leaderboard,
+                          docs/[kind], llm, assistant
+    error.tsx, not-found.tsx
+  components/
+    ui/                   owned primitives: button, input, dialog, popover, select, ...
+    layout/               providers, header, footer, search box, theme toggle
+    product/              product image, tile, grid, rating, wishlist and compare buttons
+    rec/                  RecRail (the one rail component), scroller, inspector
+    cart/                 cart drawer, add-to-cart sheet, cart rows and totals
+    listing/              filter bar, pagination, the shared listing view
+    lab/                  Lab bar, Lab nav, charts, generic document renderer
+    states/               empty, error and loading states
+  lib/
+    api/types.ts          the API schemas, mirrored 1:1 by hand
+    api/client.ts         one typed function per endpoint, ApiError
+    api/keys.ts           TanStack Query keys
+    api/hooks.ts          queries and mutations (invalidation, optimistic cart and wishlist)
+    tracking.ts           outcome events (see below)
+    rec.ts                request_id + position plumbing for attribution
+    store/                Zustand: ui (drawer, sheet, toasts), compare, recently viewed
+    format.ts, utils.ts, theme.ts, theme-script.ts, lab.ts
+```
+
+When `schemas.py` changes, change `src/lib/api/types.ts` in the same order, then `client.ts` if an
+endpoint was added.
+
+## Recommendation rails
+
+Every recommendation surface renders through `components/rec/rec-rail.tsx`. It shows the title
+the API sent (never a made-up one), a quiet caption naming the policy and version, a "trained on
+simulated data" tag when `simulated_training_data` is true, and nothing at all when the response
+has no items and no bundles. When the Lab inspector is on, the API attaches a trace to each item
+and the tile shows a "why?" chip.
+
+## Tracking contract
+
+Implemented in `src/lib/tracking.ts`. The browser sends three event types to
+`POST /api/v1/events`; the rest are recorded by the server.
+
+| Event | When | Fields |
+|---|---|---|
+| `seen` | A recommended tile has been at least 50% visible for 1 continuous second. Sent once per `(request_id, item_id)` per page load. Only tiles that belong to a recommendation response are observed. | `item_id`, `request_id`, `position` |
+| `click` | A product tile link is followed. | `item_id`, plus `request_id` and `position` when the tile came from a recommendation (both `null` otherwise) |
+| `dwell` | The visitor leaves a product page: on client navigation or `pagehide`. Sent once per visit; time spent with the tab in the background is not counted. | `item_id`, `dwell_ms` (capped at 3,600,000), plus `request_id` and `position` when the page was reached from a recommendation |
+
+- **Attribution across navigation.** A click on a recommended tile opens `/p/{id}?rid={request_id}&pos={position}`.
+  The product page reads those two values and passes them to `POST /v1/cart/lines`,
+  `POST /v1/wishlist` and the `dwell` event, so the server can credit the recommendation.
+  Bundles send `request_id` with `position: null` (a bundle has no slot position).
+- **Server-side events.** `add_to_cart`, `wishlist`, `purchase` and `remove` are not sent by the
+  browser. The cart, wishlist and order endpoints record them; the browser only supplies
+  `request_id` and `position` in those request bodies.
+- **Batching.** Events queue in memory and are flushed every 3 seconds, as soon as 20 are queued,
+  and on `visibilitychange` (hidden) and `pagehide`. Each flush is one `fetch` with
+  `keepalive: true` and `credentials: "include"`, at most 100 events per request.
+- **Failure.** Tracking never surfaces an error. A batch that fails with a network error or a 5xx
+  is retried once; a 4xx batch is dropped.
+- **Not tracked.** Lists on `/lab/compare` and products shown by the assistant are not logged as
+  impressions: they are not served recommendation slates.
+
+## Images
+
+Product photos are hotlinked from the dataset's image host. They render as plain `<img>` (the
+Next image optimiser is off) with `loading="lazy"`, `decoding="async"` and
+`referrerPolicy="no-referrer"`, inside a reserved square so nothing shifts. A dead link becomes a
+neutral placeholder.
+
+## Charts
+
+Lab charts (`components/lab/charts.tsx`) use Recharts with a fixed eight-colour categorical
+palette defined as `--viz-1` to `--viz-8` in `globals.css`, one set per theme. A ninth series gets
+a neutral "other" colour rather than a generated hue, and scatter plots colour at most three
+groups before the rest share "Other". Every chart has a legend, a hover tooltip and a "Show data"
+table view.
+
+## Assumptions about the API
+
+The API was not running while this app was built, so these are read from the contract and need
+confirming against the real server.
+
+1. Every query waits for `GET /v1/session` to settle, so the visitor cookie exists before any
+   other request is made.
+2. Lab state is read from `Session.lab`. `GET /v1/lab/state` has a client function but is not polled.
+3. `PUT /v1/lab/state`: a field that is left out is unchanged; an explicit `null` for
+   `reward_preset` or `llm_mode` clears it; `overrides` replaces the whole map.
+4. Setting an override from the Policies page also sends `enabled: true`. Whether overrides apply
+   while `enabled` is false is the server's decision.
+5. Tile positions on listings are 0-based: `(page - 1) * page_size + index`. `RecItem.position` is
+   sent back exactly as received.
+6. `sort=recommended` is the default on listings and search and is sent explicitly.
+7. `Suggestion.href` is a frontend path starting with `/`; anything else falls back to `/search?q=`.
+8. Facet values: `departments[].value` is a department slug, `categories[].value` a category id,
+   `ratings[].value` a number of stars.
+9. `GET /v1/categories` without `dept` returns the whole tree (used for breadcrumbs).
+10. `Bundle.discount_pct` is not used for display; the percentage is computed from
+    `savings / list_total`.
+11. In Lab documents, bar `errors` are absolute `[low, high]` bounds and the `percent` format
+    takes fractions (0 to 1).
+12. `CompareResponse.overlap_at_k` is shown as the API sends it; the count of shared items is
+    computed in the browser from the two lists. The surfaces `pdp_similar`, `pdp_bundle` and
+    `atc_goes_with` require an anchor `item_id`.
+13. `Persona.top_departments` holds department slugs; a value that is not a known slug is shown as is.
+14. `GET /v1/lab/leaderboard` answering 404 is treated like a Lab document that has not been
+    generated yet.
+15. The health check is at `/healthz` on the API root, so it is called as `/api/healthz`.

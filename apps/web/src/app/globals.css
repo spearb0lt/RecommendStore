@@ -1,0 +1,345 @@
+@import "tailwindcss";
+
+/* Dark styles follow the explicit theme stamp on <html>, set before first paint (see layout.tsx). */
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+/* ---------------------------------------------------------------------------------------------
+   Design tokens (PLAN.md section 5.2). Light is the default; dark overrides below.
+   --------------------------------------------------------------------------------------------- */
+:root {
+  color-scheme: light;
+
+  --bg: #ffffff;
+  --surface: #f5f5f7;
+  --surface-2: #ececf1;
+  --ink: #111117;
+  --ink-2: #3f4049;
+  --ink-3: #6b6c76;
+  --hairline: #e8e8ec;
+  --accent: #2b5cff;
+  --sale: #c8321e;
+  --success: #0f7b4f;
+
+  /* Supporting tokens derived from the set above. */
+  --accent-ink: #ffffff; /* text on an accent fill */
+  --accent-wash: #edf1ff; /* quiet accent background for selected chips */
+  --warning: #8a5a00;
+  --field-border: #86868b; /* 3:1 boundary for form controls */
+  --image-well: #f5f5f7; /* backdrop the product photo multiplies into */
+  --scrim: rgb(17 17 23 / 0.32);
+  --pop-shadow: 0 16px 48px -12px rgb(17 17 23 / 0.18), 0 2px 10px -2px rgb(17 17 23 / 0.08);
+
+  /* Chart palette: validated categorical order (see README "Charts"). */
+  --viz-1: #257de0;
+  --viz-2: #f47230;
+  --viz-3: #00b894;
+  --viz-4: #f2a600;
+  --viz-5: #ee7fac;
+  --viz-6: #008a17;
+  --viz-7: #6a4ce2;
+  --viz-8: #ec4647;
+  --viz-other: #9a9ba6;
+  --viz-grid: #e8e8ec;
+  --viz-axis: #c4c5cc;
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+
+  --bg: #0b0b0f;
+  --surface: #16161b;
+  --surface-2: #1f1f26;
+  --ink: #f5f5f7;
+  --ink-2: #b4b5be;
+  --ink-3: #8e8f99;
+  --hairline: #2a2a32;
+  --accent: #5b82ff;
+  --sale: #ff6b57;
+  --success: #3ecf8e;
+
+  --accent-ink: #0b0b0f;
+  --accent-wash: #1a2140;
+  --warning: #f0b955;
+  --field-border: #6e6f7a;
+  --image-well: #e6e6eb; /* photos have white backgrounds: keep a light well so they stay legible */
+  --scrim: rgb(0 0 0 / 0.56);
+  --pop-shadow: 0 16px 48px -12px rgb(0 0 0 / 0.6), 0 2px 10px -2px rgb(0 0 0 / 0.4);
+
+  --viz-1: #338ced;
+  --viz-2: #e76624;
+  --viz-3: #00a888;
+  --viz-4: #d28e05;
+  --viz-5: #e24d8b;
+  --viz-6: #0aac23;
+  --viz-7: #9887ef;
+  --viz-8: #eb6263;
+  --viz-other: #6f707b;
+  --viz-grid: #2a2a32;
+  --viz-axis: #474853;
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-ink-3: var(--ink-3);
+  --color-hairline: var(--hairline);
+  --color-accent: var(--accent);
+  --color-accent-ink: var(--accent-ink);
+  --color-accent-wash: var(--accent-wash);
+  --color-sale: var(--sale);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-field: var(--field-border);
+  --color-well: var(--image-well);
+  --color-scrim: var(--scrim);
+
+  --font-sans:
+    var(--font-geist-sans), ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial,
+    sans-serif;
+  --font-mono:
+    var(--font-geist-mono), ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+
+  --shadow-pop: var(--pop-shadow);
+}
+
+@theme {
+  /* Type scale: 12, 14, 16, 18, 22, 28, 36, 48, 64. */
+  --text-xs: 0.75rem;
+  --text-xs--line-height: 1.5;
+  --text-sm: 0.875rem;
+  --text-sm--line-height: 1.5;
+  --text-base: 1rem;
+  --text-base--line-height: 1.55;
+  --text-lg: 1.125rem;
+  --text-lg--line-height: 1.5;
+  --text-xl: 1.375rem;
+  --text-xl--line-height: 1.35;
+  --text-2xl: 1.75rem;
+  --text-2xl--line-height: 1.2;
+  --text-3xl: 2.25rem;
+  --text-3xl--line-height: 1.12;
+  --text-4xl: 3rem;
+  --text-4xl--line-height: 1.06;
+  --text-5xl: 4rem;
+  --text-5xl--line-height: 1.02;
+
+  --radius-control: 10px;
+  --radius-tile: 24px;
+
+  --container-content: 1240px;
+
+  --ease-out: cubic-bezier(0.2, 0.7, 0.2, 1);
+
+  --animate-fade-in: fade-in 200ms var(--ease-out) both;
+  --animate-fade-out: fade-out 150ms var(--ease-out) both;
+  --animate-rise-in: rise-in 220ms var(--ease-out) both;
+  --animate-drawer-in: drawer-in 250ms var(--ease-out) both;
+  --animate-drawer-out: drawer-out 200ms var(--ease-out) both;
+  --animate-sheet-in: sheet-in 250ms var(--ease-out) both;
+  --animate-sheet-out: sheet-out 200ms var(--ease-out) both;
+
+  @keyframes fade-in {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+  @keyframes fade-out {
+    from {
+      opacity: 1;
+    }
+    to {
+      opacity: 0;
+    }
+  }
+  @keyframes rise-in {
+    from {
+      opacity: 0;
+      transform: translateY(8px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+  @keyframes drawer-in {
+    from {
+      transform: translateX(100%);
+    }
+    to {
+      transform: translateX(0);
+    }
+  }
+  @keyframes drawer-out {
+    from {
+      transform: translateX(0);
+    }
+    to {
+      transform: translateX(100%);
+    }
+  }
+  @keyframes sheet-in {
+    from {
+      opacity: 0;
+      transform: translateY(16px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+  @keyframes sheet-out {
+    from {
+      opacity: 1;
+      transform: translateY(0);
+    }
+    to {
+      opacity: 0;
+      transform: translateY(16px);
+    }
+  }
+}
+
+@layer base {
+  html {
+    background: var(--bg);
+    -webkit-text-size-adjust: 100%;
+    scroll-padding-top: 9rem;
+  }
+
+  body {
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--font-sans);
+    font-size: 1rem;
+    line-height: 1.55;
+    letter-spacing: -0.006em;
+    font-synthesis-weight: none;
+    text-rendering: optimizeLegibility;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    font-weight: 600;
+    letter-spacing: -0.022em;
+    text-wrap: balance;
+  }
+
+  p {
+    text-wrap: pretty;
+  }
+
+  ::selection {
+    background: color-mix(in srgb, var(--accent) 22%, transparent);
+  }
+
+  /* One visible focus treatment everywhere. */
+  :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  button,
+  [role="button"],
+  summary {
+    cursor: pointer;
+  }
+
+  button:disabled,
+  [aria-disabled="true"] {
+    cursor: not-allowed;
+  }
+
+  /* Remove number spinners: quantity fields use explicit stepper buttons. */
+  input[type="number"]::-webkit-inner-spin-button,
+  input[type="number"]::-webkit-outer-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+  }
+  input[type="number"] {
+    -moz-appearance: textfield;
+    appearance: textfield;
+  }
+  input[type="search"]::-webkit-search-cancel-button {
+    -webkit-appearance: none;
+  }
+}
+
+@utility container-page {
+  width: 100%;
+  max-width: calc(var(--container-content) + 2.5rem);
+  margin-inline: auto;
+  padding-inline: 1.25rem;
+  @media (width >= 48rem) {
+    max-width: calc(var(--container-content) + 4rem);
+    padding-inline: 2rem;
+  }
+}
+
+@utility section-pad {
+  padding-block: 3.5rem;
+  @media (width >= 64rem) {
+    padding-block: 6rem;
+  }
+}
+
+@utility no-scrollbar {
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+/* The product grid: 2 columns up to 1023px, 3 at 1024px, 4 at 1280px; 12px / 24px gutters. */
+@utility product-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+  @media (width >= 48rem) {
+    gap: 1.5rem;
+  }
+  @media (width >= 64rem) {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  @media (width >= 80rem) {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Charts (Recharts) inherit the type system and stay quiet. */
+.viz-root {
+  font-family: var(--font-sans);
+  font-size: 12px;
+}
+.viz-root .recharts-cartesian-axis-tick-value {
+  fill: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+.viz-root .recharts-label {
+  fill: var(--ink-3);
+}
+.viz-root :focus {
+  outline: none;
+}
+.viz-root :focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
