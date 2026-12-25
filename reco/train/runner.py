@@ -36,6 +36,7 @@ from reco.models.base import Recommender
 from reco.train.common import FitReport, log
 from reco.train.multvae import MULTVAE_DEFAULTS, fit_multvae
 from reco.train.pooled import BPR_DEFAULTS, LIGHTGCN_DEFAULTS, fit_bpr, fit_lightgcn
+from reco.train.semantic import SEMANTIC_DEFAULTS, fit_semantic
 from reco.train.sequential import GRU4REC_DEFAULTS, SASREC_DEFAULTS, fit_sequential
 from reco.train.twotower import TWOTOWER_DEFAULTS, fit_twotower
 
@@ -128,6 +129,20 @@ NEURAL: dict[str, NeuralEntry] = {
             },
             "User and item towers, in-batch softmax with logQ correction, content features for cold items.",
             "Yi et al., RecSys 2019",
+        ),
+        NeuralEntry(
+            "semantic_ids",
+            fit_semantic,
+            SEMANTIC_DEFAULTS,
+            {
+                "dropout": _uniform(0.05, 0.3),
+                "lr": _log_uniform(3e-4, 2e-3),
+                "enc_layers": _choice(2, 4),
+                "dec_layers": _choice(2, 4),
+            },
+            "Generative retrieval: an encoder-decoder writes the next item's semantic ID "
+            "(residual k-means codes of its text embedding), beam search over real items.",
+            "Rajput et al., NeurIPS 2023 (TIGER); residual k-means as in arXiv 2507.22224 (GRID)",
         ),
     )
 }

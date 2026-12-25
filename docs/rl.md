@@ -8,8 +8,11 @@ and models trained on simulated logs say so in their metadata.
 
 **Scale.** The numbers below are laptop-scale CPU runs made on 2026-12-25 while the GPU was busy: the fitted
 world restricted to its 3,000 most popular items (of 48,000), three seeds. Intervals are 95% Student-t
-intervals over the three seeds, so they are wide and say so. The full-catalog runs and the full RetailRocket
-benchmark need the GPU and have not been run; the commands are at the end.
+intervals over the three seeds, so they are wide and say so. The studies that were first cut for memory
+(R3 in the remaining simulator variants, the presets in all nine, the ratio sweep, SQN against SAC, and a
+reduced RetailRocket run) were finished on 2026-12-26; their results are under "Finished on 2026-12-26".
+The full-catalog runs and the full RetailRocket benchmark need the GPU and have not been run; the commands
+are at the end.
 
 ## What was built
 
@@ -234,21 +237,36 @@ assumption about shoppers.
 
 ## RetailRocket benchmark (real data)
 
-**Not run.** The pipeline exists (`reco/rl/benchmark.py`, `reco rl benchmark`, notebook 06) and its
-preprocessing was run on the real file: 2,733,184 view and cart events, and after the filters of Xin et al.
-195,478 sequences, 70,837 items, 1,176,557 clicks and 56,869 purchases, against 195,523, 70,852, 1,176,680
-and 57,269 in their Table 1 (close, not equal; see "Unverified"). No model was trained on it: a softmax over
-70,837 items for sixteen fits per seed is a GPU job, and a reduced CPU run was dropped when memory ran out.
-The training and evaluation code it uses is the code the preset study ran, and notebook 06 was run end to
-end in its self-test mode on a planted click log.
+**Run at reduced scale only.** The pipeline (`reco/rl/benchmark.py`, `reco rl benchmark`, notebook 06) was
+run on a random sample of 15,000 of the 195,478 sequences (28,828 items, 93,304 clicks, 4,407 purchases),
+twelve epochs, one seed, on the CPU. That is a check that the pipeline works on real data and a first look
+at the direction, not a reproduction: the numbers are not comparable with the paper's, and one seed has no
+interval.
 
-What it will compare, each with the same four-point grid tuned on the validation split and the chosen model
+| Model (15,000 sequences, 1 seed) | Purchase HR@10 | Purchase NDCG@10 | Click HR@10 | Click NDCG@10 |
+|---|---:|---:|---:|---:|
+| GRU (supervised, as in the paper) | 0.241 | 0.186 | 0.108 | 0.074 |
+| GRU-SQN | 0.267 | 0.198 | 0.115 | 0.083 |
+| GRU-SAC | 0.217 | 0.169 | 0.089 | 0.064 |
+| This project's GRU4Rec (tied embeddings, full softmax) | 0.422 | 0.326 | 0.182 | 0.133 |
+
+Read with that caution: SQN is ahead of the plain GRU by 0.026 in purchase hit rate, as in the paper, SAC
+is behind it, unlike in the paper, and GRU4Rec is ahead of all three by more than half again. The last
+point is the direction Rajapakse and Jannach report. Whether any of it holds on the full data and over
+seeds is what the GPU run is for.
+
+The preprocessing on the real file: 2,733,184 view and cart events, and after the filters of Xin et al.
+195,478 sequences, 70,837 items, 1,176,557 clicks and 56,869 purchases, against 195,523, 70,852, 1,176,680
+and 57,269 in their Table 1 (close, not equal; see "Unverified").
+
+What it compares, each with the same four-point grid tuned on the validation split and the chosen model
 scored on the test split once: the supervised GRU of the paper, GRU-SQN, GRU-SAC, and this project's GRU4Rec
 (tied item embeddings, full softmax). For reference, Xin et al. report for RetailRocket (Table 3, purchase
 HR@10 / NDCG@10, click HR@10 / NDCG@10): GRU 0.5107 / 0.3995, 0.2673 / 0.1878; GRU-SQN 0.5589 / 0.4289,
 0.2967 / 0.2094; GRU-SAC 0.5464 / 0.4341, 0.2930 / 0.2074. Rajapakse and Jannach (SIGIR 2025) report that a
 tuned official GRU4Rec reaches a click hit rate at 20 of 0.480 against 0.271 for GRU-SQN on this dataset
-under the same protocol. PLAN.md expects the tuned GRU4Rec to win or tie; that expectation is untested here.
+under the same protocol. PLAN.md expects the tuned GRU4Rec to win or tie; the reduced run points that way
+and the full run is still owed.
 
 ## R3: offline RL on sessions that can end
 
@@ -366,6 +384,54 @@ built later without re-reading: tokens (return-to-go, state, action) per step wi
 cross-entropy on the action predicted from the state token, undiscounted return-to-go, and at test time a
 target return that is reduced by each reward received.
 
+## Finished on 2026-12-26
+
+The studies that the first pass left out, at the same scale (3,000 items, three seeds, CPU). Tables with
+every number are in the Lab documents `rl` and `presets`.
+
+**R3 in the remaining variants.** The best policy changes with the simulated world, and the two candidates
+for best are the same everywhere:
+
+| Log | Base | Noisier taste | Drifting appeal |
+|---|---|---|---|
+| Broad | CQL (alpha 0.1), then BCQ | CQL (alpha 0.1), then BCQ | BCQ, then CQL (alpha 0.1) |
+| Narrow | BCQ, then CQL (alpha 0.1) | BCQ, then CQL (alpha 0.1) | CQL (alpha 0.1), then BCQ |
+
+No pair of policies swaps with intervals that do not overlap, so "CQL or BCQ" is the finding and the order
+between them is not. From the narrow log the picture of the base variant holds in all three: uncorrected
+double DQN is below the logging policy and second to last every time, and the best learned policy (BCQ,
+0.335 [0.319, 0.351] clicks per session in the base) is not separated from the logging policy (0.322
+[0.291, 0.353]).
+
+**The presets in all nine variants.** The preset with the most revenue per session is a different one in 7
+of 9 variants and the one with the most purchases in 6 of 9, and no pair of presets swaps with intervals
+that do not overlap in any of them. The order of the presets is noise. The one stable row: the model
+trained with no reward at all has the most clicks per session in 8 of 9 variants. This confirms the base
+result in every world that was tried: the rewards did not do what their names say.
+
+**The purchase-to-click ratio** (the conversion preset with the purchase reward at 1, 2, 5, 10 and 20 times
+the click reward):
+
+| Ratio | Purchase HR@10 | Click HR@10 | Purchases per session | Clicks per session | Mean price of the top 10 |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 0.258 [0.134, 0.383] | 0.208 [0.171, 0.245] | 0.0279 | 0.521 | 37.1 |
+| 2 | 0.287 [0.141, 0.434] | 0.208 [0.163, 0.253] | 0.0284 | 0.524 | 36.0 |
+| 5 | 0.300 [0.155, 0.445] | 0.213 [0.182, 0.244] | 0.0291 | 0.519 | 34.7 |
+| 10 | 0.261 [0.116, 0.406] | 0.178 [0.116, 0.240] | 0.0278 | 0.481 | 34.3 |
+| 20 | 0.193 [0.126, 0.259] | 0.135 [0.118, 0.153] | 0.0265 | 0.442 | 33.4 |
+
+A larger purchase reward buys no purchases: accuracy on purchases peaks at 5 inside intervals that all
+overlap, and purchases per session in the simulator do not move. What a large ratio does is cost clicks:
+at 20 the click hit rate is 0.135 against 0.208 at 1, with intervals that do not overlap, and the shopper
+clicks 0.44 times a session instead of 0.52.
+
+**SQN against SAC** (the same four presets under both rules). Under SQN the lists stay close to the
+supervised model's (overlap 0.47 to 0.49 for every preset); under SAC, which re-weights the supervised
+loss by the Q-value, they move further for the revenue preset (0.38 [0.35, 0.41]) and its click accuracy
+drops (NDCG@10 0.100 against 0.124 under SQN, intervals overlapping). Neither rule raises the mean price
+of the lists for the revenue preset (38.3 under SQN, 37.8 under SAC, engagement 39.3 and 38.9). So the
+stronger rule changes the lists more and not in the direction of the reward.
+
 ## What RL did and did not buy us
 
 All of this is in the simulator, at 3,000 items, over three seeds. It is evidence about the methods on
@@ -402,8 +468,8 @@ modelled shoppers, not about the store.
   sampling had a fraction of a percent of effective sample for every policy worth deploying and was
   confidently wrong in the narrow log. Fitted Q evaluation was closest and was biased toward the policy
   furthest from the data. A Q-function's opinion of its own policy was off by 0.07 to 3.2 clicks per session.
-- Nothing here is served, and nothing here was checked against a real benchmark: the RetailRocket comparison
-  has not been run.
+- Nothing here is served. The one check against real data, RetailRocket, was run on a 15,000-sequence sample
+  with one seed only; there the tuned GRU4Rec is far ahead of the GRU with either RL loss.
 
 **What follows for the store.** Keep the rule-based presets as the thing the storefront switches between;
 the trained ones have not earned their place. If one learned policy is taken further, it is the Top-K
@@ -461,14 +527,12 @@ sessions now stay in the denominator, and a test holds the estimator to the logg
   (Huber) Bellman error, not on QR-DQN as in the paper's Atari experiments. BCQ uses a separately fitted
   behaviour-cloning network for the threshold rule instead of a second head of the Q-network, and has no
   penalty on the logits. Both are stated in the module docstrings.
-- **Robustness is complete for R1 only.** PLAN.md asks for every headline result over several seeds and the
-  misspecified simulators. R1 has all nine variants and three seeds. R3 has three seeds, with the broad log
-  in two variants (base and noisy taste) and the narrow log in the base only; drifting appeal, the third
-  variant that differs from the base for a one-slot click policy (the other six are the base world there),
-  was not run. R2 has three seeds in the base variant only: no misspecified simulator, no ratio sweep and no
-  SQN-against-SAC comparison were run at study scale. The runs were cut when the laptop ran out of memory
-  (see "Two failures worth knowing about"); the commands that complete them are under "Reproduce", and every
-  finished cell is kept, so they continue instead of starting over.
+- **Robustness.** PLAN.md asks for every headline result over several seeds and the misspecified
+  simulators. R1 has all nine variants and three seeds. R3 has three seeds in the three variants that differ
+  from the base for a one-slot click policy (base, noisy taste, drifting appeal), for both logs. The presets
+  (R2) have three seeds in all nine variants; the ratio sweep and SQN against SAC have three seeds in the
+  base variant only. The first runs were cut when the laptop ran out of memory (see "Two failures worth
+  knowing about") and were finished on 2026-12-26 from the saved cells.
 - **SAC weights are clipped at zero and divided by their batch mean** in the preset runs, so the size of the
   reward does not act as a learning rate. The released code of Xin et al. uses the raw Q-value. The
   RetailRocket benchmark uses the raw value, as the code does.
@@ -531,7 +595,7 @@ uv run --no-sync python -m reco rl presets --variants base --eval-sessions 10000
 uv run --no-sync python -m reco rl report
 ```
 
-What is still owed at this scale (each continues from the saved cells):
+The studies finished on 2026-12-26 (each continues from the saved cells when run again):
 
 ```bash
 uv run --no-sync python -m reco rl r3 --logging broad                           # adds drifting appeal

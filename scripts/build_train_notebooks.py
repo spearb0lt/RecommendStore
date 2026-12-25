@@ -35,6 +35,7 @@ CORE = (
     "reco/models/complement.py",
     "reco/models/latent.py",
     "reco/models/onnx_models.py",
+    "reco/models/semantic.py",
     "reco/eval/__init__.py",
     "reco/eval/metrics.py",
     "reco/eval/evaluator.py",
@@ -50,6 +51,7 @@ TRAINERS = (
     "reco/train/pooled.py",
     "reco/train/multvae.py",
     "reco/train/twotower.py",
+    "reco/train/semantic.py",
     "reco/train/runner.py",
 )
 EMBEDDERS = ("reco/train/embed.py",)
@@ -60,6 +62,7 @@ SECTION = {
     "reco/models/base.py": "The recommender interface: every model scores the catalog from a history.",
     "reco/models/latent.py": "Embedding models as they are served (pooled embeddings, the graph model, ALS).",
     "reco/models/onnx_models.py": "Models served as an ONNX graph plus an item embedding matrix.",
+    "reco/models/semantic.py": "Semantic IDs (residual k-means) and the beam search that serves generative retrieval.",
     "reco/eval/metrics.py": "Ranking metrics and bootstrap intervals.",
     "reco/eval/evaluator.py": "The offline evaluator: full-catalog ranking under the temporal split.",
     "reco/eval/runner.py": "Saving results; the classical protocol the neural one extends.",
@@ -69,6 +72,7 @@ SECTION = {
     "reco/train/pooled.py": "BPR and the item-only LightGCN.",
     "reco/train/multvae.py": "Mult-VAE.",
     "reco/train/twotower.py": "Two-tower retrieval with the logQ-corrected in-batch softmax.",
+    "reco/train/semantic.py": "Generative retrieval: the encoder-decoder over semantic IDs (TIGER-style).",
     "reco/train/runner.py": "The protocol: tune on validation, refit on train plus validation, score test once.",
     "reco/train/embed.py": "Text and image embeddings, and the content-neighbour models built on them.",
 }
@@ -389,6 +393,7 @@ arrays or ONNX), with a parity check between the exported model and the PyTorch 
 | `sasrec_sampled` | SASRec with a sampled softmax | same |
 | `sasrec_gbce` | SASRec with the gBCE loss (gSASRec) | same |
 | `twotower` | User and item towers, logQ-corrected in-batch softmax, content features | ONNX user tower + item embeddings |
+| `semantic_ids` | Generative retrieval: an encoder-decoder writes the next item's semantic ID (needs the text vectors of notebook 04) | two ONNX graphs + the code table, beam search |
 
 Protocol, the same for every model: each tuning trial fits on the training period and stops on the
 validation period; the chosen settings are refitted on train plus validation for the chosen number
@@ -425,7 +430,7 @@ under Resources; unverified here), so one pass costs about 3 to 6 units.
             code(
                 f"""
 USE_DRIVE = True          # False: upload the dataset as a zip and download the results as a zip
-MODELS = ["twotower", "bpr", "sasrec", "gru4rec", "multvae", "lightgcn", "sasrec_sampled", "sasrec_gbce"]
+MODELS = ["twotower", "bpr", "sasrec", "gru4rec", "multvae", "lightgcn", "sasrec_sampled", "sasrec_gbce", "semantic_ids"]
 TRIALS = 1                # tuning trials per model; trial 0 is always the default settings
 MAX_MINUTES = 90          # time limit for one tuning fit
 EVAL_USERS = 50_000       # users per split for the reported scores (a fixed-seed sample)
@@ -442,12 +447,13 @@ SOURCE_FOLDERS = {folders(paths)!r}
             code(
                 DATA
                 + """
-# the text vectors of notebook 04, when they exist, become item features of the two-tower model
+# the text vectors of notebook 04, when they exist, become item features of the two-tower model;
+# semantic_ids cuts its item codes from them and is reported as failed without them
 EMB = WORK / "artifacts" / "embeddings"
 if DRIVE_DIR is not None and (DRIVE_DIR / "artifacts" / "embeddings" / "text.npy").exists() and not (EMB / "text.npy").exists():
     EMB.mkdir(parents=True, exist_ok=True)
     shutil.copy2(DRIVE_DIR / "artifacts" / "embeddings" / "text.npy", EMB / "text.npy")
-print("text features for the two-tower model:", (EMB / "text.npy").exists())
+print("text vectors (two-tower features, semantic IDs):", (EMB / "text.npy").exists())
 """
             ),
             md(

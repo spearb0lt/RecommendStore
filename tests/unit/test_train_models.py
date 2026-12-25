@@ -340,3 +340,47 @@ def test_epoch_loop_restores_the_best_weights():
     assert report.best_epoch == 2 and report.best_metric == 0.5
     assert report.epochs_run == 4  # two evaluations without improvement after epoch 2
     assert float(layer.weight) == 2.0  # the weights of the best epoch, not the last
+
+
+def test_semantic_ids_train_export_and_reload(tiny_ds, tmp_path, random_floor):
+    """Generative retrieval end to end on the CPU: IDs from content vectors, the encoder-decoder,
+    validation through the served beam search, two ONNX graphs, and the round trip."""
+    from reco.models.semantic import SemanticIDModel
+    from reco.train import semantic
+
+    content = np.random.default_rng(0).normal(size=(tiny_ds.n_items, 12)).astype(np.float32)
+    params = {
+        "levels": 2,
+        "codebook": 8,
+        "d": 32,
+        "n_heads": 2,
+        "enc_layers": 1,
+        "dec_layers": 1,
+        "ff_mult": 2,
+        "max_len": 8,
+        "beam": 40,
+        "val_beam": 40,
+        "lr": 3e-3,
+        "batch_size": 64,
+        "epochs": 8,
+    }
+    model, report = semantic.fit_semantic(tiny_ds, TRAIN, params, device="cpu", embeddings=content)
+    assert isinstance(model, SemanticIDModel) and model.family == "generative"
+    assert report.parity_max_abs_diff is not None and report.parity_max_abs_diff < 1e-3
+    assert report.best_metric > 2 * random_floor
+    ids = model.meta["semantic_ids"]
+    assert (
+        ids["levels"] == 2 and ids["distinct_tuples"] <= 64 < tiny_ds.n_items
+    )  # so the collision code is used
+    assert model.index.length == 3 and len(np.unique(model.index.codes, axis=0)) == tiny_ds.n_items
+
+    scores = _roundtrip(model, tiny_ds, tmp_path)
+    reached = np.isfinite(scores).sum(axis=1)
+    assert scores.shape[1] == tiny_ds.n_items and (reached == 40).all()
+    empty = model.score(HistoryBatch(items=[np.array([], dtype=np.int32)]))
+    assert not empty.any()  # no history, no signal
+    # the PyTorch search and the exported one agree on what they recommend
+    hist = tiny_ds.histories(TRAIN)
+    batch = HistoryBatch.from_histories(hist, np.flatnonzero(hist.lengths() > 0)[:20])
+    top, _ = model.generate(batch, beam=10)
+    assert top.shape == (20, 10) and top.min() >= 0 and all(len(set(r.tolist())) == 10 for r in top)

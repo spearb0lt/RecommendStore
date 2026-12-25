@@ -968,7 +968,7 @@ Durations are my estimates for part-time work and will move **[D]**. Stages over
 ### Stage 4: Classical zoo and the policy pipeline (about 3 weeks; overlaps Stage 3)
 
 - [ ] Co-purchase, RP3beta, EASE, iALS, BPR, Mult-VAE, LightGCN; text and image embedding neighbours.
-- [ ] The policy registry and pipeline (section 7.1); exporters to top-K tables and FAISS indexes.
+- [x] The policy registry and pipeline (section 7.1); exporters to top-K tables and FAISS indexes. (Exporters run on the final models 2026-12-26; HNSW recall@10 is 0.58 to 0.61 for the softmax-trained sequence models, which serving does not use: it scores exactly.)
 - [ ] All surfaces in section 4.2 wired to real policies.
 - [x] Lab: policy switcher, inspector, side-by-side, leaderboard, model cards.
 - [ ] Same-budget tuning for every model; results on the leaderboard.
@@ -978,7 +978,7 @@ Durations are my estimates for part-time work and will move **[D]**. Stages over
 ### Stage 5: Sequential models, two-tower, rankers, re-rankers, bundles (about 3 weeks)
 
 - [ ] GRU4Rec (checked against the official implementation), SASRec with three loss variants, two-tower with logQ correction.
-- [ ] ONNX export with output-parity tests.
+- [x] ONNX export with output-parity tests. (Every training run asserts it, relative to the largest score: 1e-4. The saved models differ from PyTorch by 5e-7 to 1.1e-5, GRU4Rec by 1.0e-3 on scores above 10; the tests run in CI's training job.)
 - [ ] LightGBM ranker with leak-free features; feature contributions in the inspector.
 - [x] MMR, DPP, calibration, business rules, exposure constraint.
 - [x] Complement model, cart-context scoring, bundle generator, bundle offers in cart and checkout (section 7.5).
@@ -1006,11 +1006,13 @@ Durations are my estimates for part-time work and will move **[D]**. Stages over
   - [ ] R4 Decision Transformer (stretch; not built).
 - [ ] Reward presets (section 8.3) with the per-preset metrics panel.
   - [x] Six presets trained on one simulated log and measured side by side; Lab view with the per-preset and guardrail tables (3,000 items, base simulator).
-  - [ ] Purchase-to-click ratio sweep and the SQN-against-SAC comparison at study scale (code and tests exist; not run).
-- [ ] Reproduce the tuned-GRU4Rec comparison on RetailRocket and report it plainly. (Pipeline and preprocessing exist; no model trained yet.)
-- [ ] Robustness: results across simulator seeds and misspecifications.
+  - [x] Purchase-to-click ratio sweep and the SQN-against-SAC comparison at study scale (3,000 items, base variant, three seeds; run 2026-12-26).
+- [ ] Reproduce the tuned-GRU4Rec comparison on RetailRocket and report it plainly.
+  - [x] Reduced run on real data (15,000 of 195,478 sequences, one seed, CPU): GRU4Rec 0.422 purchase HR@10 against 0.267 for GRU-SQN; reported as a pipeline check, not a reproduction.
+  - [ ] The full run (all sequences, several seeds; GPU or notebook 06).
+- [x] Robustness: results across simulator seeds and misspecifications.
   - [x] R1: nine simulator variants, three seeds.
-  - [ ] R2 (base variant only so far) and R3 (broad log: two variants; narrow log: base only).
+  - [x] R2 presets in all nine variants; R3 in the three variants that differ for it, both logs; three seeds each (2026-12-26). The ratio sweep and SQN against SAC are in the base variant only.
 
 **Exit:** the reward-preset view in the Lab, and a written section titled along the lines of "What RL did and did not buy us".
 

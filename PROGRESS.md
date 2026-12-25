@@ -13,7 +13,6 @@ Running in the background when this was written (a new session must check, they 
 | Job | How to check | If it died |
 |---|---|---|
 | Cold-start evaluation, rerun (the first run died, see below) | `artifacts/logs/coldstart-rerun.log` ends with `COLDSTART_DONE` and `exit 0`; `artifacts/eval/coldstart.json` has `"complete": true` | `uv run --no-sync python -m reco eval cold-start --resume` (it keeps every model already in the file) |
-| RL runs still owed at laptop scale (see the Stage 7 note), log `artifacts/logs/rl-owed.log`; the last step, `rl benchmark`, was running | the log ends with `RL_OWED_DONE`; `reco rl report` rewrites the two Lab documents | rerun the commands under "What is still owed" in `docs/rl.md`, one at a time; they continue from `artifacts/rl/` |
 
 The evaluation queue finished at 02:03 (`EVAL_QUEUE_DONE`): ablation, FAISS and top-K exports,
 tracking sync, leaderboard, cards and gate report exited 0. **Its cold-start step failed after 77
@@ -78,10 +77,9 @@ Next steps, in order:
    dataset".
 3. The dependency sync above, then the full test suite (`-m "not train"`, `-m train`, and the
    integration tests on Postgres with `TEST_DATABASE_URL`).
-4. When `artifacts/logs/rl-owed.log` ends with `RL_OWED_DONE`: read it for failures, open the two
-   regenerated Lab documents, bring `docs/rl.md` up to date, tick only the Stage 7 sub-items the
-   new results cover. Then, on the GPU: the full-catalog RL runs and `reco rl export-presets`
-   ("Needs the user" item 20 decides whether they are served).
+4. RL: the laptop-scale studies are finished and written up (`docs/rl.md`, "Finished on
+   2026-12-26"). Left, on the GPU: the full-catalog runs, `reco rl export-presets` ("Needs the user"
+   item 20 decides whether they are served) and the full RetailRocket benchmark.
 5. The official GRU4Rec check on the GPU, alone:
    `uv run --no-sync python -m reco train check-gru4rec --repo artifacts/external/GRU4Rec_PyTorch_Official`
    (hours; the clone is in the gitignored `artifacts/external/`). No result yet.
@@ -351,8 +349,29 @@ Added later the same day:
   retriever with a recency decay. Test NDCG@10 0.0043, coverage 0.682.
 - **Exporters.** `reco serve export-topk` writes item-to-item top-K tables (served as
   `<name>_i2i`); `reco serve export-faiss` writes a flat and an HNSW index per embedding model and
-  measures HNSW recall against exact search and the time per query. Unit-tested; not yet run for
-  the neural models, which are still training.
+  measures HNSW recall against exact search and the time per query. Unit-tested. Run on the final
+  models on 2026-12-26 (48,000 items; 96 dimensions, 384 for `text_emb`):
+
+  | Model | Exact, NumPy | Exact, FAISS flat | HNSW | HNSW recall@10 |
+  |---|---|---|---|---|
+  | als | 0.36 ms | 0.05 ms | 0.005 ms | 0.897 |
+  | bpr | 0.31 ms | 0.05 ms | 0.007 ms | 0.979 |
+  | lightgcn | 0.31 ms | 0.06 ms | 0.005 ms | 0.941 |
+  | gru4rec | 0.25 ms | 0.05 ms | 0.008 ms | 0.600 |
+  | sasrec | 0.38 ms | 0.08 ms | 0.012 ms | 0.583 |
+  | sasrec_sampled | 0.34 ms | 0.07 ms | 0.009 ms | 0.608 |
+  | sasrec_gbce | 0.37 ms | 0.07 ms | 0.017 ms | 0.968 |
+  | twotower | 0.70 ms | 0.12 ms | 0.047 ms | 1.000 |
+  | text_emb | 0.71 ms | 0.15 ms | 0.081 ms | 0.999 |
+
+  Per query, measured while other jobs ran. **HNSW loses four in ten of the true top 10 for the
+  softmax-trained sequence models** (GRU4Rec, SASRec full and sampled softmax) and almost nothing
+  for the others. Not investigated; the usual cause with inner-product search is item vectors of
+  very different lengths, which is what a softmax over items produces, and that is unverified
+  here. It does not reach the store: serving scores exactly (a matrix product in NumPy), the
+  indexes are an export for a larger catalog. At 48,000 items exact search costs under 1 ms, so
+  there is nothing to gain from an approximate index at this size. The top-K tables: `sasrec_i2i`
+  and `twotower_i2i` 26 MB each, `rp3beta_i2i` 13 MB, 100 neighbours per item.
 - **Model cards.** `reco eval cards` builds one card per model (what it is, how it was tuned, its
   rows, what it is bad at, how it is served) as the Lab document `model_cards`. Checked in the
   browser.
@@ -809,6 +828,30 @@ new:
    is committed at once, so side transactions in the request path never wait behind it.
 
 After the fixes: `tests/integration` passed 4 of 4 runs on SQLite and once on Postgres (85 tests).
+
+
+**2026-12-26: the owed laptop-scale studies, finished.** The queue that had been cut for memory ran
+to the end over six hours on the CPU, every step with exit code 0 (`artifacts/logs/rl-owed.log`):
+R3 in drifting appeal (broad log) and in noisy taste and drifting appeal (narrow log); the presets
+in all nine simulator variants; the purchase-to-click ratio sweep; SQN against SAC; a reduced
+RetailRocket run. What they say, in `docs/rl.md` under "Finished on 2026-12-26":
+
+- R3: the best offline policy is CQL (alpha 0.1) or BCQ in every variant and both logs, and which
+  of the two changes with the world; no swap has intervals that do not overlap. From the narrow
+  log the best learned policy is still not separated from the logging policy.
+- Presets: the best preset by revenue changes in 7 of 9 variants and by purchases in 6 of 9, with
+  no separated pair anywhere. The supervised model with no reward has the most clicks in 8 of 9.
+- Ratio: a purchase reward of 20 times the click reward buys no purchases and costs clicks (click
+  hit rate 0.135 against 0.208, intervals apart).
+- SQN against SAC: SAC moves the lists further from the supervised model's and not toward the
+  reward.
+- RetailRocket, real data, 15,000 of 195,478 sequences, one seed: purchase HR@10 GRU 0.241,
+  GRU-SQN 0.267, GRU-SAC 0.217, this project's GRU4Rec 0.422. A pipeline check, not a
+  reproduction.
+
+Ticked: the ratio sweep and SQN-against-SAC sub-item, the robustness item, the reduced
+RetailRocket sub-item. Still open: everything at the full catalog, preset models for serving, the
+full RetailRocket run, R4.
 
 ### Stage 8: MLOps (2026-12-25 and 2026-12-26, partly open)
 

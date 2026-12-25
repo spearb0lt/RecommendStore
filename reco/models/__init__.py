@@ -11,6 +11,7 @@ from reco.models.latent import ALS, GraphPooled, PooledEmbedding
 from reco.models.neighbors import EASE, CoPurchase, ItemKNN, RP3beta
 from reco.models.onnx_models import AutoencoderModel, SequenceEncoderModel
 from reco.models.popularity import CategoryAffinity, CategoryPopular, MostPopular, RandomRecommender, Trending
+from reco.models.semantic import SemanticIDModel
 
 CLASSES: dict[str, type[Recommender]] = {
     cls.__name__: cls
@@ -30,6 +31,7 @@ CLASSES: dict[str, type[Recommender]] = {
         GraphPooled,
         SequenceEncoderModel,
         AutoencoderModel,
+        SemanticIDModel,
         ItemToItem,
     )
 }
@@ -87,6 +89,7 @@ __all__ = [
     "RP3beta",
     "RandomRecommender",
     "Recommender",
+    "SemanticIDModel",
     "SequenceEncoderModel",
     "Trending",
     "load_model",
