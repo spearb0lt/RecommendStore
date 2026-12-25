@@ -43,3 +43,10 @@ For the `ci` format a cell value is `{"value": 0.123, "ci_low": 0.118, "ci_high"
 shown as `0.123 [0.118, 0.129]`.
 
 Unknown block types are skipped silently, so the format can grow without breaking older builds.
+
+## The same documents as Markdown
+
+`reco eval export-markdown <kind> [--out FILE] [--sections id1,id2]` renders a stored document as
+Markdown with the formatting rules of the web app, so a table in the repository (the model cards,
+the result tables of the README) is the table the Lab shows. Charts become data tables, thinned to
+24 rows when longer; product-tile rows are left out. The code is `reco/eval/markdown.py`.

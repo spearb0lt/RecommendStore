@@ -20,6 +20,7 @@ npm run dev                    # http://localhost:3000
 | `npm run start` | Serve the production build. |
 | `npm run lint` | ESLint (`eslint-config-next`, core web vitals + TypeScript). |
 | `npm run typecheck` | `next typegen && tsc --noEmit`. `next typegen` writes the route types (`PageProps`, `LayoutProps`) that the pages use. |
+| `npm run e2e` | Playwright tests in `e2e/` against the running site, at desktop and phone size, in the installed Chrome (no browser download). Needs the API on port 8000 with a loaded catalog, so it runs locally and not in CI. Each test is a new anonymous visitor: it shops from search to a demo order and checks that no page scrolls sideways. |
 
 The browser never calls the API host directly. `next.config.ts` rewrites `/api/:path*` to
 `${API_URL}/:path*`, so every request is same-origin (`/api/v1/...`) and the visitor cookie is a

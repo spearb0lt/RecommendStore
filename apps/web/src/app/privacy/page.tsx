@@ -77,7 +77,9 @@ export default function PrivacyPage() {
       <ProseSection title="Delete your history">
         <p>
           This deletes the events logged for your visitor ID and empties your cart and wishlist. Recommendations then
-          start again from nothing. You can also do this from your <Link href="/account">account page</Link>.
+          start again from nothing. Your <Link href="/account">account page</Link> has the same button, and shows what
+          is logged for you: how many events of each kind, your latest actions, and the latest recommendation lists
+          you were shown.
         </p>
         <div>
           <ResetHistoryButton variant="secondary" />

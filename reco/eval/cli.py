@@ -101,6 +101,29 @@ def cards() -> None:
     typer.echo(str(model_cards.write(_dataset_version())))
 
 
+@app.command("export-markdown")
+def export_markdown(kind: str, out: str = "", sections: str = "") -> None:
+    """Write a Lab document (artifacts/lab/<kind>.json) as Markdown, to a file or to the terminal."""
+    import json
+    from pathlib import Path
+
+    from reco.eval import markdown, runner
+
+    path = runner.LAB_DIR / f"{kind}.json"
+    if not path.exists():
+        typer.echo(f"no such Lab document: {path}", err=True)
+        raise typer.Exit(1)
+    keep = [s.strip() for s in sections.split(",") if s.strip()] or None
+    command = f"reco eval export-markdown {kind}" + (f" --sections {sections}" if keep else "")
+    text = markdown.to_markdown(json.loads(path.read_text(encoding="utf-8")), source=command, sections=keep)
+    if out:
+        Path(out).parent.mkdir(parents=True, exist_ok=True)
+        Path(out).write_text(text, encoding="utf-8", newline="\n")
+        typer.echo(f"{out}: {len(text.splitlines())} lines")
+    else:
+        typer.echo(text)
+
+
 @app.command("cold-start")
 def cold_start(models: str = "", max_users: int = 20_000, seed: int = 0) -> None:
     """New users after 0 to 5 events, and recall among new items, for every served model."""

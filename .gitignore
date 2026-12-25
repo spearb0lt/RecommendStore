@@ -58,3 +58,7 @@ Thumbs.db
 
 # uv temp dir (system temp is not writable for uv trampolines on this machine)
 /.uvtmp/
+
+# Playwright output
+apps/web/e2e/.results/
+apps/web/playwright-report/
