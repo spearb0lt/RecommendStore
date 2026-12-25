@@ -528,8 +528,8 @@ def build(
         f"COPY (SELECT user_idx, user_id, n_interactions, n_depts, first_ts, last_ts FROM users ORDER BY user_idx) "
         f"TO '{(out / 'users.parquet').as_posix()}' (FORMAT PARQUET, COMPRESSION ZSTD)"
     )
-    hist = con.execute("SELECT * FROM hist ORDER BY item_idx").pl()
-    stats_df = con.execute("SELECT * FROM item_stats ORDER BY item_idx").pl()
+    hist = con.sql("SELECT * FROM hist ORDER BY item_idx").pl()
+    stats_df = con.sql("SELECT * FROM item_stats ORDER BY item_idx").pl()
     items_df = (
         items_df.join(hist, on="item_idx", how="left")
         .join(stats_df, on="item_idx", how="left")

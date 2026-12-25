@@ -1,0 +1,134 @@
+# Policies: how a recommendation request is scored.
+#
+# A policy lists retrievers (model names from artifacts/models), an optional ranker, re-rankers and
+# exploration settings. Any policy can serve any surface, because every model scores from a list of
+# items. `surfaces` at the bottom sets the default policy per surface; the Lab can override it.
+#
+# Exploration is mandatory. epsilon below 0.005 or a temperature below 0.05 is rejected at load.
+
+exploration:
+  temperature: 1.2    # in ranks: the best remaining candidate is about 1.5x as likely as the next
+  epsilon: 0.02       # weight of the uniform floor
+  pool: 60            # top candidates eligible for a slate
+
+policies:
+  # ---------------------------------------------------------------- baselines
+  random:
+    name: Random
+    family: baseline
+    description: Uniform random items. The floor every model must beat, and the logging policy with the widest support.
+    retrievers: [random]
+    exploration: {temperature: 5.0, epsilon: 1.0}
+    fallback: null
+  popular:
+    name: Most popular
+    family: baseline
+    description: The most-bought items of the training period. Hard to beat on accuracy, useless for discovery.
+    retrievers: [popular]
+    fallback: null
+  trending:
+    name: Trending
+    family: baseline
+    description: Popularity with exponential time decay, so recent demand counts more.
+    retrievers: [trending]
+    fallback: popular
+  category_popular:
+    name: Popular in your categories
+    family: baseline
+    description: Popularity inside the categories the shopper already buys from.
+    retrievers: [category_popular]
+
+  # ---------------------------------------------------------------- item-to-item
+  itemknn:
+    name: ItemKNN
+    family: item-item
+    description: Cosine similarity between items' interaction vectors, BM25 weighted. Sarwar et al., 2001.
+    retrievers: [itemknn]
+  rp3beta:
+    name: RP3beta
+    family: item-item
+    description: A three-step random walk on the user-item graph with a popularity penalty. Christoffel et al., 2015.
+    retrievers: [rp3beta]
+  ease:
+    name: EASE
+    family: item-item
+    description: A linear item-item model with a closed-form solution, fitted on the head of the catalog. Steck, 2019.
+    retrievers: [ease]
+  copurchase:
+    name: Bought together
+    family: item-item
+    description: Items that land in the same basket more often than chance (pointwise mutual information).
+    retrievers: [copurchase]
+
+  # ---------------------------------------------------------------- latent
+  als:
+    name: Implicit ALS
+    family: latent
+    description: Matrix factorisation for implicit feedback. A new shopper's vector is solved in closed form from their history. Hu et al., 2008.
+    retrievers: [als]
+
+  # ---------------------------------------------------------------- content
+  new_noteworthy:
+    name: New and noteworthy
+    family: content
+    description: Ranks cold-start items by category match with the shopper, ignoring popularity. With no history it explores uniformly.
+    retrievers: [category_affinity]
+    exploration: {temperature: 3.0, epsilon: 0.10}
+    fallback: null
+
+  # ---------------------------------------------------------------- pipelines (the surface defaults)
+  for_you:
+    name: For you (hybrid)
+    family: pipeline
+    description: Several retrievers merged by weighted reciprocal rank fusion, then diversified by category and brand.
+    retrievers:
+      - {model: rp3beta, weight: 1.0}
+      - {model: ease, weight: 1.0}
+      - {model: itemknn, weight: 0.7}
+      - {model: als, weight: 0.7}
+      - {model: trending, weight: 0.4}
+    rerankers: [diversify, preset]
+  similar:
+    name: Similar items
+    family: pipeline
+    description: Substitutes for the item being viewed, from interaction-based neighbours restricted to the same category.
+    retrievers:
+      - {model: itemknn, weight: 1.0}
+      - {model: rp3beta, weight: 0.6}
+    rerankers: [preset]
+    fallback: category_popular
+  complements:
+    name: Complements
+    family: pipeline
+    description: Items bought in the same basket as the seed items, from other categories.
+    retrievers:
+      - {model: copurchase, weight: 1.0}
+      - {model: rp3beta, weight: 0.3}
+    rerankers: [diversify, preset]
+    fallback: category_popular
+  next_item:
+    name: Next item
+    family: pipeline
+    description: What shoppers go on to buy after these items. Served by recency-weighted neighbours until the sequential models are trained.
+    retrievers:
+      - {model: rp3beta, weight: 1.0}
+      - {model: copurchase, weight: 0.5}
+    rerankers: [diversify, preset]
+
+surfaces:
+  home_for_you: for_you
+  home_because_viewed: similar
+  home_trending: trending
+  home_new: new_noteworthy
+  listing_recommended: for_you
+  pdp_similar: similar
+  pdp_bundle: complements
+  atc_goes_with: complements
+  cart_complete: complements
+  cart_shipping_filler: for_you
+  cart_bundles: complements
+  checkout_addons: complements
+  wishlist_more: similar
+  order_next: next_item
+  search_rerank: for_you
+  empty_state: trending

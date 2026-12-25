@@ -1,0 +1,10 @@
+model: itemknn
+params:
+  shrink: 45.804269049306576
+  weighting: none
+  topk: 100
+  recency_decay: 0.9988839743156844
+selected_by: ndcg@10 on validation
+validation_score: 0.007537063305864158
+trials: 10
+dataset_version: 41a308703b3f

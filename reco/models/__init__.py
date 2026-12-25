@@ -9,7 +9,7 @@ from reco.models.base import EmbeddingModel, HistoryBatch, ItemToItem, Recommend
 from reco.models.latent import ALS, PooledEmbedding
 from reco.models.neighbors import EASE, CoPurchase, ItemKNN, RP3beta
 from reco.models.onnx_models import AutoencoderModel, SequenceEncoderModel
-from reco.models.popularity import CategoryPopular, MostPopular, RandomRecommender, Trending
+from reco.models.popularity import CategoryAffinity, CategoryPopular, MostPopular, RandomRecommender, Trending
 
 CLASSES: dict[str, type[Recommender]] = {
     cls.__name__: cls
@@ -18,6 +18,7 @@ CLASSES: dict[str, type[Recommender]] = {
         MostPopular,
         Trending,
         CategoryPopular,
+        CategoryAffinity,
         CoPurchase,
         ItemKNN,
         RP3beta,
@@ -60,6 +61,7 @@ __all__ = [
     "CLASSES",
     "EASE",
     "AutoencoderModel",
+    "CategoryAffinity",
     "CategoryPopular",
     "CoPurchase",
     "EmbeddingModel",

@@ -29,14 +29,18 @@ def tune(models: str = "classical", trials: int = 10, max_users: int = 15000, se
 
 
 @app.command()
-def run(models: str = "classical", no_val: bool = False) -> None:
-    """Fit with tuned parameters, report validation and test, save the evaluated artifact."""
+def run(models: str = "classical", no_val: bool = False, max_users: int = 50_000) -> None:
+    """Fit with tuned parameters, report validation and test, save the evaluated artifact.
+
+    Scores are computed on a fixed-seed sample of `max_users` users per split (the same users for
+    every model). Pass --max-users 0 to use every user; it takes several minutes per model.
+    """
     from reco.data.store import Dataset
     from reco.eval import runner
 
     ds = Dataset.load()
     for name in _names(models):
-        runner.run_final(name, ds, also_val=not no_val)
+        runner.run_final(name, ds, also_val=not no_val, max_users=max_users or None)
     leaderboard()
 
 
@@ -58,7 +62,8 @@ def leaderboard() -> None:
     note = (
         f"Global temporal split. Train: before {day(split['t_val_ms'])}. Validation: {day(split['t_val_ms'])} to "
         f"{day(split['t_test_ms'])}. Test: from {day(split['t_test_ms'])}. Full-catalog ranking, seen items excluded, "
-        "no sampled negatives. Validation rows are fitted on train; test rows are fitted on train plus validation."
+        "no sampled negatives. Validation rows are fitted on train; test rows are fitted on train plus validation. "
+        "Every row states how many users it was scored on; all models share one fixed-seed sample of users."
     )
     paths = runner.build_leaderboard(manifest["dataset_version"], note)
     for split_name, path in paths.items():

@@ -1,0 +1,214 @@
+"""Policies and surfaces: what a recommendation request is made of.
+
+A *policy* says how to score: which retrievers, how they are merged, which re-rankers run, and how
+much exploration is applied. A *surface* says what to score: which of the shopper's items seed the
+request (their history, the product being viewed, the cart) and which items are eligible.
+
+Because every model scores from a list of items, any policy can serve any surface. That is what lets
+the Lab swap the policy behind a rail without the rail knowing.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any, Literal
+
+import yaml
+
+from reco import config
+from reco.explore.sampler import ExploreConfig
+
+Seed = Literal["history", "last_viewed", "anchor", "cart", "wishlist", "purchased", "none"]
+Scope = Literal["all", "same_l1", "complement", "new", "shipping_gap", "cheap", "given"]
+
+
+@dataclass(frozen=True)
+class RetrieverSpec:
+    model: str
+    weight: float = 1.0
+    n: int = 200
+
+
+@dataclass(frozen=True)
+class PolicySpec:
+    id: str
+    name: str
+    family: str
+    description: str
+    retrievers: tuple[RetrieverSpec, ...]
+    ranker: str | None = None
+    rerankers: tuple[str, ...] = ()
+    explore: ExploreConfig = field(default_factory=ExploreConfig)
+    trained_on: str = "amazon_reviews"
+    fallback: str | None = "trending"
+    version: str = "1"
+
+    @property
+    def models(self) -> tuple[str, ...]:
+        return tuple(r.model for r in self.retrievers) + ((self.ranker,) if self.ranker else ())
+
+
+@dataclass(frozen=True)
+class SurfaceSpec:
+    id: str
+    title: str
+    seed: Seed
+    scope: Scope
+    default_policy: str
+    subtitle: str | None = None
+    kind: Literal["items", "bundles"] = "items"
+    exclude_history: bool = False
+    needs_seed: bool = False  # a rail that is hidden when the shopper has nothing to seed it with
+    k: int = 12
+    explore: ExploreConfig | None = None  # overrides the policy's exploration on this surface
+
+
+# Listings and search results are expected to look ordered, so they explore less than a rail does.
+_GENTLE = ExploreConfig(temperature=0.5, epsilon=0.01, pool=200, pool_per_slot=4.0)
+
+# The sixteen surfaces of PLAN.md section 4.2. `default_policy` can be overridden in configs/policies.yaml.
+SURFACES: dict[str, SurfaceSpec] = {
+    s.id: s
+    for s in (
+        SurfaceSpec("home_for_you", "Picked for you", "history", "all", "for_you", exclude_history=True),
+        SurfaceSpec(
+            "home_because_viewed",
+            "Because you viewed",
+            "last_viewed",
+            "all",
+            "similar",
+            needs_seed=True,
+            exclude_history=True,
+        ),
+        SurfaceSpec("home_trending", "Trending now", "none", "all", "trending"),
+        SurfaceSpec("home_new", "New and noteworthy", "history", "new", "new_noteworthy"),
+        SurfaceSpec(
+            "listing_recommended", "Recommended", "history", "given", "for_you", k=24, explore=_GENTLE
+        ),
+        SurfaceSpec("pdp_similar", "Similar items", "anchor", "same_l1", "similar", needs_seed=True),
+        SurfaceSpec(
+            "pdp_bundle",
+            "Frequently bought together",
+            "anchor",
+            "complement",
+            "complements",
+            kind="bundles",
+            needs_seed=True,
+        ),
+        SurfaceSpec(
+            "atc_goes_with",
+            "Goes well with this",
+            "anchor",
+            "complement",
+            "complements",
+            needs_seed=True,
+            k=4,
+        ),
+        SurfaceSpec(
+            "cart_complete", "Complete your cart", "cart", "complement", "complements", needs_seed=True, k=8
+        ),
+        SurfaceSpec(
+            "cart_shipping_filler",
+            "Add a little, ship for free",
+            "cart",
+            "shipping_gap",
+            "for_you",
+            needs_seed=True,
+            k=6,
+        ),
+        SurfaceSpec(
+            "cart_bundles",
+            "Bundle and save",
+            "cart",
+            "complement",
+            "complements",
+            kind="bundles",
+            needs_seed=True,
+        ),
+        SurfaceSpec(
+            "checkout_addons", "Last-minute add-ons", "cart", "cheap", "complements", needs_seed=True, k=4
+        ),
+        SurfaceSpec(
+            "wishlist_more",
+            "More like your saved items",
+            "wishlist",
+            "all",
+            "similar",
+            needs_seed=True,
+            exclude_history=True,
+        ),
+        SurfaceSpec(
+            "order_next",
+            "Next you might need",
+            "purchased",
+            "all",
+            "next_item",
+            needs_seed=True,
+            exclude_history=True,
+            k=8,
+        ),
+        SurfaceSpec("search_rerank", "Results", "history", "given", "for_you", k=24, explore=_GENTLE),
+        SurfaceSpec("empty_state", "Popular right now", "none", "all", "trending", k=8),
+    )
+}
+
+
+@dataclass
+class PolicyBook:
+    policies: dict[str, PolicySpec]
+    defaults: dict[str, str]  # surface -> policy id
+
+    def default_for(self, surface: str) -> str:
+        return self.defaults.get(surface) or SURFACES[surface].default_policy
+
+    def get(self, policy_id: str) -> PolicySpec | None:
+        return self.policies.get(policy_id)
+
+
+def parse_policies(doc: dict[str, Any]) -> PolicyBook:
+    base_explore = doc.get("exploration", {}) or {}
+    policies: dict[str, PolicySpec] = {}
+    for pid, p in (doc.get("policies") or {}).items():
+        retrievers = tuple(
+            RetrieverSpec(model=r["model"], weight=float(r.get("weight", 1.0)), n=int(r.get("n", 200)))
+            if isinstance(r, dict)
+            else RetrieverSpec(model=str(r))
+            for r in p.get("retrievers", [])
+        )
+        if not retrievers:
+            raise ValueError(f"policy {pid}: at least one retriever is required")
+        explore = ExploreConfig(**{**base_explore, **(p.get("exploration") or {})})
+        policies[pid] = PolicySpec(
+            id=pid,
+            name=p.get("name", pid),
+            family=p.get("family", "pipeline"),
+            description=" ".join(str(p.get("description", "")).split()),
+            retrievers=retrievers,
+            ranker=p.get("ranker"),
+            rerankers=tuple(p.get("rerankers", ())),
+            explore=explore,
+            trained_on=p.get("trained_on", "amazon_reviews"),
+            fallback=p.get("fallback", "trending"),
+            version=str(p.get("version", "1")),
+        )
+    defaults = dict(doc.get("surfaces") or {})
+    for surface, pid in defaults.items():
+        if surface not in SURFACES:
+            raise ValueError(f"unknown surface in policy config: {surface}")
+        if pid not in policies:
+            raise ValueError(f"surface {surface} points at unknown policy {pid}")
+    for pid, p in policies.items():
+        if p.fallback and p.fallback not in policies:
+            raise ValueError(f"policy {pid}: unknown fallback {p.fallback}")
+    for s in SURFACES.values():
+        if defaults.get(s.id, s.default_policy) not in policies:
+            raise ValueError(
+                f"surface {s.id}: default policy {defaults.get(s.id, s.default_policy)} is not defined"
+            )
+    return PolicyBook(policies=policies, defaults=defaults)
+
+
+def load_policies(path: Path | None = None) -> PolicyBook:
+    path = Path(path or config.CONFIGS / "policies.yaml")
+    return parse_policies(yaml.safe_load(path.read_text(encoding="utf-8")) or {})

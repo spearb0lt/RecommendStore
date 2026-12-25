@@ -1,0 +1,10 @@
+model: ease
+params:
+  l2: 486.5379890610883
+  n_head: 16000
+  topk: 150
+  recency_decay: 0.6163894095744779
+selected_by: ndcg@10 on validation
+validation_score: 0.007349385723332791
+trials: 10
+dataset_version: 41a308703b3f

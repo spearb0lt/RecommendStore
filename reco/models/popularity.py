@@ -16,6 +16,7 @@ class RandomRecommender(Recommender):
 
     name = "random"
     family = "baseline"
+    uses_history = False
 
     def __init__(self, seed: int = 0, **params) -> None:
         super().__init__(seed=seed, **params)
@@ -39,6 +40,8 @@ class RandomRecommender(Recommender):
 
 class _VectorScorer(Recommender):
     """Base for models whose output is one score vector shared by all users."""
+
+    uses_history = False
 
     def __init__(self, **params) -> None:
         super().__init__(**params)
@@ -149,3 +152,51 @@ class CategoryPopular(Recommender):
         z = np.load(path / "arrays.npz")
         self.pop_in_cat, self.global_pop, self.item_cat = z["pop_in_cat"], z["global_pop"], z["item_cat"]
         self.n_cats = int(self.item_cat.max()) + 1
+
+
+class CategoryAffinity(Recommender):
+    """Scores items by how much of the history falls in the item's category, and by nothing else.
+
+    It deliberately ignores popularity, so it can rank cold-start items that have no interactions:
+    the "New and noteworthy" rail uses it until content embeddings are available. With an empty
+    history every item scores the same, and the exploration layer then draws uniformly, which is the
+    right behaviour for items nothing is known about.
+    """
+
+    name = "category_affinity"
+    family = "content"
+
+    def __init__(self, dept_weight: float = 0.3, recency_decay: float = 0.9, **params) -> None:
+        super().__init__(dept_weight=dept_weight, recency_decay=recency_decay, **params)
+        self.item_l1: np.ndarray | None = None
+        self.item_dept: np.ndarray | None = None
+
+    def fit(self, ds: Dataset, upto: int = 0) -> CategoryAffinity:
+        self.n_items = ds.n_items
+        _, l1 = np.unique(ds.item_cat_l1, return_inverse=True)
+        self.item_l1 = l1.astype(np.int32)
+        self.item_dept = ds.item_dept.astype(np.int32)
+        return self
+
+    def score(self, batch: HistoryBatch) -> np.ndarray:
+        assert self.item_l1 is not None and self.item_dept is not None
+        n_l1, n_dept = int(self.item_l1.max()) + 1, int(self.item_dept.max()) + 1
+        decay, w_dept = float(self.params["recency_decay"]), float(self.params["dept_weight"])
+        out = np.zeros((len(batch), self.n_items), dtype=np.float32)
+        for row, items in enumerate(batch.items):
+            if len(items) == 0:
+                continue
+            w = np.power(decay, np.arange(len(items) - 1, -1, -1, dtype=np.float64))
+            w /= w.sum()
+            l1 = np.bincount(self.item_l1[items], weights=w, minlength=n_l1)
+            dept = np.bincount(self.item_dept[items], weights=w, minlength=n_dept)
+            out[row] = (l1[self.item_l1] + w_dept * dept[self.item_dept]).astype(np.float32)
+        return out
+
+    def _save(self, path: Path) -> None:
+        np.save(path / "item_l1.npy", self.item_l1)
+        np.save(path / "item_dept.npy", self.item_dept)
+
+    def _load(self, path: Path) -> None:
+        self.item_l1 = np.load(path / "item_l1.npy")
+        self.item_dept = np.load(path / "item_dept.npy")

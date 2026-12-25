@@ -1,0 +1,10 @@
+model: rp3beta
+params:
+  alpha: 0.9566899017869497
+  beta: 0.1405244964820472
+  topk: 50
+  recency_decay: 0.8165844880996367
+selected_by: ndcg@10 on validation
+validation_score: 0.008442465854623799
+trials: 10
+dataset_version: 41a308703b3f

@@ -1,0 +1,6 @@
+model: popular
+params: {}
+selected_by: ndcg@10 on validation
+validation_score: 0.002982644820917622
+trials: 1
+dataset_version: 41a308703b3f

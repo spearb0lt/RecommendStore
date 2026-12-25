@@ -160,7 +160,7 @@ def evaluate_and_save(
 
 
 def run_final(
-    name: str, ds: Dataset, also_val: bool = True, save_model: bool = True
+    name: str, ds: Dataset, also_val: bool = True, save_model: bool = True, max_users: int | None = None
 ) -> dict[str, EvalResult]:
     """Fit with tuned parameters, report VAL (fit on TRAIN) and TEST (fit on TRAIN+VAL), save the TEST model."""
     entry = ZOO[name]
@@ -170,7 +170,7 @@ def run_final(
         t0 = time.time()
         model.fit(ds, upto=TRAIN)
         fit_s = time.time() - t0
-        out["val"] = evaluate_and_save(model, ds, VAL, fit_seconds=round(fit_s, 1))
+        out["val"] = evaluate_and_save(model, ds, VAL, fit_seconds=round(fit_s, 1), max_users=max_users)
         _log(
             f"{name} val : ndcg@10={out['val'].metrics['ndcg@10']['value']:.4f} recall@10={out['val'].metrics['recall@10']['value']:.4f}"
         )
@@ -178,7 +178,7 @@ def run_final(
     t0 = time.time()
     model.fit(ds, upto=VAL)
     fit_s = time.time() - t0
-    out["test"] = evaluate_and_save(model, ds, TEST, fit_seconds=round(fit_s, 1))
+    out["test"] = evaluate_and_save(model, ds, TEST, fit_seconds=round(fit_s, 1), max_users=max_users)
     _log(
         f"{name} test: ndcg@10={out['test'].metrics['ndcg@10']['value']:.4f} recall@10={out['test'].metrics['recall@10']['value']:.4f} "
         f"cov@10={out['test'].metrics['coverage@10']['value']:.3f} ({fit_s:.0f}s fit)"

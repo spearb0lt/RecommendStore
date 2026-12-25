@@ -17,6 +17,7 @@ from reco import config
 from reco.models import (
     ALS,
     EASE,
+    CategoryAffinity,
     CategoryPopular,
     CoPurchase,
     ItemKNN,
@@ -96,6 +97,13 @@ ZOO: dict[str, ZooEntry] = {
             description="Popularity inside the categories the user already buys from.",
         ),
         ZooEntry(
+            "category_affinity",
+            CategoryAffinity,
+            {"dept_weight": 0.3, "recency_decay": 0.9},
+            {"dept_weight": _uniform(0.0, 1.0), "recency_decay": _uniform(0.6, 1.0)},
+            description="Category match with the history, ignoring popularity. Ranks cold-start items.",
+        ),
+        ZooEntry(
             "copurchase",
             CoPurchase,
             {"unit": "basket", "min_support": 3, "alpha": 0.5, "topk": 50},
@@ -167,6 +175,7 @@ CLASSICAL = (
     "popular",
     "trending",
     "category_popular",
+    "category_affinity",
     "copurchase",
     "itemknn",
     "rp3beta",

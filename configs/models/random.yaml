@@ -1,0 +1,6 @@
+model: random
+params: {}
+selected_by: ndcg@10 on validation
+validation_score: 5.904453883289841e-05
+trials: 1
+dataset_version: 41a308703b3f

@@ -83,3 +83,150 @@ def make_dataset(
 @pytest.fixture(scope="session")
 def tiny_ds() -> Dataset:
     return make_dataset()
+
+
+# --------------------------------------------------------------------------------------
+# serving fixtures: a catalog and an engine over the same synthetic dataset
+# --------------------------------------------------------------------------------------
+
+ADJECTIVES = ["compact", "wireless", "ceramic", "folding", "stainless", "organic", "ergonomic", "vintage"]
+NOUNS = [
+    "speaker",
+    "kettle",
+    "lamp",
+    "backpack",
+    "notebook",
+    "blender",
+    "keyboard",
+    "puzzle",
+    "bottle",
+    "charger",
+]
+BRANDS = ["Acme", "Borealis", "Cobalt", "Dune", "Ember", "Fjord"]
+
+
+def make_catalog_frames(ds: Dataset):
+    """Item and category tables shaped like data/processed, for the synthetic dataset."""
+    import polars as pl
+
+    from reco.data.store import TRAIN
+
+    n = ds.n_items
+    depts = ["electronics", "home", "toys"]
+    # 4 items per leaf: the two halves of a planted pair (2n, 2n+1) sit on sibling shelves, the way a
+    # phone and its case do, so complements come from another leaf of the same level-1 category
+    leaf = ds.item_cat.astype(int) * 2 + (np.arange(n) % 2)
+    l1 = ds.item_cat_l1.astype(int)  # 40 items per level-1 category
+    dept = ds.item_dept.astype(int)
+    cats = [
+        {"category_id": d, "parent_id": None, "level": 0, "name": depts[d].title(), "dept": depts[d]}
+        for d in range(3)
+    ]
+    for g in sorted(set(l1.tolist())):
+        d = int(dept[np.flatnonzero(l1 == g)[0]])
+        cats.append(
+            {"category_id": 10 + g, "parent_id": d, "level": 1, "name": f"Group {g}", "dept": depts[d]}
+        )
+    for c in sorted(set(leaf.tolist())):
+        g = int(l1[np.flatnonzero(leaf == c)[0]])
+        d = int(dept[np.flatnonzero(leaf == c)[0]])
+        cats.append(
+            {"category_id": 100 + c, "parent_id": 10 + g, "level": 2, "name": f"Shelf {c}", "dept": depts[d]}
+        )
+    by_id = {c["category_id"]: c for c in cats}
+    for c in cats:
+        names, cur = [], c
+        while cur is not None:
+            names.append(cur["name"])
+            cur = by_id.get(cur["parent_id"])
+        c["path"] = " > ".join(reversed(names))
+    counts = ds.item_counts(TRAIN)
+    rows = []
+    for i in range(n):
+        title = f"{BRANDS[i % 6]} {ADJECTIVES[i % 8]} {NOUNS[(i // 2) % 10]} model {i}"
+        rows.append(
+            {
+                "item_idx": i,
+                "parent_asin": f"B{i:09d}",
+                "dept": depts[int(dept[i])],
+                "title": title,
+                "brand": BRANDS[i % 6],
+                "price": float(ds.item_price[i]),
+                "category_id": 100 + int(leaf[i]),
+                "category_l1_id": 10 + int(l1[i]),
+                "category_path": [
+                    depts[int(dept[i])].title(),
+                    f"Group {int(l1[i])}",
+                    f"Shelf {int(leaf[i])}",
+                ],
+                "image_large": f"https://img.example/{i}.jpg",
+                "image_hires": f"https://img.example/{i}_hd.jpg",
+                "images_json": f'[{{"large":"https://img.example/{i}.jpg","hires":"https://img.example/{i}_hd.jpg"}}]',
+                "features": [f"Feature one of item {i}", "Feature two"],
+                "description": f"Description of item {i}.",
+                "details_json": '{"Material":"Steel"}',
+                "rating_avg": 3.0 + (i % 5) * 0.5,
+                "rating_count": 10 + i,
+                "r1": 1,
+                "r2": 1,
+                "r3": 2,
+                "r4": 3,
+                "r5": 3 + i,
+                "n_train": int(counts[i]),
+                "first_ts": 1_600_000_000_000 + i * 86_400_000,
+            }
+        )
+    items = pl.DataFrame(
+        rows, schema_overrides={"item_idx": pl.Int32, "category_id": pl.Int32, "category_l1_id": pl.Int32}
+    )
+    cats_df = pl.DataFrame(
+        cats, schema_overrides={"category_id": pl.Int32, "parent_id": pl.Int32, "level": pl.Int8}
+    )
+    return items, cats_df
+
+
+@pytest.fixture(scope="session")
+def tiny_frames(tiny_ds):
+    return make_catalog_frames(tiny_ds)
+
+
+@pytest.fixture(scope="session")
+def tiny_catalog(tiny_frames):
+    from reco.serving.catalog import Catalog
+
+    items, cats = tiny_frames
+    return Catalog.from_frames(items, cats, "synthetic")
+
+
+@pytest.fixture(scope="session")
+def tiny_models(tiny_ds, tmp_path_factory):
+    """The classical models that need no training extras, fitted the way the final run fits them."""
+    from reco.data.store import VAL
+    from reco.eval.zoo import ZOO
+    from reco.serving.engine import ModelStore
+
+    store = ModelStore(root=tmp_path_factory.mktemp("models"))
+    for name in (
+        "random",
+        "popular",
+        "trending",
+        "category_popular",
+        "category_affinity",
+        "copurchase",
+        "itemknn",
+        "rp3beta",
+        "ease",
+    ):
+        entry = ZOO[name]
+        model = entry.cls(**entry.defaults)
+        model.name = name
+        store.put(name, model.fit(tiny_ds, upto=VAL))
+    return store
+
+
+@pytest.fixture(scope="session")
+def tiny_engine(tiny_catalog, tiny_models):
+    from reco.serving.engine import Engine
+    from reco.serving.policy import load_policies
+
+    return Engine(tiny_catalog, load_policies(), tiny_models)

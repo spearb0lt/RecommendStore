@@ -1,0 +1,521 @@
+"""The recommender engine: one request in, one sampled slate with propensities and a trace out.
+
+    seed items  ->  retrievers  ->  merge (weighted RRF)  ->  re-rank  ->  explore (sample)  ->  slate
+
+Runs in the API process. Imports NumPy, SciPy and ONNX Runtime only; never PyTorch.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import time
+import uuid
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+
+from reco import config
+from reco.explore.sampler import ExploreConfig, sample_slate
+from reco.models import load_model
+from reco.models.base import HistoryBatch, Recommender
+from reco.rerank.rules import PRESETS, RERANKERS
+from reco.serving.catalog import Catalog
+from reco.serving.policy import SURFACES, PolicyBook, PolicySpec, SurfaceSpec
+
+RRF_K = 60.0
+MAX_SEED = 50
+FREE_SHIPPING_CENTS = 3500
+CHEAP_ADDON_MAX = 15.0
+
+
+@dataclass
+class RecContext:
+    """Everything the engine needs to know about the shopper for one request."""
+
+    surface: str
+    history: list[int] = field(default_factory=list)  # recent interactions, oldest first
+    viewed: list[int] = field(default_factory=list)  # recently viewed items, oldest first
+    cart: list[int] = field(default_factory=list)
+    wishlist: list[int] = field(default_factory=list)
+    purchased: list[int] = field(default_factory=list)
+    anchor_item: int | None = None
+    candidates: np.ndarray | None = None  # item ids this request may choose from (listings, search)
+    candidate_prior: np.ndarray | None = None  # text relevance aligned with `candidates` (search)
+    exclude: set[int] = field(default_factory=set)
+    k: int | None = None
+    policy_id: str | None = None  # Lab override; None means the surface default
+    reward_preset: str | None = None
+    shipping_gap: float | None = None  # dollars still needed for free shipping
+    seed: int | None = None  # fixed for reproducible or page-stable sampling; None draws a fresh one
+    trace: bool = False
+    now_ms: int | None = None
+
+
+@dataclass
+class Slate:
+    request_id: str
+    surface: str
+    title: str
+    subtitle: str | None
+    policy: PolicySpec
+    requested_policy: str
+    items: list[int]
+    propensities: list[float]
+    scores: list[float]
+    greedy_ranks: list[int]
+    pool_ids: list[int]
+    pool_scores: list[float]
+    seed_items: list[int]
+    rng_seed: int
+    explore: ExploreConfig
+    reward_preset: str | None
+    fallback_used: bool
+    latency_ms: float
+    traces: list[dict[str, Any]] | None = None
+    notes: list[str] = field(default_factory=list)
+
+    @property
+    def simulated_training_data(self) -> bool:
+        return self.policy.trained_on == "simulated"
+
+
+class ModelStore:
+    """Loads saved models on first use and keeps them. A missing artifact marks the model unavailable."""
+
+    def __init__(self, root: Path | None = None) -> None:
+        self.root = Path(root or config.ARTIFACTS / "models")
+        self._models: dict[str, Recommender] = {}
+        self._missing: set[str] = set()
+
+    def put(self, name: str, model: Recommender) -> None:
+        self._models[name] = model
+        self._missing.discard(name)
+
+    def has(self, name: str) -> bool:
+        if name in self._models:
+            return True
+        if name in self._missing:
+            return False
+        if (self.root / name / "model.json").is_file():
+            return True
+        self._missing.add(name)
+        return False
+
+    def get(self, name: str) -> Recommender | None:
+        if name in self._models:
+            return self._models[name]
+        if not self.has(name):
+            return None
+        model = load_model(self.root / name)
+        self._models[name] = model
+        return model
+
+    def loaded(self) -> dict[str, Recommender]:
+        return dict(self._models)
+
+
+def _top_n(scores: np.ndarray, n: int) -> np.ndarray:
+    """Indices of the n largest finite scores, best first. Ties break on the lower index."""
+    valid = np.flatnonzero(np.isfinite(scores))
+    if len(valid) == 0:
+        return valid
+    if len(valid) > n:
+        part = np.argpartition(-scores[valid], n - 1)[:n]
+        valid = valid[part]
+    return valid[np.lexsort((valid, -scores[valid]))]
+
+
+class Engine:
+    def __init__(self, catalog: Catalog, book: PolicyBook, models: ModelStore | None = None) -> None:
+        self.catalog = catalog
+        self.book = book
+        self.models = models or ModelStore()
+        for name, model in self.models.loaded().items():
+            self._check(name, model)
+
+    # ------------------------------------------------------------------ registry
+
+    def _check(self, name: str, model: Recommender) -> None:
+        if model.n_items != self.catalog.n_items:
+            raise ValueError(
+                f"model {name} was fitted on {model.n_items} items but the catalog has {self.catalog.n_items}; "
+                "artifacts and catalog are from different dataset versions"
+            )
+
+    def model(self, name: str) -> Recommender | None:
+        model = self.models.get(name)
+        if model is not None:
+            self._check(name, model)
+        return model
+
+    def available(self, policy_id: str) -> bool:
+        """A policy can serve when at least one of its retrievers is loaded. A pipeline that is missing
+        some of its models degrades (and says so in its notes) instead of disappearing."""
+        spec = self.book.get(policy_id)
+        return spec is not None and any(self.models.has(r.model) for r in spec.retrievers)
+
+    def missing_models(self, policy_id: str) -> list[str]:
+        spec = self.book.get(policy_id)
+        return [] if spec is None else [m for m in spec.models if not self.models.has(m)]
+
+    def resolve(self, surface: str, requested: str | None) -> tuple[PolicySpec | None, str]:
+        """The policy that will actually serve: the requested one, else the surface default, walking
+        fallbacks until one has its artifacts loaded."""
+        want = requested if requested and self.book.get(requested) else self.book.default_for(surface)
+        seen: set[str] = set()
+        cur: str | None = want
+        while cur and cur not in seen:
+            seen.add(cur)
+            if self.available(cur):
+                return self.book.get(cur), want
+            spec = self.book.get(cur)
+            cur = spec.fallback if spec else None
+        for last in ("trending", "popular", "random"):
+            if last not in seen and self.available(last):
+                return self.book.get(last), want
+        return None, want
+
+    # ------------------------------------------------------------------ request pieces
+
+    def _seed(self, spec: SurfaceSpec, ctx: RecContext) -> list[int]:
+        if spec.seed == "history":
+            seed = ctx.history
+        elif spec.seed == "last_viewed":
+            seed = ctx.viewed[-1:] or ctx.history[-1:]
+        elif spec.seed == "anchor":
+            seed = [ctx.anchor_item] if ctx.anchor_item is not None else []
+        elif spec.seed == "cart":
+            seed = ctx.cart
+        elif spec.seed == "wishlist":
+            seed = ctx.wishlist
+        elif spec.seed == "purchased":
+            seed = ctx.purchased
+        else:
+            seed = []
+        return [int(i) for i in seed if self.catalog.valid(i)][-MAX_SEED:]
+
+    def _eligible(self, spec: SurfaceSpec, ctx: RecContext, seed: list[int]) -> np.ndarray:
+        cat = self.catalog
+        if ctx.candidates is not None:
+            m = np.zeros(cat.n_items, dtype=bool)
+            m[np.asarray(ctx.candidates, dtype=np.int64)] = True
+        else:
+            m = np.ones(cat.n_items, dtype=bool)
+        if spec.scope == "same_l1" and seed:
+            m &= np.isin(cat.cat_l1, cat.cat_l1[seed])
+        elif spec.scope == "complement" and seed:
+            # a complement is not another one of the same thing: leave out the seeds' own leaf categories
+            m &= ~np.isin(cat.cat, cat.cat[seed])
+        elif spec.scope == "new":
+            m &= cat.is_new
+        elif spec.scope == "shipping_gap":
+            gap = max(float(ctx.shipping_gap or 0.0), 0.0)
+            m &= (cat.price >= gap) & (cat.price <= max(gap * 1.6, gap + 8.0))
+        elif spec.scope == "cheap":
+            m &= cat.price <= CHEAP_ADDON_MAX
+        drop = set(ctx.exclude) | set(ctx.cart) | set(ctx.purchased)
+        if ctx.anchor_item is not None:
+            drop.add(int(ctx.anchor_item))
+        if spec.scope != "given":
+            drop |= set(seed) if spec.seed in ("anchor", "last_viewed", "wishlist", "cart") else set()
+            if spec.exclude_history:
+                drop |= set(ctx.history) | set(ctx.wishlist)
+        else:
+            drop = set(ctx.exclude)  # a listing shows everything that matches, including owned items
+        idx = [i for i in drop if cat.valid(i)]
+        if idx:
+            m[np.asarray(idx, dtype=np.int64)] = False
+        return m
+
+    def _score_policy(
+        self, policy: PolicySpec, seed: list[int], eligible: np.ndarray, ctx: RecContext, want: int
+    ) -> tuple[np.ndarray, np.ndarray, dict[str, dict[int, tuple[float, int]]]]:
+        """Candidates of one policy: ids best first, merged scores, and per-retriever (score, rank)."""
+        batch = HistoryBatch(items=[np.asarray(seed, dtype=np.int32)], now_ms=ctx.now_ms)
+        per_model: dict[str, dict[int, tuple[float, int]]] = {}
+        lists: list[tuple[float, np.ndarray, np.ndarray]] = []
+        for r in policy.retrievers:
+            model = self.model(r.model)
+            if model is None or (model.uses_history and not seed):
+                continue
+            s = model.score(batch)[0].astype(np.float64, copy=True)
+            # an item-to-item or popularity score of zero means "no evidence", not "ranked last"
+            if model.family in ("item-item", "baseline"):
+                s[s <= 0] = -np.inf
+            s[~eligible] = -np.inf
+            top = _top_n(s, max(r.n, want))
+            if len(top) == 0:
+                continue
+            lists.append((r.weight, top, s[top]))
+            per_model[r.model] = {
+                int(i): (float(sc), rank) for rank, (i, sc) in enumerate(zip(top, s[top], strict=True))
+            }
+        if not lists:
+            return np.empty(0, dtype=np.int64), np.empty(0), per_model
+        if len(lists) == 1:
+            _, ids, sc = lists[0]
+            return ids, sc, per_model
+        merged: dict[int, float] = {}
+        for weight, ids, _ in lists:
+            for rank, i in enumerate(ids):
+                merged[int(i)] = merged.get(int(i), 0.0) + weight / (RRF_K + rank + 1)
+        ids = np.fromiter(merged.keys(), dtype=np.int64, count=len(merged))
+        sc = np.fromiter(merged.values(), dtype=np.float64, count=len(merged))
+        order = np.lexsort((ids, -sc))
+        return ids[order], sc[order], per_model
+
+    # ------------------------------------------------------------------ the request
+
+    def recommend(self, ctx: RecContext) -> Slate:
+        t0 = time.perf_counter()
+        spec = SURFACES[ctx.surface]
+        k = int(ctx.k or spec.k)
+        request_id = uuid.uuid4().hex
+        rng_seed = int(ctx.seed) if ctx.seed is not None else int.from_bytes(uuid.uuid4().bytes[:6], "big")
+        policy, requested = self.resolve(ctx.surface, ctx.policy_id)
+        seed = self._seed(spec, ctx)
+        notes: list[str] = []
+
+        def empty(reason: str) -> Slate:
+            return Slate(
+                request_id=request_id, surface=ctx.surface, title=self._title(spec, seed), subtitle=spec.subtitle,
+                policy=policy or _NO_POLICY, requested_policy=requested, items=[], propensities=[], scores=[],
+                greedy_ranks=[], pool_ids=[], pool_scores=[], seed_items=seed, rng_seed=rng_seed,
+                explore=SURFACES[ctx.surface].explore or (policy.explore if policy else ExploreConfig()),
+                reward_preset=ctx.reward_preset, fallback_used=False,
+                latency_ms=(time.perf_counter() - t0) * 1000, traces=[] if ctx.trace else None, notes=[reason],
+            )  # fmt: skip
+
+        if policy is None:
+            return empty("no policy has its artifacts loaded")
+        if spec.needs_seed and not seed:
+            return empty("nothing to seed this rail with")
+        if spec.scope == "shipping_gap" and not (ctx.shipping_gap and ctx.shipping_gap > 0):
+            return empty("free shipping already reached")
+        if policy.id != requested:
+            notes.append(f"{requested} is not available here; served by {policy.id}")
+        missing = self.missing_models(policy.id)
+        if missing:
+            notes.append(f"running without {', '.join(missing)} (not loaded on this deployment)")
+
+        explore = spec.explore or policy.explore
+        eligible = self._eligible(spec, ctx, seed)
+        pool_target = explore.pool_size(k, int(eligible.sum()))
+        ids, scores, per_model = self._score_policy(policy, seed, eligible, ctx, pool_target)
+        prior_note = None
+        if ctx.candidate_prior is not None and ctx.candidates is not None:
+            ids, scores, prior_note = self._blend_text_prior(ids, scores, ctx)
+
+        # fallback: top up from the fallback policy when the primary cannot fill the pool
+        fallback_used = False
+        fb_from: dict[int, str] = {}
+        cur = policy
+        hops = 0
+        while len(ids) < pool_target and cur.fallback and hops < 3:
+            fb = self.book.get(cur.fallback)
+            hops += 1
+            if fb is None or not self.available(fb.id) or fb.id == cur.id:
+                break
+            still = eligible.copy()
+            still[ids] = False
+            f_ids, _f_scores, _ = self._score_policy(fb, seed, still, ctx, pool_target - len(ids))
+            f_ids = f_ids[: pool_target - len(ids)]
+            if len(f_ids):
+                floor = float(scores.min()) if len(scores) else 0.0
+                span = float(scores.max() - scores.min()) if len(scores) > 1 else 1.0
+                step = max(span, 1e-6) * 0.01
+                f_scores = floor - step * (1 + np.arange(len(f_ids)))
+                for i in f_ids:
+                    fb_from[int(i)] = fb.id
+                ids = np.concatenate([ids, f_ids])
+                scores = np.concatenate([scores, f_scores])
+                fallback_used = True
+            cur = fb
+        if len(ids) == 0:
+            return empty("no eligible candidates")
+
+        ids, scores = ids[:pool_target], scores[:pool_target]
+        merged_rank = {int(i): r for r, i in enumerate(ids)}
+        merged_score = {int(i): float(s) for i, s in zip(ids, scores, strict=True)}
+
+        rr_ctx = {"k": k, "reward_preset": ctx.reward_preset}
+        applied: list[str] = []
+        for name in policy.rerankers:
+            if name == "preset" and not ctx.reward_preset:
+                continue
+            fn = RERANKERS.get(name)
+            if fn is None:
+                continue
+            ids, scores = fn(ids, scores, self.catalog, rr_ctx)
+            applied.append(name)
+        if ctx.reward_preset and "preset" not in policy.rerankers and ctx.reward_preset in PRESETS:
+            ids, scores = RERANKERS["preset"](ids, scores, self.catalog, rr_ctx)
+            applied.append("preset")
+        rerank_rank = {int(i): r for r, i in enumerate(ids)}
+
+        rng = np.random.default_rng(rng_seed)
+        sampled = sample_slate(scores, k, explore, rng)
+        chosen = ids[sampled.order]
+
+        traces = None
+        if ctx.trace:
+            traces = []
+            for pos, item in enumerate(chosen):
+                item = int(item)
+                stages: list[dict[str, Any]] = []
+                for model_name, table in per_model.items():
+                    if item in table:
+                        sc, rank = table[item]
+                        stages.append(
+                            {
+                                "stage": "retrieval",
+                                "name": model_name,
+                                "score": sc,
+                                "rank": rank + 1,
+                                "note": None,
+                            }
+                        )
+                if item in fb_from:
+                    stages.append(
+                        {
+                            "stage": "retrieval",
+                            "name": fb_from[item],
+                            "score": None,
+                            "rank": None,
+                            "note": "fallback: the main policy ran out of candidates",
+                        }
+                    )
+                stages.append({
+                    "stage": "ranking",
+                    "name": "weighted RRF" if len(policy.retrievers) > 1 else policy.retrievers[0].model,
+                    "score": merged_score.get(item), "rank": merged_rank.get(item, 0) + 1,
+                    "note": prior_note,
+                })  # fmt: skip
+                for name in applied:
+                    note = (
+                        f"reward preset: {ctx.reward_preset}"
+                        if name == "preset"
+                        else "category and brand diversity"
+                    )
+                    stages.append(
+                        {
+                            "stage": "rerank",
+                            "name": name,
+                            "score": None,
+                            "rank": rerank_rank.get(item, 0) + 1,
+                            "note": note,
+                        }
+                    )
+                stages.append({
+                    "stage": "explore", "name": "plackett-luce + uniform floor",
+                    "score": float(sampled.propensity[pos]), "rank": pos + 1,
+                    "note": f"would be #{int(sampled.greedy_rank[pos]) + 1} without exploration; pool of {sampled.pool_size}",
+                })  # fmt: skip
+                traces.append({
+                    "stages": stages, "contributions": [], "propensity": float(sampled.propensity[pos]),
+                    "final_score": float(scores[sampled.order[pos]]), "explanation": None,
+                })  # fmt: skip
+
+        return Slate(
+            request_id=request_id,
+            surface=ctx.surface,
+            title=self._title(spec, seed),
+            subtitle=spec.subtitle,
+            policy=policy,
+            requested_policy=requested,
+            items=[int(i) for i in chosen],
+            propensities=[float(p) for p in sampled.propensity],
+            scores=[float(scores[j]) for j in sampled.order],
+            greedy_ranks=[int(r) for r in sampled.greedy_rank],
+            pool_ids=[int(i) for i in ids],
+            pool_scores=[float(s) for s in scores],
+            seed_items=seed,
+            rng_seed=rng_seed,
+            explore=explore,
+            reward_preset=ctx.reward_preset,
+            fallback_used=fallback_used,
+            latency_ms=(time.perf_counter() - t0) * 1000,
+            traces=traces,
+            notes=notes,
+        )
+
+    def order_listing(self, ctx: RecContext, head: int = 48) -> tuple[Slate, np.ndarray, int]:
+        """Order a whole listing or search result.
+
+        The first `head` positions are sampled by the exploration layer and carry propensities. The rest
+        follow deterministically: remaining scored candidates by score, then everything else in the
+        order it was given (text relevance for search, popularity for a listing). Returns the slate for
+        the head, the full ordering, and the head length.
+        """
+        assert ctx.candidates is not None, "order_listing needs the candidate set"
+        cand = np.asarray(ctx.candidates, dtype=np.int64)
+        slate = self.recommend(RecContext(**{**ctx.__dict__, "k": min(head, len(cand))}))
+        chosen = np.asarray(slate.items, dtype=np.int64)
+        used = set(slate.items)
+        rest_scored = [i for i in slate.pool_ids if i not in used]
+        used.update(rest_scored)
+        rest = [int(i) for i in cand if int(i) not in used]
+        order = np.concatenate(
+            [chosen, np.asarray(rest_scored, dtype=np.int64), np.asarray(rest, dtype=np.int64)]
+        )
+        return slate, order, len(chosen)
+
+    def _blend_text_prior(self, ids: np.ndarray, scores: np.ndarray, ctx: RecContext):
+        """Search re-ranking: text relevance decides, personal score nudges. Every search hit stays in."""
+        cand = np.asarray(ctx.candidates, dtype=np.int64)
+        prior = np.asarray(ctx.candidate_prior, dtype=np.float64)
+        text = prior / max(float(prior.max()), 1e-9)
+        personal = np.zeros(len(cand))
+        if len(ids):
+            lo, hi = float(scores.min()), float(scores.max())
+            norm = (scores - lo) / (hi - lo) if hi - lo > 1e-12 else np.ones(len(scores))
+            pos = {int(i): j for j, i in enumerate(cand)}
+            for i, s in zip(ids, norm, strict=True):
+                j = pos.get(int(i))
+                if j is not None:
+                    personal[j] = 0.25 + 0.75 * s
+        blended = text * (1.0 + 0.35 * personal)
+        order = np.lexsort((cand, -blended))
+        return cand[order], blended[order], "text relevance x (1 + 0.35 x personal score)"
+
+    def _title(self, spec: SurfaceSpec, seed: list[int]) -> str:
+        if spec.id == "home_because_viewed" and seed:
+            title = self.catalog.title[seed[-1]]
+            short = title if len(title) <= 48 else title[:47].rsplit(" ", 1)[0] + "…"
+            return f"Because you viewed {short}"
+        return spec.title
+
+    # ------------------------------------------------------------------ helpers for the Lab
+
+    def slate_metrics(self, items: list[int]) -> dict[str, float]:
+        if not items:
+            return {}
+        cat = self.catalog
+        ids = np.asarray(items, dtype=np.int64)
+        median_pop = float(np.median(cat.popularity))
+        return {
+            "avg_price": round(float(cat.price[ids].mean()), 2),
+            "categories": float(len(set(cat.cat[ids].tolist()))),
+            "departments": float(len(set(cat.dept_idx[ids].tolist()))),
+            "brands": float(len({cat.brand[int(i)] for i in ids})),
+            "long_tail_share": round(float((cat.popularity[ids] <= median_pop).mean()), 3),
+            "new_item_share": round(float(cat.is_new[ids].mean()), 3),
+            "avg_rating": round(
+                float(np.nanmean(np.where(np.isnan(cat.rating[ids]), np.nan, cat.rating[ids]))), 2
+            )
+            if not np.all(np.isnan(cat.rating[ids]))
+            else 0.0,
+        }
+
+
+_NO_POLICY = PolicySpec(
+    id="none", name="No policy available", family="baseline", description="", retrievers=()
+)
+
+
+def stable_seed(*parts: Any) -> int:
+    """A seed that is the same for the same inputs: used so a paged listing keeps one order across pages."""
+    digest = hashlib.blake2b("|".join(str(p) for p in parts).encode(), digest_size=6).digest()
+    return int.from_bytes(digest, "big")

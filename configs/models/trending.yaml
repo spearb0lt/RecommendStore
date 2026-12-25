@@ -1,0 +1,7 @@
+model: trending
+params:
+  half_life_days: 99.597118338436
+selected_by: ndcg@10 on validation
+validation_score: 0.008376260305293835
+trials: 10
+dataset_version: 41a308703b3f

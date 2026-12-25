@@ -1,0 +1,11 @@
+model: copurchase
+params:
+  unit: user
+  min_support: 5
+  alpha: 0.7294965609839984
+  topk: 50
+  recency_decay: 0.8174499965861691
+selected_by: ndcg@10 on validation
+validation_score: 0.007801629925285895
+trials: 10
+dataset_version: 41a308703b3f

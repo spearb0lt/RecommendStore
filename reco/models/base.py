@@ -93,6 +93,7 @@ class Recommender(ABC):
     name: ClassVar[str] = "base"
     family: ClassVar[str] = "baseline"
     needs_torch_to_fit: ClassVar[bool] = False
+    uses_history: ClassVar[bool] = True  # False for models that score every user identically
 
     def __init__(self, **params: Any) -> None:
         self.params: dict[str, Any] = params
@@ -143,6 +144,8 @@ class Recommender(ABC):
         obj = cls(**info["params"])
         obj.n_items = info["n_items"]
         obj.meta = info.get("meta", {})
+        if info.get("name") and info["name"] != obj.name:
+            obj.name = info["name"]
         obj._load(path)
         return obj
 

@@ -1,0 +1,338 @@
+"""Catalog, engine and bundles on the synthetic dataset."""
+
+from __future__ import annotations
+
+import numpy as np
+import pytest
+
+from reco.explore.sampler import slate_log_prob
+from reco.serving.bundles import bundles_from_slate, price_bundle, split_discount
+from reco.serving.catalog import Filters, tokenize
+from reco.serving.engine import RecContext, stable_seed
+from reco.serving.policy import SURFACES, load_policies, parse_policies
+
+# ------------------------------------------------------------------ catalog
+
+
+def test_card_has_every_field_the_tile_needs(tiny_catalog):
+    card = tiny_catalog.card(7)
+    assert set(card) == {
+        "id", "title", "brand", "dept", "dept_name", "category_id", "category_path", "price", "rating_avg",
+        "rating_count", "image", "is_new",
+    }  # fmt: skip
+    assert card["id"] == 7 and card["dept_name"] in ("Electronics", "Home & Kitchen", "Toys & Games")
+    assert len(card["category_path"]) == 3
+
+
+def test_filters_and_facets_agree(tiny_catalog):
+    cat = tiny_catalog
+    f = Filters(dept="home", min_price=10, max_price=40)
+    m = cat.mask(f)
+    assert m.any()
+    assert all(cat.card(i)["dept"] == "home" and 10 <= cat.price[i] <= 40 for i in np.flatnonzero(m))
+    facets = cat.facets(f)
+    # the department facet ignores the department filter, so its counts cover all departments
+    assert {d["value"] for d in facets["departments"]} == {"electronics", "home", "toys"}
+    assert next(d["count"] for d in facets["departments"] if d["value"] == "home") == int(m.sum())
+    assert sum(b["count"] for b in facets["brands"]) == int(m.sum())
+    # the price facet ignores the price filter
+    home = cat.mask(Filters(dept="home"))
+    assert facets["price_min"] <= cat.price[home].min() and facets["price_max"] >= cat.price[home].max()
+
+
+def test_category_filter_works_at_every_level(tiny_catalog):
+    cat = tiny_catalog
+    assert cat.category_mask(0).sum() == (cat.dept_idx == cat.depts.index("electronics")).sum()
+    assert cat.category_mask(10).sum() == 40
+    assert cat.category_mask(100).sum() == 4
+    assert cat.category_mask(99999).sum() == 0
+    tree = cat.category_tree()
+    assert [n["level"] for n in tree] == [0, 0, 0]
+    assert sum(n["item_count"] for n in tree) == cat.n_items
+    assert all(sum(c["item_count"] for c in n["children"]) == n["item_count"] for n in tree)
+
+
+def test_sorting_is_total_and_stable(tiny_catalog):
+    cat = tiny_catalog
+    ids = np.arange(cat.n_items)
+    asc = cat.sort_ids(ids, "price_asc")
+    assert np.all(np.diff(cat.price[asc]) >= 0)
+    desc = cat.sort_ids(ids, "price_desc")
+    assert np.all(np.diff(cat.price[desc]) <= 0)
+    assert sorted(asc.tolist()) == ids.tolist()
+    assert cat.sort_ids(ids, "popular")[0] == int(np.argmax(cat.n_train))
+
+
+def test_search_ranks_full_matches_first_and_corrects_typos(tiny_catalog):
+    cat = tiny_catalog
+    res = cat.search("wireless speaker")
+    assert len(res.ids) > 0
+    assert all({"wireless", "speaker"} <= set(tokenize(cat.title[int(i)])) for i in res.ids)
+    typo = cat.search("wirelss speakr")
+    assert typo.corrected_query == "wireless speaker"
+    assert typo.ids.tolist() == res.ids.tolist()
+    assert len(cat.search("zzzzqqq").ids) == 0
+    # no item is both: the search relaxes to items matching either word instead of returning nothing
+    assert len(cat.search("wireless kettle").ids) > 0
+    assert len(cat.search("   ").ids) == 0
+    only_home = cat.search("kettle", base=cat.mask(Filters(dept="home")))
+    assert all(cat.card(int(i))["dept"] == "home" for i in only_home.ids)
+    brand = cat.search("acme")
+    assert all(cat.brand[int(i)] == "Acme" for i in brand.ids)
+
+
+def test_suggest_mixes_kinds_and_points_at_real_items(tiny_catalog):
+    out = tiny_catalog.suggest("ket")
+    kinds = {s["kind"] for s in out}
+    assert "item" in kinds and "query" in kinds
+    assert all("kettle" in s["text"] for s in out if s["kind"] == "item")
+    assert all(s["item"] is None or tiny_catalog.valid(s["item"]["id"]) for s in out)
+    assert tiny_catalog.suggest("k") == []
+
+
+# ------------------------------------------------------------------ policies
+
+
+def test_policy_file_is_valid_and_covers_every_surface():
+    book = load_policies()
+    for surface in SURFACES:
+        assert book.get(book.default_for(surface)) is not None
+
+
+def test_policy_parser_rejects_bad_configs():
+    good = {"policies": {p: {"retrievers": ["popular"], "fallback": None} for p in
+                         ("for_you", "similar", "trending", "new_noteworthy", "complements", "next_item")}}  # fmt: skip
+    parse_policies(good)
+    with pytest.raises(ValueError):
+        parse_policies({**good, "surfaces": {"nope": "for_you"}})
+    with pytest.raises(ValueError):
+        parse_policies({**good, "surfaces": {"home_for_you": "missing"}})
+    with pytest.raises(ValueError):
+        parse_policies({"policies": {**good["policies"], "x": {"retrievers": []}}})
+    with pytest.raises(ValueError):  # a deterministic policy is refused at load time
+        parse_policies(
+            {
+                "policies": {
+                    **good["policies"],
+                    "x": {"retrievers": ["popular"], "exploration": {"epsilon": 0}},
+                }
+            }
+        )
+
+
+# ------------------------------------------------------------------ engine
+
+
+def _history(tiny_ds, user: int) -> list[int]:
+    from reco.data.store import VAL
+
+    return tiny_ds.histories(VAL).of(user).tolist()
+
+
+def test_slate_is_unique_respects_exclusions_and_logs_auditable_propensities(tiny_engine, tiny_ds):
+    hist = _history(tiny_ds, 3)
+    ctx = RecContext(
+        surface="home_for_you", history=hist, cart=[hist[0]], exclude={5, 6}, seed=11, trace=True
+    )
+    slate = tiny_engine.recommend(ctx)
+    assert len(slate.items) == 12 == len(set(slate.items))
+    assert not set(slate.items) & (set(hist) | {5, 6})
+    assert slate.policy.id == "for_you"
+    # audit: recompute the slate's probability from what was logged
+    pos = {i: j for j, i in enumerate(slate.pool_ids)}
+    order = np.array([pos[i] for i in slate.items])
+    logp = slate_log_prob(np.array(slate.pool_scores), order, slate.explore)
+    assert logp == pytest.approx(float(np.log(slate.propensities).sum()), rel=1e-9)
+    assert all(0 < p <= 1 for p in slate.propensities)
+    # trace: one per item, ending with the exploration stage that carries the propensity
+    assert len(slate.traces) == 12
+    for trace, p in zip(slate.traces, slate.propensities, strict=True):
+        assert trace["stages"][-1]["stage"] == "explore" and trace["propensity"] == p
+        assert any(s["stage"] == "retrieval" for s in trace["stages"])
+
+
+def test_same_seed_gives_the_same_slate_and_different_seeds_explore(tiny_engine, tiny_ds):
+    hist = _history(tiny_ds, 9)
+    a = tiny_engine.recommend(RecContext(surface="home_for_you", history=hist, seed=5))
+    b = tiny_engine.recommend(RecContext(surface="home_for_you", history=hist, seed=5))
+    assert a.items == b.items and a.propensities == b.propensities and a.request_id != b.request_id
+    seen = {
+        tuple(tiny_engine.recommend(RecContext(surface="home_for_you", history=hist, seed=s)).items)
+        for s in range(12)
+    }
+    assert len(seen) > 1
+    assert a.traces is None
+
+
+def test_personalised_slate_reflects_the_shopper_taste_group(tiny_engine, tiny_ds):
+    user = 4  # taste group 4 prefers items 160..199
+    slate = tiny_engine.recommend(RecContext(surface="home_for_you", history=_history(tiny_ds, user), seed=1))
+    in_group = sum(160 <= i < 200 for i in slate.items)
+    assert in_group >= 8
+
+
+def test_no_history_falls_back_and_seeded_rails_hide(tiny_engine):
+    slate = tiny_engine.recommend(RecContext(surface="home_for_you", seed=1))
+    assert len(slate.items) == 12 and not slate.fallback_used  # its own trending retriever still answers
+    knn = tiny_engine.recommend(RecContext(surface="home_for_you", policy_id="itemknn", seed=1, trace=True))
+    assert len(knn.items) == 12 and knn.fallback_used  # a history-only model has nothing to say
+    assert all(any(s["note"] and "fallback" in s["note"] for s in t["stages"]) for t in knn.traces)
+    for surface in ("pdp_similar", "home_because_viewed", "cart_complete", "wishlist_more", "order_next"):
+        assert tiny_engine.recommend(RecContext(surface=surface)).items == []
+    assert (
+        tiny_engine.recommend(RecContext(surface="cart_shipping_filler", cart=[1], shipping_gap=0.0)).items
+        == []
+    )
+
+
+def test_surface_scopes(tiny_engine, tiny_catalog):
+    cat = tiny_catalog
+    anchor = 42
+    similar = tiny_engine.recommend(RecContext(surface="pdp_similar", anchor_item=anchor, seed=1))
+    assert similar.items and anchor not in similar.items
+    assert all(cat.cat_l1[i] == cat.cat_l1[anchor] for i in similar.items)
+
+    goes = tiny_engine.recommend(RecContext(surface="atc_goes_with", anchor_item=anchor, seed=1))
+    assert goes.items and all(cat.cat[i] != cat.cat[anchor] for i in goes.items)
+
+    new = tiny_engine.recommend(RecContext(surface="home_new", seed=1))
+    assert all(cat.is_new[i] for i in new.items)
+
+    gap = 12.0
+    filler = tiny_engine.recommend(
+        RecContext(surface="cart_shipping_filler", cart=[anchor], shipping_gap=gap, seed=1)
+    )
+    assert filler.items and all(gap <= cat.price[i] <= max(gap * 1.6, gap + 8) for i in filler.items)
+
+    cheap = tiny_engine.recommend(RecContext(surface="checkout_addons", cart=[anchor], seed=1))
+    assert cheap.items and all(cat.price[i] <= 15.0 for i in cheap.items)
+
+
+def test_complement_surface_recovers_the_planted_pair(tiny_engine):
+    # items (2n, 2n+1) are always bought together and sit on sibling shelves
+    lead = 0
+    anywhere = 0
+    for seed in range(40):
+        slate = tiny_engine.recommend(RecContext(surface="atc_goes_with", anchor_item=80, seed=seed))
+        lead += int(slate.items[0] == 81)
+        anywhere += int(81 in slate.items)
+    assert anywhere >= 36  # nearly always in the four slots
+    assert 12 <= lead <= 36  # usually first, but exploration moves it sometimes
+
+
+def test_lab_override_and_unavailable_policy(tiny_engine):
+    over = tiny_engine.recommend(RecContext(surface="home_trending", policy_id="popular", seed=1))
+    assert over.policy.id == "popular"
+    missing = tiny_engine.recommend(
+        RecContext(surface="home_for_you", history=[1, 2], policy_id="als", seed=1)
+    )
+    assert missing.requested_policy == "als" and missing.policy.id != "als" and missing.items
+    assert any("not available" in n for n in missing.notes)
+    unknown = tiny_engine.recommend(RecContext(surface="home_trending", policy_id="does-not-exist", seed=1))
+    assert unknown.policy.id == "trending"
+    assert tiny_engine.available("als") is False  # this fixture does not fit ALS
+    assert tiny_engine.available("similar") is True
+    # a pipeline with one model missing still serves, and says what it is running without
+    assert tiny_engine.available("for_you") is True and tiny_engine.missing_models("for_you") == ["als"]
+    degraded = tiny_engine.recommend(RecContext(surface="home_for_you", history=[1, 2], seed=1))
+    assert degraded.policy.id == "for_you" and any("without als" in n for n in degraded.notes)
+
+
+def test_reward_presets_move_the_slate_in_the_stated_direction(tiny_engine, tiny_ds, tiny_catalog):
+    hist = _history(tiny_ds, 2)
+
+    def mean_of(preset, attr):
+        vals = []
+        for seed in range(30):
+            s = tiny_engine.recommend(
+                RecContext(
+                    surface="home_for_you", history=hist, reward_preset=preset, seed=seed, policy_id="rp3beta"
+                )
+            )
+            vals.append(float(getattr(tiny_catalog, attr)[s.items].mean()))
+        return float(np.mean(vals))
+
+    assert mean_of("revenue", "price") > mean_of("engagement", "price")
+    assert mean_of("discovery", "popularity") < mean_of("engagement", "popularity")
+
+
+def test_listing_order_is_a_stable_permutation(tiny_engine, tiny_catalog, tiny_ds):
+    cand = np.flatnonzero(tiny_catalog.mask(Filters(dept="home")))
+    cand = tiny_catalog.sort_ids(cand, "popular")
+    seed = stable_seed("visitor", "2026-01-01", "home")
+    ctx = RecContext(surface="listing_recommended", history=_history(tiny_ds, 1), candidates=cand, seed=seed)
+    slate, order, head = tiny_engine.order_listing(ctx, head=24)
+    assert sorted(order.tolist()) == sorted(cand.tolist())
+    assert head == 24 and order[:head].tolist() == slate.items
+    _, again, _ = tiny_engine.order_listing(ctx, head=24)
+    assert again.tolist() == order.tolist()
+    assert stable_seed("a", 1) == stable_seed("a", 1) != stable_seed("a", 2)
+
+
+def test_search_rerank_keeps_every_hit_and_text_relevance_leads(tiny_engine, tiny_catalog, tiny_ds):
+    res = tiny_catalog.search("speaker")
+    ctx = RecContext(
+        surface="search_rerank",
+        history=_history(tiny_ds, 0),
+        candidates=res.ids,
+        candidate_prior=res.scores,
+        seed=3,
+    )
+    slate, order, _ = tiny_engine.order_listing(ctx, head=10)
+    assert sorted(order.tolist()) == sorted(res.ids.tolist())
+    assert all("speaker" in tiny_catalog.title[i] for i in slate.items)
+
+
+def test_model_from_another_catalog_is_refused(tiny_catalog, tiny_models):
+    from reco.models import MostPopular
+    from reco.serving.engine import Engine, ModelStore
+
+    bad = MostPopular()
+    bad.n_items = tiny_catalog.n_items + 1
+    bad.vec = np.ones(bad.n_items, dtype=np.float32)
+    store = ModelStore(root=tiny_models.root)
+    store.put("popular", bad)
+    with pytest.raises(ValueError, match="different dataset versions"):
+        Engine(tiny_catalog, load_policies(), store)
+
+
+# ------------------------------------------------------------------ bundles
+
+
+def test_bundle_prices_add_up_to_the_cent(tiny_catalog):
+    offer = price_bundle(tiny_catalog, 10, (11, 50))
+    assert offer.discount_pct == 8.0
+    assert offer.list_cents == sum(tiny_catalog.price_cents(i) for i in (10, 11, 50))
+    assert offer.bundle_cents == round(offer.list_cents * 0.92)
+    shares = split_discount(tiny_catalog, offer)
+    assert set(shares) == {10, 11, 50} and sum(shares.values()) == offer.savings_cents
+    assert all(v >= 0 for v in shares.values())
+    assert (
+        price_bundle(tiny_catalog, 10, (50, 11)).bundle_id == offer.bundle_id
+    )  # order of add-ons is irrelevant
+    assert price_bundle(tiny_catalog, 10, (11,)).discount_pct == 5.0
+
+
+def test_bundles_from_a_product_page_and_from_a_cart(tiny_engine):
+    found = 0
+    for seed in range(10):
+        pdp = tiny_engine.recommend(RecContext(surface="pdp_bundle", anchor_item=42, k=2, seed=seed))
+        offers = bundles_from_slate(tiny_engine, pdp, [42])
+        assert len(offers) <= 1
+        for o in offers:
+            assert o.anchor == 42 and o.addons == (43,)  # the only item with co-purchase evidence
+            found += 1
+    assert found >= 7
+
+    cart = [42, 130]
+    seen_anchors = set()
+    for seed in range(10):
+        slate = tiny_engine.recommend(RecContext(surface="cart_bundles", cart=cart, k=4, seed=seed))
+        offers = bundles_from_slate(tiny_engine, slate, cart)
+        used = [a for o in offers for a in o.addons]
+        assert len(used) == len(set(used)) and set(used) <= set(slate.items)
+        for o in offers:
+            assert o.anchor in cart and o.addons == (o.anchor + 1,)
+            seen_anchors.add(o.anchor)
+    assert seen_anchors == {42, 130}
+    assert bundles_from_slate(tiny_engine, slate, []) == []

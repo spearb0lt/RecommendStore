@@ -1,0 +1,8 @@
+model: category_popular
+params:
+  level: dept
+  global_mix: 0.13489335688193516
+selected_by: ndcg@10 on validation
+validation_score: 0.0047781953029169405
+trials: 10
+dataset_version: 41a308703b3f

@@ -58,7 +58,14 @@ class ALS(EmbeddingModel):
             random_state=int(self.params["seed"]),
             use_gpu=False,
         )
-        model.fit(mat, show_progress=False)
+        # implicit runs its own thread pool; BLAS threads on top of it oversubscribe the CPU badly
+        try:
+            from threadpoolctl import threadpool_limits
+
+            with threadpool_limits(limits=1, user_api="blas"):
+                model.fit(mat, show_progress=False)
+        except ImportError:
+            model.fit(mat, show_progress=False)
         self.item_emb = np.asarray(model.item_factors, dtype=np.float32)
         self._prepare()
         self.meta["fit_seconds"] = round(time.time() - t0, 1)

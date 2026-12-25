@@ -1,0 +1,65 @@
+"""A complete API over the synthetic catalog and an in-memory SQLite database."""
+
+from __future__ import annotations
+
+import os
+
+import pytest
+from fastapi.testclient import TestClient
+
+
+@pytest.fixture()
+def api(tiny_ds, tiny_frames, tiny_catalog, tiny_engine, tmp_path):
+    from recoapi.db import Base, make_engine, make_session_factory
+    from recoapi.loader import load_catalog
+    from recoapi.main import create_app
+    from recoapi.settings import Settings
+    from recoapi.state import PersonaData
+
+    from reco.data.store import VAL
+
+    # TEST_DATABASE_URL points the same tests at a real Postgres (CI does; so can you, with the
+    # Compose `core` profile up). Without it they run on in-memory SQLite.
+    url = os.environ.get("TEST_DATABASE_URL", "sqlite://")
+    engine = make_engine(url)
+    Base.metadata.drop_all(engine)
+    Base.metadata.create_all(engine)
+    factory = make_session_factory(engine)
+    load_catalog(factory, frames=tiny_frames)
+    hist = tiny_ds.histories(VAL)
+    personas = {
+        u: PersonaData(
+            id=u,
+            label=f"Persona {u}",
+            description="A synthetic shopper.",
+            top_departments=["home"],
+            n_interactions=len(hist.of(u)),
+            history=hist.of(u).tolist(),
+            sample_items=hist.of(u).tolist()[-3:],
+        )
+        for u in (4, 11)
+    }
+    settings = Settings(
+        database_url=url,
+        session_secret="test-secret-value",
+        rate_limit_per_minute=100_000,
+        auth_rate_limit_per_minute=100_000,
+    )
+    app = create_app(
+        settings=settings,
+        catalog=tiny_catalog,
+        engine=tiny_engine,
+        session_factory=factory,
+        state_overrides={"personas": personas, "lab_dir": tmp_path},
+    )
+    with TestClient(app, headers={"user-agent": "pytest-browser"}) as client:
+        client.factory = factory  # type: ignore[attr-defined]
+        client.app_state = app.state.reco  # type: ignore[attr-defined]
+        yield client
+    engine.dispose()
+
+
+@pytest.fixture()
+def db(api):
+    with api.factory() as session:
+        yield session
