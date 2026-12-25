@@ -125,13 +125,16 @@ def export_markdown(kind: str, out: str = "", sections: str = "") -> None:
 
 
 @app.command("cold-start")
-def cold_start(models: str = "", max_users: int = 20_000, seed: int = 0) -> None:
-    """New users after 0 to 5 events, and recall among new items, for every served model."""
+def cold_start(models: str = "", max_users: int = 20_000, seed: int = 0, resume: bool = False) -> None:
+    """New users after 0 to 5 events, and recall among new items, for every served model.
+
+    Models trained on simulated logs and precomputed neighbour tables are left out and listed on the
+    page. Results are saved after each model; --resume continues a run that stopped."""
     from reco.data.store import Dataset
     from reco.eval import coldstart
 
     names = [m.strip() for m in models.split(",") if m.strip()] or None
-    result = coldstart.run(Dataset.load(), names=names, max_users=max_users or None, seed=seed)
+    result = coldstart.run(Dataset.load(), names=names, max_users=max_users or None, seed=seed, resume=resume)
     typer.echo(str(coldstart.write(result)))
 
 

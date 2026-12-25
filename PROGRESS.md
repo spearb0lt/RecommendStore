@@ -6,33 +6,54 @@ what was measured, where the build deviated from the plan, and what is still ope
 ## Resume here
 
 Kept current so that a new session can continue without re-reading everything. Last update:
-2026-12-26, about 02:00 local.
+2026-12-26, about 02:30 local.
 
 Running in the background when this was written (a new session must check, they may have died):
 
 | Job | How to check | If it died |
 |---|---|---|
-| Evaluation queue after the ranker: ablation (done), cold start (running), FAISS and top-K exports, tracking sync, leaderboard, cards, gate report | `artifacts/logs/eval-queue.log` ends with `EVAL_QUEUE_DONE` | run the commands that are missing from the log, one at a time: `uv run --no-sync python -m reco eval cold-start`, `... serve export-faiss`, `... serve export-topk --models sasrec,twotower,rp3beta`, `... eval sync-tracking`, `... eval leaderboard`, `... eval cards`, `... ops gate-report` |
-| RL runs still owed at laptop scale (see the Stage 7 note), log `artifacts/logs/rl-owed.log`; the last step, `rl benchmark`, was running | the log ends with `RL_OWED_DONE`; `reco rl report` rewrites the two Lab documents | rerun the commands under "What is still owed" in `docs/rl.md`, one at a time; they continue from `artifacts/rl/cells/` |
+| Cold-start evaluation, rerun (the first run died, see below) | `artifacts/logs/coldstart-rerun.log` ends with `COLDSTART_DONE` and `exit 0`; `artifacts/eval/coldstart.json` has `"complete": true` | `uv run --no-sync python -m reco eval cold-start --resume` (it keeps every model already in the file) |
+| RL runs still owed at laptop scale (see the Stage 7 note), log `artifacts/logs/rl-owed.log`; the last step, `rl benchmark`, was running | the log ends with `RL_OWED_DONE`; `reco rl report` rewrites the two Lab documents | rerun the commands under "What is still owed" in `docs/rl.md`, one at a time; they continue from `artifacts/rl/` |
 
-Not running: every API and every web server. **Docker Desktop is down**: on 2026-12-26 at about
-01:50 two builds of the serving image grew Docker's disk file to 43.96 GB, C: reached 0 MB free and
-`containerd` crashed with a bus error. The owner was told to press Quit, not "Reset to factory
-defaults". Do not start Docker while a heavy Python job is running. When it is started again:
-check that the containers `recommendstore-postgres-1` and `recommendstore-valkey-1` come up and
-that the databases `reco`, `reco_test`, `reco_loop` and `reco_container` are readable (the last
-two are disposable: the recorded Stage 8 run and the container measurement). The run's settings
-are in the gitignored `artifacts/loop/`. No agent is running.
+The evaluation queue finished at 02:03 (`EVAL_QUEUE_DONE`): ablation, FAISS and top-K exports,
+tracking sync, leaderboard, cards and gate report exited 0. **Its cold-start step failed after 77
+minutes** with "bad allocation" in ONNX Runtime, at 01:56, when the disk was full and the pagefile
+could not grow; nothing had been written. Two faults of the step itself came out with it and are
+fixed: it scored the multi-task ranker, which is trained on simulated logs and takes hours over
+the full catalog, and it kept every result in memory until the end. It now leaves out simulated
+models and precomputed neighbour tables (named on the Lab page), saves after each model and has
+`--resume`.
+
+Not running: every API and every web server. Docker Desktop is running with the `core` profile
+(`recommendstore-postgres-1`, `recommendstore-valkey-1`); databases `reco`, `reco_test`,
+`reco_loop` and `reco_container` are readable (the last two are disposable: the recorded Stage 8
+run and the container measurements). The serving image `recommendstore-api:local` is the rebuilt,
+checked one (`docs/deploy.md`, section 3). The run's settings are in the gitignored
+`artifacts/loop/`. No agent is running.
+
+**What happened to Docker on 2026-12-26.** At about 01:50 two builds of the serving image grew
+Docker's disk file to 43.96 GB, C: reached 0 MB free and `containerd` crashed with a bus error.
+The second of those builds produced an image whose files were empty without reporting an error.
+On the owner's instruction everything of the Bermudes project was then removed from Docker (8
+containers, 9 images, 5 volumes including its development database, object store and localstack
+data, 1 network; the project's folders on disk were not touched), the broken image and this
+project's build cache were removed, and the disk file was compacted twice with DiskPart
+(`attach vdisk readonly`, `compact vdisk`, after `fstrim`, `docker desktop stop` and
+`wsl --shutdown`; the owner approves the Windows prompt): 43.99 GB, then 39.3 GB, then 30.0 GB.
+C: had 18 GB free afterwards and 13.6 GB after two clean builds of the image (34.4 GB disk file).
+Other projects' images, containers, volumes and the shared build cache were left alone. Never
+press "Reset to factory defaults".
 
 **Deleted on 2026-12-26 to free the disk, all regenerable:** `data/raw/amazon2023/5core/*.csv.gz`
 (1 GB, the public 5-core rating files; `reco data` downloads them again, about 4 minutes; nothing
-that runs today reads them, the processed and interim files are intact), `artifacts/pack/live`
-(`reco serve pack --profile live`), `apps/web/.next` (`npm run build`).
+that runs today reads them, the processed and interim files are intact) and `apps/web/.next`
+(`npm run build`). `artifacts/pack/live` was deleted too and has been rebuilt.
 
 Machine: the GPU is free. **Free disk on C: follows the Windows pagefile, which grows with
 committed memory, and Docker's disk file, which only ever grows.** A Docker image build costs 1 to
 2.5 GB of C: that does not come back when the image is removed. Check `(Get-PSDrive C).Free`
-before any build, and do not build with less than 5 GB free. Run at most one heavy job next to
+before any build, and do not build with less than 5 GB free. A build that runs out of disk can
+finish without an error and leave empty files; the image now checks itself while it is built. Run at most one heavy job next to
 another and start one Compose profile at a time. A torch CUDA process commits about 4 GB. Never
 set `CUDA_VISIBLE_DEVICES=-1` for a CPU run of torch on this machine (it crashes); pass
 `--device cpu`.
@@ -48,10 +69,9 @@ locally under pandas 3, as Feast's own pin predicts) and the whole suite.
 
 Next steps, in order:
 
-1. When the evaluation queue is done: read `artifacts/logs/eval-queue.log` for failures; write the
-   ablation and cold-start numbers into the Stage 5 note; `reco eval export-markdown model_cards
-   --out docs/model-cards.md`; README result tables; tick the Stage 4 and 5 lines that became
-   verified.
+1. When the cold-start rerun is done: `reco eval cards`, write the ablation and cold-start numbers
+   into the Stage 5 note; `reco eval export-markdown model_cards --out docs/model-cards.md`; README
+   result tables; tick the Stage 4 and 5 lines that became verified.
 2. Only then (it rewrites saved models and evaluation rows): `uv run --no-sync python -m reco
    pipeline run refresh --max-users 0` on the real dataset. That is the one step of the Stage 8
    loop that has not run on real data; record it and tick "The model refresh job run on the real
@@ -65,9 +85,8 @@ Next steps, in order:
 5. The official GRU4Rec check on the GPU, alone:
    `uv run --no-sync python -m reco train check-gru4rec --repo artifacts/external/GRU4Rec_PyTorch_Official`
    (hours; the clone is in the gitignored `artifacts/external/`). No result yet.
-6. Serving image (`docs/deploy.md`): once Docker is running again and the disk allows, run the
-   rebuilt image `recommendstore-api:local` once under `--memory=512m` to confirm the numbers
-   taken with mounted code, and measure the cold-start time. Both are listed as not measured.
+6. Serving image: built, checked and measured locally (`docs/deploy.md`). What is left needs the
+   owner's accounts ("Needs the user" item 21).
 7. Stage 11, Stage 12, and the leftovers listed as "Open" under each stage (RecTools cross-check,
    image embeddings, Lighthouse on a quiet machine, deployment, the scheduled refresh job, which
    needs a live deployment).
@@ -99,7 +118,7 @@ Next steps, in order:
 | 21 | How the serving pack reaches the live host | The API container was measured under a 512 MiB limit: peak 371 MiB, no error, after the fixes of 2026-12-26 (`docs/deploy.md`); before them it was killed for memory. So a 512 MB host fits. What is yours to decide is where the pack (catalog and models, 119 MB, derived from the dataset) lives: a private image in a private registry, or a private bucket the host pulls from. A public Hugging Face repository, as the plan first named, would publish files derived from a dataset without a stated licence | Deployment |
 | 22 | Experiments and bandit arms under the `live` profile | `configs/experiments.yaml` and `configs/bandits.yaml` are written for the full model set. Under the `live` profile the gateway now drops every definition that would send traffic to a policy whose models the profile withholds, and logs why. With the shipped files that removes the home-feed bandit (its arms are the full pipelines) and the draft MMR experiment; the A/A test, the position-bias swaps and the `pdp_similar` shadow stay. If you want a bandit or an experiment on the live site, it needs arms from the published models (for example `for_you_compact`, `rp3beta`, `popular`): which ones is your choice | Before the public launch |
 | 23 | The "similar items" rail is short of neighbours | On a third to a half of product pages the policy `similar` has fewer than twelve same-category neighbours and the fallback fills in (measured on simulated visitors, 2026-12-26). Options: a larger candidate list, or adding the text-embedding neighbours as a source. It changes what the rail shows, so it is a model decision | Any time |
-| 24 | Disk held by Docker | Docker's disk file is 43.96 GB and only grows; on 2026-12-26 two image builds of mine filled C: and crashed Docker Desktop. About 20 GB inside it is reclaimable (images and build cache of several projects, the 2 GB Grafana image among them), but the file shrinks only when it is compacted, which restarts WSL and every container. Pruning other projects' images and compacting are yours to decide; until then I do not build images with less than 5 GB free | Now |
+| 24 | Disk held by Docker | Settled for now on 2026-12-26: on your instruction everything of Bermudes was removed from Docker and the disk file was compacted (43.99 GB to 30.0 GB; 34.4 GB after this project's image was rebuilt). What remains in it belongs to other projects (`repo-coder`, `jekyll`, `al-folio`, `icd-api`, `twiggy-pg`, 12.9 GB of shared build cache) and is yours to prune; a compaction after that needs your click on the Windows prompt again. I do not build images with less than 5 GB free | When C: runs short again |
 
 ## Decisions log
 
@@ -965,9 +984,23 @@ Also: `reco ops loadtest --behind-tls` returns a `Secure` cookie over plain HTTP
 behind a host's TLS proxy does, so a live-profile container can be driven with visitors that have
 a history. 18 new tests (the pack, the image definition, single loading, preload, the cookie).
 
-Not verified: the image after its last rebuild (the "after" numbers were taken with the first
-image and the changed code mounted over it); cold-start time; anything on a real host. **The
-second build filled the disk and crashed Docker Desktop**, see "Resume here".
+**Follow-up, the same night.** The second build had filled the disk and crashed Docker Desktop,
+and the image it left behind was empty: all 263 source files and 1,453 files of the environment
+were 0 bytes, with no build error; the container exited with code 0 and no output. Found when the
+measurement of the final image was started. The image and its build cache were removed and the
+image was rebuilt from nothing with 18 GB free; its runtime stage now ends with a step that checks
+the entry script and imports the gateway and the three native libraries, so an empty build fails.
+
+The final image, as built, under `--memory=512m`, two runs: healthy 16.6 s and 21.4 s after
+`docker run` (migration check, catalog, 12 models; one and two CPU jobs on the laptop); 899
+requests in 90 s at 10 a second with no error both times, p95 86 ms and 111 ms; container memory
+at most 364 MiB; `oom_kill 0`. The same picture as with the mounted code.
+
+One CI failure came from this stage's new test of the cookie: the load runner counted a visitor
+whose pass began as the run ended and who sent nothing. A visitor is now counted when it has sent
+a request.
+
+Not verified: anything on a real host (CPU share, pull time, its memory accounting).
 
 ### Stage 9: Experimentation platform (2026-12-25)
 

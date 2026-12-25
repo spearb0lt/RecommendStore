@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import dataclasses
+import json
 
 import numpy as np
+import pytest
 
 from reco.data.store import TEST, VAL
 from reco.eval import coldstart
@@ -103,3 +105,82 @@ def test_lab_document_has_the_expected_shape(tiny_ds, tmp_path, monkeypatch):
     assert line["type"] == "line" and {s["name"] for s in line["series"]} == {"popular", "itemknn"}
     assert [p[0] for p in next(s for s in line["series"] if s["name"] == "itemknn")["points"]] == [1, 2]
     assert coldstart.write(result).is_file()
+
+
+def _models_in(tmp_path, monkeypatch):
+    from reco.eval import runner
+
+    monkeypatch.setattr(runner, "EVAL_DIR", tmp_path / "eval")
+    monkeypatch.setattr(runner, "LAB_DIR", tmp_path / "lab")
+    monkeypatch.setattr(runner, "MODEL_DIR", tmp_path / "models")
+    return tmp_path / "models"
+
+
+def _relabel(path, **changes):
+    info = json.loads((path / "model.json").read_text(encoding="utf-8"))
+    meta = changes.pop("meta", {})
+    info.update(changes)
+    info["meta"] = {**(info.get("meta") or {}), **meta}
+    (path / "model.json").write_text(json.dumps(info), encoding="utf-8")
+
+
+def test_simulated_models_and_precomputed_tables_are_left_out_and_named(tiny_ds, tmp_path, monkeypatch):
+    models = _models_in(tmp_path, monkeypatch)
+    for name in ("popular", "itemknn"):
+        _fit(tiny_ds, name).save(models / name)
+    # A model trained on simulated logs, and a neighbour table exported from a model that is saved.
+    _fit(tiny_ds, "popular").save(models / "sim_ranker")
+    _relabel(models / "sim_ranker", name="sim_ranker", meta={"trained_on": "simulated"})
+    _fit(tiny_ds, "itemknn").save(models / "itemknn_i2i")
+    _relabel(models / "itemknn_i2i", **{"class": "PrecomputedItemToItem"}, meta={"source": "itemknn"})
+    # A table whose source is not saved is the only copy of that model, so it is scored.
+    assert coldstart.left_out({"class": "PrecomputedItemToItem", "meta": {"source": "gone"}}, {"a"}) is None
+
+    result = coldstart.run(tiny_ds, shots=(0, 1, 2), max_users=200)
+
+    assert set(result["models"]) == {"popular", "itemknn"} and result["complete"] is True
+    assert set(result["skipped"]) == {"sim_ranker", "itemknn_i2i"}
+    assert "simulated" in result["skipped"]["sim_ranker"] and "itemknn" in result["skipped"]["itemknn_i2i"]
+    caption = coldstart.lab_doc(result)["data"]["sections"][0]["blocks"][1]["caption"]
+    assert "sim_ranker" in caption and "itemknn_i2i" in caption
+    # Named explicitly, a model is scored whatever its label says.
+    named = coldstart.run(tiny_ds, names=["sim_ranker"], shots=(0, 1), max_users=200)
+    assert set(named["models"]) == {"sim_ranker"} and named["skipped"] == {}
+
+
+def test_a_run_that_stops_keeps_its_finished_models_and_resume_scores_only_the_rest(
+    tiny_ds, tmp_path, monkeypatch
+):
+    models = _models_in(tmp_path, monkeypatch)
+    for name in ("popular", "itemknn"):
+        _fit(tiny_ds, name).save(models / name)
+    real = coldstart.new_item_recall
+    scored: list[str] = []
+
+    def failing(model, *a, **k):
+        if model.name == "popular":
+            raise MemoryError("bad allocation")
+        scored.append(model.name)
+        return real(model, *a, **k)
+
+    monkeypatch.setattr(coldstart, "new_item_recall", failing)
+    with pytest.raises(MemoryError):
+        coldstart.run(tiny_ds, shots=(0, 1, 2), max_users=200)
+    saved = json.loads((tmp_path / "eval" / "coldstart.json").read_text(encoding="utf-8"))
+    assert set(saved["models"]) == {"itemknn"} and saved["complete"] is False
+
+    def counting(model, *a, **k):
+        scored.append(model.name)
+        return real(model, *a, **k)
+
+    monkeypatch.setattr(coldstart, "new_item_recall", counting)
+    scored.clear()
+    result = coldstart.run(tiny_ds, shots=(0, 1, 2), max_users=200, resume=True)
+    assert scored == ["popular"] and result["complete"] is True
+    assert result["models"]["itemknn"] == saved["models"]["itemknn"]
+    assert list(result["models"]) == ["itemknn", "popular"]
+
+    # A file from a run with other settings is not reused.
+    scored.clear()
+    coldstart.run(tiny_ds, shots=(0, 1), max_users=200, resume=True)
+    assert scored == ["itemknn", "popular"]

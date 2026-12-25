@@ -150,6 +150,37 @@ plain HTTP (`reco ops loadtest --behind-tls`), as a browser behind the host's TL
 Without that every request would have been a new visitor with no history, and the personalised
 models would have had nothing to do.
 
+### The image as built
+
+The table above was taken with the first image and the changed code mounted over it. The image was
+then rebuilt, and that rebuild taught something of its own:
+
+**A build on a full disk can succeed and be empty.** The rebuild of 2026-12-26, 01:42, ran while
+the laptop's disk was filling. `docker build` reported no error. In the image all 263 copied
+source files were 0 bytes, and so were 1,453 of the 19,345 files of the environment; the container
+started, ran an empty entry script and exited with code 0 and no output. The image and its build
+cache were removed. The Dockerfile now ends its runtime stage with a step that checks the entry
+script is not empty and imports the gateway, LightGBM, FAISS and ONNX Runtime, so such a build
+fails. After any build, the quickest check by hand is
+`docker run --rm --entrypoint python recommendstore-api:local -c "import recoapi.main"`.
+
+The image rebuilt from nothing, with that step, run as built (`--memory=512m --memory-swap=512m`,
+pack mounted at `/srv`, the laptop's Postgres, an already migrated database), twice:
+
+| | Run 1 (one CPU job on the laptop) | Run 2 (two CPU jobs) |
+|---|---|---|
+| `docker run` to the first 200 from `/healthz` | 16.6 s | 21.4 s |
+| Container memory when healthy (peak so far) | 352 MiB (354) | 341 MiB (342) |
+| First `/v1/home` | 0.20 s | 0.17 s |
+| 90 s at 10 requests a second, 4 visitors | 899 requests, no error | 899 requests, no error |
+| p50 / p95 / p99 | 41 / 86 / 106 ms | 52 / 111 / 172 ms |
+| Container memory after the run (peak) | 349 MiB (364) | 346 MiB (361) |
+| Process resident after the run | 439 MB (347 MB anonymous) | 438 MB (345 MB anonymous) |
+| Kernel counters | `max 0`, `oom 0`, `oom_kill 0` | the same |
+
+The start includes the migration check, the catalog and all 12 models. Both runs agree with the
+table above: the container peaks at about 365 MiB of 512.
+
 ### What could still be taken out
 
 Not done, because the container fits; listed so the next person knows where the memory is.
@@ -163,14 +194,12 @@ Not done, because the container fits; listed so the next person knows where the 
 
 ## 4. Not measured, not done
 
-- **Cold-start time** on a host that scales to zero. Preloading moves the model loads into the
-  start, so the start is longer than before by the time the loads take. Unmeasured: Docker Desktop
-  stopped when the laptop's disk filled during this work, before that run.
-- **The image after its last rebuild.** The measurements of section 3 "After" were taken with the
-  first image and the changed code mounted over it; the image was then rebuilt with that code and
-  the settings, and that final image has not been run.
+- **Cold-start time on a real host.** On the laptop the container answers its health check 17 to
+  21 s after `docker run` (section 3). A free-tier host has a fraction of a core and its own disk,
+  and may add the time to pull the image; none of that is measured.
 - **A real host**: CPU share (0.1 vCPU on some free tiers), its own memory accounting, its proxy.
-- **Image size**: Docker reports 346 MB for the image; what a registry stores was not looked at.
+- **Image size**: `docker image inspect` reports 346 MB and `docker images` 1.48 GB for the same
+  image; what a registry stores and transfers was not looked at.
 - **The pack's route to the host** (section 1) and everything that needs an account.
 
 ## 5. For the owner, when the accounts exist

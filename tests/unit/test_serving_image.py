@@ -77,6 +77,9 @@ def test_the_image_installs_the_locked_core_only_and_copies_only_code():
                     "MALLOC_ARENA_MAX=2", "OMP_NUM_THREADS=1"):  # fmt: skip
         assert setting in DOCKERFILE, setting
     assert "USER reco" in DOCKERFILE and "HEALTHCHECK" in DOCKERFILE
+    # the build fails when the image cannot import the gateway or lost its entry script
+    check = DOCKERFILE.split("USER reco", 1)[1].split("EXPOSE", 1)[0]
+    assert "test -s /app/entrypoint.sh" in check and "import recoapi.main" in check
     # the pack comes from a named build context, in a target that is not the default one
     assert "COPY --from=pack" in DOCKERFILE and DOCKERFILE.rstrip().splitlines()[-1] == "FROM runtime"
     # one worker (canary windows, the shadow queue and the rate limiter live in the process)

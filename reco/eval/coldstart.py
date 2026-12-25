@@ -173,9 +173,35 @@ def new_item_recall(
 # --------------------------------------------------------------------------------------
 
 
-def _served(names: list[str] | None = None) -> list[str]:
+def left_out(info: dict[str, Any], known: set[str]) -> str | None:
+    """Why a saved model is not part of this evaluation, or None when it is."""
+    meta = info.get("meta") or {}
+    if meta.get("simulated") or meta.get("trained_on") == "simulated":
+        return "trained on simulated logs, so it is not scored on the real test period"
+    if info.get("class") == "PrecomputedItemToItem" and meta.get("source") in known:
+        return f"a precomputed neighbour table of {meta['source']}, which is scored itself"
+    return None
+
+
+def _served(names: list[str] | None = None) -> tuple[list[str], dict[str, str]]:
+    """Saved models to score and the ones left out with the reason. A model named explicitly is scored."""
     found = sorted(p.parent.name for p in runner.MODEL_DIR.glob("*/model.json"))
-    return [n for n in found if names is None or n in names]
+    if names is not None:
+        return [n for n in found if n in names], {}
+    keep: list[str] = []
+    skipped: dict[str, str] = {}
+    for n in found:
+        info = json.loads((runner.MODEL_DIR / n / "model.json").read_text(encoding="utf-8"))
+        why = left_out(info, set(found))
+        if why is None:
+            keep.append(n)
+        else:
+            skipped[n] = why
+    return keep, skipped
+
+
+def _same_run(saved: dict[str, Any], header: dict[str, Any]) -> bool:
+    return all(saved.get(k) == v for k, v in header.items())
 
 
 def run(
@@ -184,7 +210,11 @@ def run(
     shots: tuple[int, ...] = (0, 1, 2, 3, 5),
     max_users: int | None = 20_000,
     seed: int = 0,
+    resume: bool = False,
 ) -> dict[str, Any]:
+    """Score every served model. The file is rewritten after each model, so a run that stops keeps
+    what it finished; `resume` then takes those models from the file when it describes the same run
+    (dataset, history lengths, user sample, seed) and scores only the rest."""
     from reco.models import load_model
 
     users, first, targets = new_user_sets(ds, TEST, n_first=max(shots), max_users=max_users, seed=seed)
@@ -195,8 +225,44 @@ def run(
             loaded[name] = load_model(runner.MODEL_DIR / name)
         return loaded.get(name)
 
+    todo, skipped = _served(names)
+    header = {
+        "dataset_version": ds.version,
+        "shots": list(shots),
+        "n_new_users": len(users),
+        "max_users": max_users,
+        "seed": seed,
+    }
+    path = runner.EVAL_DIR / "coldstart.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
     results: dict[str, Any] = {}
-    for name in _served(names):
+    if resume and path.is_file():
+        saved = json.loads(path.read_text(encoding="utf-8"))
+        if _same_run(saved, header):
+            results = {n: r for n, r in saved.get("models", {}).items() if n in todo}
+            if results:
+                runner._log(f"cold start: {len(results)} models taken from {path.name}: {', '.join(results)}")
+        else:
+            runner._log(f"cold start: {path.name} describes another run; starting again")
+
+    def save(complete: bool) -> dict[str, Any]:
+        out = {
+            **header,
+            "generated_at": datetime.now(UTC).isoformat(timespec="seconds"),
+            "complete": complete,
+            "skipped": skipped,
+            "models": {n: results[n] for n in todo if n in results},
+        }
+        tmp = path.with_suffix(".json.tmp")
+        tmp.write_text(json.dumps(out, indent=2, default=float), encoding="utf-8")
+        tmp.replace(path)
+        return out
+
+    for name, why in skipped.items():
+        runner._log(f"cold start {name}: left out ({why})")
+    for name in todo:
+        if name in results:
+            continue
         t0 = time.time()
         model = get(name)
         assert model is not None
@@ -216,17 +282,8 @@ def run(
         )
         if not hasattr(model, "bind") and name not in ("text_emb",):
             loaded.pop(name, None)  # keep memory flat; the ranker reloads what it needs
-    out = {
-        "dataset_version": ds.version,
-        "generated_at": datetime.now(UTC).isoformat(timespec="seconds"),
-        "shots": list(shots),
-        "n_new_users": len(users),
-        "models": results,
-    }
-    path = runner.EVAL_DIR / "coldstart.json"
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(out, indent=2, default=float))
-    return out
+        save(complete=False)
+    return save(complete=True)
 
 
 def lab_doc(result: dict[str, Any]) -> dict[str, Any]:
@@ -260,6 +317,12 @@ def lab_doc(result: dict[str, Any]) -> dict[str, Any]:
     random10 = any_items.get("random_recall@10")
     best_user = by_last[0] if by_last else "n/a"
     best_item = item_rows[0]["model"] if item_rows else "n/a"
+    skipped = result.get("skipped") or {}
+    left_out_note = (
+        " Not in the tables: " + "; ".join(f"{n} ({why})" for n, why in sorted(skipped.items())) + "."
+        if skipped
+        else ""
+    )
     return {
         "kind": "cold_start",
         "generated_at": result["generated_at"],
@@ -305,7 +368,10 @@ def lab_doc(result: dict[str, Any]) -> dict[str, Any]:
                                 ],
                             ],
                             "rows": user_rows,
-                            "caption": "NDCG@10 over the full catalog. Empty cells: the model cannot score without a history.",
+                            "caption": (
+                                "NDCG@10 over the full catalog. Empty cells: the model cannot score "
+                                "without a history." + left_out_note
+                            ),
                         },
                     ],
                 },

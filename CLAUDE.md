@@ -131,10 +131,14 @@ Gotchas measured on this machine:
 - Under `RECO_PROFILE=live` the session cookie is `Secure`: a client on plain http never sends it
   back and every request is a new visitor. Drive a local API under the local profile, or a
   live-profile container with `reco ops loadtest --behind-tls`.
-- **A Docker image build costs 1 to 2.5 GB of C: for good** (Docker's disk file only grows). Two
-  builds filled the disk and crashed Docker Desktop on 2026-12-26. Check free space first, never
-  build under 5 GB free, and never while a heavy Python job runs. Never "Reset to factory
-  defaults": it wipes the owner's other projects.
+- **A Docker image build costs 1 to 3 GB of C: for good** (Docker's disk file only grows; it
+  shrinks only by a DiskPart compaction, which stops Docker and needs the owner's click). Two
+  builds filled the disk and crashed Docker Desktop on 2026-12-26, and the second one left an
+  image of empty files without any error (the image now checks itself while it is built). Check
+  free space first, never build under 5 GB free, and never while a heavy Python job runs with
+  less than 10 GB free. Never "Reset to factory defaults": it wipes the owner's other projects.
+- `reco eval cold-start` saves after every model; continue a stopped run with `--resume`. It
+  leaves out models trained on simulated logs and precomputed neighbour tables.
 - A small host must not load models under concurrent requests: `ModelStore` loads each model once
   (a lock), and the live profile preloads at start (`RECO_PRELOAD_MODELS`). Keep both.
 - Registry commands and pipeline steps read `RECO_PROFILE` and `RECO_ROLLOUT_FILE` like the

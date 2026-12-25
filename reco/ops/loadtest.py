@@ -187,13 +187,14 @@ def run(
         stopped = False
         while not stopped and time.monotonic() < deadline:  # one pass per visitor
             memory = scenario.Memory(rng)
-            visitors[index] += 1
             done = 0
             # [0] requests sent after the API had set a cookie, [1] those of them that carried one
-            # back, [2] responses that said "simulated", [3] whether a cookie has been set yet
-            sent = [0, 0, 0, 0]
+            # back, [2] responses that said "simulated", [3] whether a cookie has been set yet,
+            # [4] requests sent at all
+            sent = [0, 0, 0, 0, 0]
 
             def note(request: httpx.Request, sent: list[int] = sent) -> None:
+                sent[4] += 1
                 sent[0] += sent[3]
                 sent[1] += int(sent[3] and "cookie" in request.headers)
 
@@ -237,6 +238,8 @@ def run(
             # from an API reached over plain http stays in the jar) was a new visitor on every request:
             # no history, no click attributed to the slate it came from, no stable side in a canary.
             cookieless[index] += int(sent[0] > 0 and sent[1] == 0)
+            # A pass that began as the run ended sent nothing: that is not a visitor the API saw.
+            visitors[index] += int(sent[4] > 0)
             labelled[index] += int(sent[2] > 0)
 
     workers = [threading.Thread(target=visitor, args=(i,), name=f"loadtest-{i}") for i in range(threads)]

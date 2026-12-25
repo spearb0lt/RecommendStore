@@ -57,6 +57,10 @@ ENV PATH="/app/.venv/bin:${PATH}" \
 # thread its own heap arena and keeps what each one freed; OpenMP (LightGBM, FAISS) and Polars
 # otherwise start one thread per core of the machine, whatever share of it the container has.
 USER reco
+# The image proves at build time that it is whole. A build on a full disk once finished without an
+# error and left every copied file empty (docs/deploy.md, section 3); this step fails instead.
+RUN test -s /app/entrypoint.sh && test -s /app/pyproject.toml \
+    && python -c "import recoapi.main, lightgbm, faiss, onnxruntime, scipy.sparse"
 EXPOSE 8000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 \
     CMD python -c "import os,urllib.request as u; u.urlopen(f'http://127.0.0.1:{os.environ.get(\"PORT\",\"8000\")}/healthz', timeout=4)"

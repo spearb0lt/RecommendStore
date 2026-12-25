@@ -959,8 +959,9 @@ Durations are my estimates for part-time work and will move **[D]**. Stages over
 - [x] End-to-end test: browse, search, add to cart, wishlist, check out.
 - [ ] **Deploy the walking skeleton**: frontend to Vercel, database to Neon, API to the two candidate hosts. Measure cold start and memory. Choose the host.
   - [x] The serving image, without data, and the serving pack a host mounts (`infra/docker/api.Dockerfile`, `reco serve pack`, `docs/deploy.md`).
-  - [x] Memory against a 512 MiB container limit, locally: killed at first; after the fixes a peak of 371 MiB under load with no error.
-  - [ ] Cold-start time; the deployment itself and the measurements on the two candidate hosts (needs the owner's accounts).
+  - [x] Memory against a 512 MiB container limit, locally: killed at first; after the fixes a peak of 371 MiB under load with no error. The image as built: 364 MiB.
+  - [x] Cold start of the image as built, locally: healthy 17 to 21 s after `docker run` with the catalog and 12 models loaded.
+  - [ ] The deployment itself; cold start and memory on the two candidate hosts (needs the owner's accounts).
 
 **Exit:** a public URL where a stranger can shop end to end; events arrive with propensities; Lighthouse scores meet section 5.4.
 

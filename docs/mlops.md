@@ -759,5 +759,5 @@ laptop was also running an evaluation job and a reinforcement-learning job on th
 | Evidently | Not used | The drift measures are native, behind an interface a second backend can implement. |
 | Alertmanager | Not built | Rules are evaluated and shown; nothing is sent. A laptop has nobody to page. |
 | Scheduled GitHub Actions job that refreshes the cheap models | Not built | It needs a live deployment and a place to publish artifacts, which do not exist yet. |
-| Memory of the live profile in a container | Measured: peak 371 MiB under a 512 MiB limit | `docs/deploy.md`. Cold-start time and a real host are open. |
+| Memory of the live profile in a container | Measured: peak 371 MiB under a 512 MiB limit; the image as built 364 MiB, healthy 17 to 21 s after start | `docs/deploy.md`. A real host is open. |
 | More than one API worker | Not supported by the rollout state | Canary windows and the shadow queue live in one process. |
