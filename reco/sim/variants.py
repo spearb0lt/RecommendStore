@@ -21,17 +21,17 @@ from reco.sim.world import World
 VARIANTS: dict[str, dict[str, Any]] = {
     "base": {
         "label": "Base",
-        "what": "Position-based examination, theta_k = 1/k.",
+        "what": "A shopper looks at position k with probability 1/k, so the first slot is seen most.",
         "changes": {},
     },
     "steep_examination": {
         "label": "Steeper position bias",
-        "what": "Examination falls as 1/k^1.8 instead of 1/k.",
+        "what": "Attention falls off faster down the slate: 1/k^1.8 instead of 1/k.",
         "changes": {"pbm_eta": 1.8},
     },
     "flat_examination": {
         "label": "Flatter position bias",
-        "what": "Examination falls as 1/k^0.4.",
+        "what": "Attention falls off slowly down the slate: 1/k^0.4 instead of 1/k.",
         "changes": {"pbm_eta": 0.4},
     },
     "cascade": {

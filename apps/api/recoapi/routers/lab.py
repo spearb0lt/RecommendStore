@@ -15,7 +15,7 @@ from reco.serving.engine import RecContext
 from reco.serving.policy import SURFACES
 from recoapi import schemas as S
 from recoapi.deps import Db, Me, State, rate_limit
-from recoapi.services import llm, recs
+from recoapi.services import experiments, llm, recs
 from recoapi.services.shopper import load_shopper
 from recoapi.state import AppState
 
@@ -171,7 +171,7 @@ def leaderboard(state: State, split: Annotated[str, Query(pattern="^(val|test)$"
 
 
 @router.get("/docs/{kind}", response_model=S.JsonDoc)
-def lab_doc(kind: str, state: State):
+def lab_doc(kind: str, state: State, db: Db):
     if kind not in DOC_KINDS or not re.fullmatch(r"[a-z_]+", kind):
         raise HTTPException(404, "Unknown document.")
     if kind == "health":
@@ -179,7 +179,10 @@ def lab_doc(kind: str, state: State):
     doc = _read_json(state, f"{kind}.json")
     if doc is None:
         raise HTTPException(404, "This document has not been generated yet.")
-    return {"kind": kind, "generated_at": doc.get("generated_at"), "data": doc.get("data", doc)}
+    data = doc.get("data", doc)
+    if kind == "experiments":  # the stored document is simulated; the live experiments are added here
+        data = experiments.with_live(db, state, data)
+    return {"kind": kind, "generated_at": doc.get("generated_at"), "data": data}
 
 
 def health_doc(state: AppState) -> dict[str, Any]:

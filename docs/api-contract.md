@@ -94,8 +94,12 @@ Demo coupon codes: `WELCOME10` (10% off), `FREESHIP` (free shipping). Free shipp
 | GET | `/v1/lab/compare` | `surface, policy_a, policy_b, item_id, k` | *CompareResponse* |
 | GET | `/v1/lab/leaderboard` | `split` (`val` or `test`) | *Leaderboard* |
 | GET | `/v1/lab/docs/{kind}` | | *JsonDoc* |
+| GET | `/v1/lab/experiments` | | *ExperimentList* |
+| GET | `/v1/lab/experiments/{id}` | | *ExperimentResult* (404 for an unknown id) |
 | GET | `/v1/lab/llm` | | *LlmStatus* |
 | POST | `/v1/lab/llm/test` | *LlmTestRequest* | *LlmTestResponse* (409 when LLM mode is `off`) |
+| GET | `/v1/lab/simulator/options` | | *SimulatorOptions*: policies, behaviour variants, limits, defaults, `ready` |
+| POST | `/v1/lab/simulator/run` | *SimulatorRunRequest* | *JsonDoc* of kind `simulator_run` (404 unknown policy or variant, 409 no simulated world built, 422 out-of-range input, 429 while another run is in flight) |
 | POST | `/v1/lab/assistant` | *AssistantRequest* | *AssistantResponse* (409 unless LLM mode is `full`) |
 
 `kind` for `/v1/lab/docs/{kind}` is one of `ope, bandits, presets, experiments, simulator,
@@ -116,6 +120,13 @@ the UI shows a "not generated yet" state.
 - **Lab state.** `PUT /v1/lab/state` leaves an omitted field unchanged; an explicit `null` clears
   `reward_preset` or `llm_mode`; `overrides` replaces the whole map. Overrides, the reward preset and
   the inspector take effect only while `enabled` is true, so an ordinary shopper always gets defaults.
+- **Simulator playground.** `POST /v1/lab/simulator/run` runs up to four policies (`policies`: ids from
+  the options call) against simulated shoppers: `variant` names the behaviour model, `requests` is 100
+  to 20,000, `slate` 1 to 12, `pool` 2 to 60, `seed` makes the run repeatable. Every policy sees the
+  same shoppers, candidate pools and random numbers, so differences are differences between policies.
+  The answer is a Lab document with cumulative expected clicks, cumulative regret against a ranking by
+  the simulator's true attraction, and a per-request table. Everything in it is simulated and labelled
+  so. The world is read from `artifacts/sim/` (built by `reco sim report`); a request never fits one.
 - **LLM layer.** `LlmStatus.providers` always lists all fifteen providers; one without a key has
   `configured: false` and is never called. `health` is the outcome of the last call to a provider
   (status code and error class, never provider text) and is `null` until there has been one.
@@ -140,4 +151,22 @@ the UI shows a "not generated yet" state.
   exploration layer and logged with propensities; later positions follow by score and are logged with
   `sampled: false`.
 - **Lab compare logs nothing.** Its slates are not shown in the store, so they never enter the event log.
+- **Experiments are read-only in the API.** They are defined in `configs/experiments.yaml`; the two
+  endpoints report definitions (never the salt), visitors exposed per logged variant (`arms`: the
+  variants, plus `holdout`, or the single arm `interleaved`), the sample-ratio check (`srm.checked`
+  is false while an expected count is below 5) and, per experiment, a metric table. In
+  *ExperimentMetric*, `ci_*` and `p_value` are fixed-horizon and `av_*` are always-valid; fields are
+  `null` while there is too little data. `caveat` is always "Illustrative only: far too little
+  traffic" for real visitors and must be shown next to any live number. `/v1/lab/docs/experiments`
+  returns the stored simulated document with one more section, `live`, built from the same data.
+  A visitor in a running experiment is served the variant's policy, so `RecResponse.policy.id` can
+  differ from the surface default; for an interleaving experiment it is `interleave:<experiment id>`.
+  A Lab override always wins over an experiment. See `docs/experiments.md`.
+- **What an impression logs for experiments.** `experiment_id` and `variant`; for an interleaved
+  rail `interleave_teams` (team per position and both source slates) and slate rows with
+  `sampled: false` and no propensity. For the position-bias intervention: `position_randomized`,
+  `context_snapshot.position_swap` (`designated, rate, log_prob` and, when designated,
+  `pair, swapped, n_pairs, swap_prob`), and `drawn_position` on the two rows that traded places.
+  Slate rows are always in displayed order; a propensity belongs to the position the item was drawn
+  at, so undo a swap before recomputing a slate's probability.
 - **Empty rails.** A surface with nothing to show returns `items: []` (and `bundles: []`) with status 200.

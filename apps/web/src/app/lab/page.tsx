@@ -11,6 +11,7 @@ const DESCRIPTIONS: Record<string, string> = {
   "/lab/personas": "Shop as a real user history from the dataset and watch the store re-personalise.",
   "/lab/compare": "The same context under two policies: both lists, their overlap and per-list metrics.",
   "/lab/leaderboard": "Offline metrics for every model, with confidence intervals and cold-start slices.",
+  "/lab/simulator": "Pick policies, run them against simulated shoppers, watch reward and regret build up.",
   "/lab/docs/ope": "Estimated policy values with intervals, effective sample size and estimator agreement.",
   "/lab/docs/bandits": "Regret curves and replay results for the bandit policies.",
   "/lab/docs/presets": "One model family trained under different rewards, measured side by side.",

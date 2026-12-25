@@ -30,5 +30,6 @@ export const qk = {
     leaderboard: (split: Split) => ["lab", "leaderboard", split] as const,
     doc: (kind: string) => ["lab", "doc", kind] as const,
     llm: ["lab", "llm"] as const,
+    simulator: ["lab", "simulator"] as const,
   },
 };

@@ -7,6 +7,7 @@ import typer
 from reco.bandits import cli as bandits_cli
 from reco.data import cli as data_cli
 from reco.eval import cli as eval_cli
+from reco.experiments import cli as experiments_cli
 from reco.ope import cli as ope_cli
 from reco.rank import cli as rank_cli
 from reco.serving import cli as serving_cli
@@ -17,6 +18,7 @@ app = typer.Typer(no_args_is_help=True, add_completion=False, help="RecommendSto
 app.add_typer(bandits_cli.app, name="bandits")
 app.add_typer(data_cli.app, name="data")
 app.add_typer(eval_cli.app, name="eval")
+app.add_typer(experiments_cli.app, name="experiments")
 app.add_typer(ope_cli.app, name="ope")
 app.add_typer(rank_cli.app, name="rank")
 app.add_typer(serving_cli.app, name="serve")

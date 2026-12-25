@@ -41,6 +41,8 @@ import type {
   Session,
   SignIn,
   SignUp,
+  SimulatorOptions,
+  SimulatorRunRequest,
   Split,
   SuggestResponse,
   Wishlist,
@@ -273,6 +275,9 @@ export const getLeaderboard = (split: Split, o?: Signal) =>
 export const getLabDoc = (kind: string, o?: Signal) =>
   request<JsonDoc>(`/lab/docs/${encodeURIComponent(kind)}`, o);
 export const getLlmStatus = (o?: Signal) => request<LlmStatus>("/lab/llm", o);
+export const getSimulatorOptions = (o?: Signal) => request<SimulatorOptions>("/lab/simulator/options", o);
+export const postSimulatorRun = (body: SimulatorRunRequest, o?: Signal) =>
+  request<JsonDoc>("/lab/simulator/run", { method: "POST", body, ...o });
 export const postLlmTest = (body: LlmTestRequest, o?: Signal) =>
   request<LlmTestResponse>("/lab/llm/test", { method: "POST", body, ...o });
 export const postAssistant = (body: AssistantRequest, o?: Signal) =>

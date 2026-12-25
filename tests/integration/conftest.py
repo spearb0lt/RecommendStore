@@ -17,6 +17,7 @@ def api(tiny_ds, tiny_frames, tiny_catalog, tiny_engine, tmp_path):
     from recoapi.state import PersonaData
 
     from reco.data.store import VAL
+    from reco.experiments.config import ExperimentBook
 
     # TEST_DATABASE_URL points the same tests at a real Postgres (CI does; so can you, with the
     # Compose `core` profile up). Without it they run on in-memory SQLite.
@@ -50,7 +51,13 @@ def api(tiny_ds, tiny_frames, tiny_catalog, tiny_engine, tmp_path):
         catalog=tiny_catalog,
         engine=tiny_engine,
         session_factory=factory,
-        state_overrides={"personas": personas, "lab_dir": tmp_path},
+        # an empty experiment book: these tests must not depend on what configs/experiments.yaml is
+        # running today (tests of the experiments put their own book in `extras`)
+        state_overrides={
+            "personas": personas,
+            "lab_dir": tmp_path,
+            "extras": {"experiments": ExperimentBook()},
+        },
     )
     with TestClient(app, headers={"user-agent": "pytest-browser"}) as client:
         client.factory = factory  # type: ignore[attr-defined]

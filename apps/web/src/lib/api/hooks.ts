@@ -38,6 +38,7 @@ import type {
   Session,
   SignIn,
   SignUp,
+  SimulatorRunRequest,
   Split,
   Wishlist,
   WishlistAdd,
@@ -589,6 +590,24 @@ export function useLabDoc(kind: string) {
     queryFn: ({ signal }) => api.getLabDoc(kind, { signal }),
     staleTime: 5 * MINUTE,
     enabled: ready,
+  });
+}
+
+/** What the simulator playground can run on this deployment. */
+export function useSimulatorOptions() {
+  const ready = useApiReady();
+  return useQuery({
+    queryKey: qk.lab.simulator,
+    queryFn: ({ signal }) => api.getSimulatorOptions({ signal }),
+    staleTime: 5 * MINUTE,
+    enabled: ready,
+  });
+}
+
+/** Runs policies against simulated shoppers. The answer is a Lab document, labelled as simulated. */
+export function useSimulatorRun() {
+  return useMutation({
+    mutationFn: (body: SimulatorRunRequest) => api.postSimulatorRun(body),
   });
 }
 

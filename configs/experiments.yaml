@@ -1,0 +1,80 @@
+# Experiments: who sees which policy, and the position-bias intervention.
+#
+# An experiment names the surfaces it runs on and its variants. A variant is a policy from
+# configs/policies.yaml with a weight; the FIRST variant is the control. Only `status: running`
+# assigns anyone. A surface can have one running experiment at a time. Nothing here changes the
+# default policy of a surface: a visitor outside every experiment gets the default, and so does a
+# Lab user who chose a policy by hand (an explicit choice always wins over an experiment).
+#
+#   salt             part of the hash; change it to re-randomise an experiment that is restarted
+#   holdout          share of visitors kept out, served the default and logged as "holdout"
+#   primary_metric   ctr | clicks_per_user | clickers | atc_rate | conversion | revenue_per_user
+#   guardrails       latency_ms | fallback_rate (and any metric above)
+#   interleave       true: two policies drafted into one list (team-draft); the metric is the preference
+#   planned_units    visitors the experiment is planned for; tunes the sequential test, nothing else
+#
+# Design, formulas and how to read the results: docs/experiments.md.
+# Check this file with:  uv run reco experiments validate
+
+position_bias:
+  # Occasionally swap two adjacent items of a rail so the examination curve can be estimated.
+  enabled: true
+  rate: 0.10          # share of impressions designated
+  top_k: 6            # pairs are drawn among the first six positions
+  swap_prob: 0.5      # a designated pair trades places half the time
+  surfaces:           # rails only: never bundles, listings or search, where the order is fixed
+    - home_for_you
+    - home_because_viewed
+    - home_trending
+    - home_new
+    - pdp_similar
+    - wishlist_more
+    - order_next
+    - empty_state
+
+experiments:
+  aa_home_for_you:
+    name: A/A test on the home feed
+    description: >
+      Both arms serve the surface's default policy. Nothing a shopper sees depends on the arm. It
+      exercises assignment, exposure logging and the sample-ratio check on real requests, and its
+      metric table should show no difference.
+    surfaces: [home_for_you]
+    status: running
+    salt: aa-2026-12
+    variants:
+      - {name: control, policy: for_you, weight: 1}
+      - {name: treatment, policy: for_you, weight: 1}
+    primary_metric: ctr
+    guardrails: [latency_ms, fallback_rate]
+    planned_units: 2000
+
+  hybrid_vs_mmr_home:
+    name: Hybrid against hybrid + MMR on the home feed
+    description: >
+      Does trading some relevance for variety (maximal marginal relevance) change click-through on
+      the personalised feed? A draft: it takes over home_for_you when the A/A test is stopped.
+    surfaces: [home_for_you]
+    status: draft
+    salt: mmr-2026-12
+    variants:
+      - {name: control, policy: for_you, weight: 1}
+      - {name: mmr, policy: for_you_mmr, weight: 1}
+    holdout: 0.10
+    primary_metric: ctr
+    guardrails: [latency_ms, fallback_rate, conversion]
+    planned_units: 20000
+
+  similar_interleave_pdp:
+    name: ItemKNN against RP3beta for similar items (interleaved)
+    description: >
+      Two item-to-item rankers drafted into one "Similar items" rail by team-draft interleaving. The
+      first variant is team A.
+    surfaces: [pdp_similar]
+    status: draft
+    salt: il-2026-12
+    interleave: true
+    variants:
+      - {name: itemknn, policy: itemknn}
+      - {name: rp3beta, policy: rp3beta}
+    planned_units: 2000

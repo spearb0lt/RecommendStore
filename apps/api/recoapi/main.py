@@ -27,11 +27,13 @@ from recoapi.db import make_engine, make_session_factory
 from recoapi.models import PolicyRow
 from recoapi.routers import catalog as catalog_router
 from recoapi.routers import commerce as commerce_router
+from recoapi.routers import experiments as experiments_router
 from recoapi.routers import lab as lab_router
 from recoapi.routers import llm as llm_router
 from recoapi.routers import ops as ops_router
 from recoapi.routers import recs as recs_router
 from recoapi.routers import session as session_router
+from recoapi.routers import simulator as simulator_router
 from recoapi.services import llm as llm_service
 from recoapi.settings import Settings, get_settings
 from recoapi.state import AppState, load_personas
@@ -131,7 +133,9 @@ def create_app(
         recs_router,
         commerce_router,
         lab_router,
+        experiments_router,
         llm_router,
+        simulator_router,
         ops_router,
     ):
         app.include_router(r.router)

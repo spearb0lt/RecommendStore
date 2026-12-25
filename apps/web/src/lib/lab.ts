@@ -28,6 +28,7 @@ export const LAB_NAV: Array<{ title: string; links: Array<{ href: string; label:
       { href: "/lab/personas", label: "Personas" },
       { href: "/lab/compare", label: "Side by side" },
       { href: "/lab/leaderboard", label: "Leaderboard" },
+      { href: "/lab/simulator", label: "Simulator playground" },
     ],
   },
   {

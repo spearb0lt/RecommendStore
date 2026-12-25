@@ -651,3 +651,39 @@ export const LAB_DOC_KINDS = [
   "health",
 ] as const;
 export type LabDocKind = (typeof LAB_DOC_KINDS)[number];
+
+// ----------------------------------------------------------------------------------------------
+// simulator playground (everything it returns is simulated)
+// ----------------------------------------------------------------------------------------------
+
+export interface SimulatorPolicyOption {
+  id: string;
+  label: string;
+  family: string;
+  note: string | null;
+}
+
+export interface SimulatorVariantOption {
+  id: string;
+  label: string;
+  what: string;
+}
+
+export interface SimulatorOptions {
+  simulated: boolean;
+  /** False when the simulated world has not been built for this catalog. */
+  ready: boolean;
+  policies: SimulatorPolicyOption[];
+  variants: SimulatorVariantOption[];
+  limits: { max_requests: number; max_policies: number; max_slate: number; max_pool: number };
+  defaults: { policies: string[]; variant: string; requests: number; slate: number; pool: number };
+}
+
+export interface SimulatorRunRequest {
+  policies: string[];
+  variant: string;
+  requests: number;
+  slate: number;
+  pool: number;
+  seed: number;
+}

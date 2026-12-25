@@ -20,7 +20,7 @@ from reco import config
 from reco.explore.sampler import ExploreConfig
 
 Seed = Literal["history", "last_viewed", "anchor", "cart", "wishlist", "purchased", "none"]
-Scope = Literal["all", "same_l1", "complement", "new", "shipping_gap", "cheap", "given"]
+Scope = Literal["all", "same_l1", "substitute", "complement", "new", "shipping_gap", "cheap", "given"]
 
 
 @dataclass(frozen=True)
@@ -87,7 +87,7 @@ SURFACES: dict[str, SurfaceSpec] = {
         SurfaceSpec(
             "listing_recommended", "Recommended", "history", "given", "for_you", k=24, explore=_GENTLE
         ),
-        SurfaceSpec("pdp_similar", "Similar items", "anchor", "same_l1", "similar", needs_seed=True),
+        SurfaceSpec("pdp_similar", "Similar items", "anchor", "substitute", "similar", needs_seed=True),
         SurfaceSpec(
             "pdp_bundle",
             "Frequently bought together",

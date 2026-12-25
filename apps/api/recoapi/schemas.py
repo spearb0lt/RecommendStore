@@ -464,6 +464,121 @@ class JsonDoc(Model):
     data: dict[str, Any] = {}
 
 
+# ------------------------------------------------------------------ experiments (read-only, Lab)
+
+
+class ExperimentVariant(Model):
+    name: str
+    policy: str
+    weight: float
+
+
+class ExperimentArm(Model):
+    """A logged variant name (a variant, `interleaved` or `holdout`) and who was exposed to it."""
+
+    variant: str
+    policy: str | None = None  # None: the surface default (holdout) or two policies (interleaved)
+    expected_share: float
+    exposures: int
+    observed_share: float | None = None
+
+
+class SrmCheck(Model):
+    """Sample-ratio mismatch: chi-square goodness of fit of the exposure counts."""
+
+    checked: bool  # False while an expected count is below 5
+    observed: list[int]
+    expected: list[float]
+    chi2: float | None = None
+    dof: int
+    p_value: float | None = None
+    mismatch: bool
+    threshold: float
+    note: str = ""
+
+
+class ExperimentInfo(Model):
+    id: str
+    name: str
+    description: str = ""
+    kind: Literal["ab", "interleave"]
+    status: Literal["draft", "running", "stopped"]
+    surfaces: list[Surface]
+    holdout: float
+    primary_metric: str
+    guardrails: list[str] = []
+    planned_units: int
+    variants: list[ExperimentVariant]
+    exposures: int  # visitors exposed so far (real visitors only)
+    arms: list[ExperimentArm]
+    srm: SrmCheck
+    started_at: datetime | None = None
+    stopped_at: datetime | None = None
+
+
+class PositionBiasInfo(Model):
+    enabled: bool
+    rate: float
+    top_k: int
+    swap_prob: float
+    surfaces: list[Surface]
+    designated_impressions: dict[str, int] = {}  # per surface, logged so far
+
+
+class ExperimentList(Model):
+    experiments: list[ExperimentInfo]
+    position_bias: PositionBiasInfo
+    problems: list[str] = []  # definitions that were dropped at load, with the reason
+    caveat: str  # "Illustrative only: far too little traffic"
+
+
+class ExperimentMetric(Model):
+    """Treatment against control for one metric. `ci_*` and `p_value` are fixed-horizon (valid for one
+    planned look); `av_*` are always-valid (mixture SPRT) and are the ones to act on. Values are null
+    while there is too little data."""
+
+    metric: str
+    label: str
+    role: Literal["primary", "secondary", "guardrail"]
+    lower_is_better: bool
+    method: str
+    n_control: int
+    n_treatment: int
+    control: float | None = None
+    treatment: float | None = None
+    diff: float | None = None
+    se: float | None = None
+    ci_low: float | None = None
+    ci_high: float | None = None
+    p_value: float | None = None
+    rel: float | None = None
+    rel_ci_low: float | None = None
+    rel_ci_high: float | None = None
+    av_p_value: float | None = None
+    av_ci_low: float | None = None
+    av_ci_high: float | None = None
+    needed_per_arm: int | None = None  # visitors per arm to detect a 10% relative change at 80% power
+
+
+class ExperimentComparison(Model):
+    control: str
+    treatment: str
+    n_control: int
+    n_treatment: int
+    metrics: list[ExperimentMetric]
+    cuped: dict[str, Any] | None = None  # clicks per visitor adjusted by pre-exposure clicks
+
+
+class ExperimentResult(ExperimentInfo):
+    units: int
+    alpha: float
+    comparisons: list[ExperimentComparison]
+    interleaving: dict[str, Any] | None = None  # wins per ranker, sign test, preference statistic
+    warnings: list[str] = []
+    illustrative: bool
+    caveat: str
+
+
 class ChatMessage(Model):
     role: Literal["user", "assistant"]
     content: str = Field(max_length=4000)

@@ -17,6 +17,7 @@ from typing import Any
 import numpy as np
 
 from reco import config
+from reco.experiments.position_bias import SwapConfig, draw_swap, swap_sampled
 from reco.explore.sampler import ExploreConfig, sample_slate
 from reco.models import load_model
 from reco.models.base import HistoryBatch, Recommender
@@ -54,6 +55,7 @@ class RecContext:
     seed: int | None = None  # fixed for reproducible or page-stable sampling; None draws a fresh one
     trace: bool = False
     now_ms: int | None = None
+    position_swap: SwapConfig | None = None  # position-bias intervention for this request; None is off
 
 
 @dataclass
@@ -78,6 +80,8 @@ class Slate:
     latency_ms: float
     traces: list[dict[str, Any]] | None = None
     notes: list[str] = field(default_factory=list)
+    swap: dict[str, Any] | None = None  # the logged swap decision, when the intervention was on
+    interleave: dict[str, Any] | None = None  # team attribution, when two policies were interleaved
 
     @property
     def simulated_training_data(self) -> bool:
@@ -206,7 +210,7 @@ class Engine:
             m[np.asarray(ctx.candidates, dtype=np.int64)] = True
         else:
             m = np.ones(cat.n_items, dtype=bool)
-        if spec.scope == "same_l1" and seed:
+        if spec.scope in ("same_l1", "substitute") and seed:
             m &= np.isin(cat.cat_l1, cat.cat_l1[seed])
         elif spec.scope == "complement" and seed:
             # a complement is not another one of the same thing: leave out the seeds' own leaf categories
@@ -230,7 +234,35 @@ class Engine:
         idx = [i for i in drop if cat.valid(i)]
         if idx:
             m[np.asarray(idx, dtype=np.int64)] = False
+        if spec.scope == "substitute" and seed:
+            # a substitute is the same product type. A type with too few items to fill the rail keeps
+            # its parent category as the pool; `_same_type_first` then puts the type's own items first.
+            own = m & np.isin(cat.cat, cat.cat[seed])
+            if int(own.sum()) >= int(ctx.k or spec.k):
+                m = own
         return m
+
+    def _same_type_first(
+        self, ids: np.ndarray, scores: np.ndarray, seed: list[int], eligible: np.ndarray
+    ) -> tuple[np.ndarray, np.ndarray]:
+        """Order a substitute pool so that the seed's own product type leads.
+
+        Items of that type which no retriever returned are added (most popular first): for a small
+        type, such as the eleven consoles among several hundred accessories, the neighbours of an
+        item are mostly things bought with it, not things bought instead of it. The pool keeps its
+        size, so the added items displace the weakest items of the wider category.
+        """
+        cat = self.catalog
+        leaf = np.isin(cat.cat, cat.cat[seed])
+        own = leaf[ids]
+        missing = np.flatnonzero(leaf & eligible)
+        missing = missing[~np.isin(missing, ids)]
+        if own.all() and len(missing) == 0:
+            return ids, scores
+        missing = missing[np.lexsort((missing, -cat.popularity[missing]))]
+        size = len(ids)
+        out = np.concatenate([ids[own], missing, ids[~own]])[:size].astype(ids.dtype)
+        return out, np.linspace(1.0, 0.0, num=len(out)) if len(out) > 1 else np.ones(len(out))
 
     def _score_policy(
         self, policy: PolicySpec, seed: list[int], eligible: np.ndarray, ctx: RecContext, want: int
@@ -383,10 +415,19 @@ class Engine:
         if ctx.reward_preset and "preset" not in policy.rerankers and ctx.reward_preset in PRESETS:
             ids, scores = RERANKERS["preset"](ids, scores, self.catalog, rr_ctx)
             applied.append("preset")
+        if spec.scope == "substitute" and seed:
+            before = ids
+            ids, scores = self._same_type_first(ids, scores, seed, eligible)
+            if ids is not before:
+                applied.append("same_type_first")
         rerank_rank = {int(i): r for r, i in enumerate(ids)}
 
         rng = np.random.default_rng(rng_seed)
         sampled = sample_slate(scores, k, explore, rng)
+        # position-bias intervention: a randomised adjacent swap after the draw, from its own random
+        # stream. Each item keeps the propensity it was drawn with; the decision is logged in `swap`.
+        swap = draw_swap(ctx.position_swap, len(sampled.order), rng_seed)
+        sampled = swap_sampled(sampled, swap)
         chosen = ids[sampled.order]
 
         traces = None
@@ -430,12 +471,18 @@ class Engine:
                             "rank": retrieval_rank[item] + 1, "note": "candidate order before the ranker",
                         })  # fmt: skip
                     merge_name = f"{policy.ranker} (learned ranker)"
-                stages.append({
-                    "stage": "ranking",
-                    "name": merge_name,
-                    "score": merged_score.get(item), "rank": merged_rank.get(item, 0) + 1,
-                    "note": prior_note,
-                })  # fmt: skip
+                if item in merged_rank:
+                    stages.append({
+                        "stage": "ranking",
+                        "name": merge_name,
+                        "score": merged_score.get(item), "rank": merged_rank[item] + 1,
+                        "note": prior_note,
+                    })  # fmt: skip
+                else:  # only `_same_type_first` adds items after the merge
+                    stages.append({
+                        "stage": "retrieval", "name": "same product type", "score": None, "rank": None,
+                        "note": "not among the neighbours; added because it is the same product type",
+                    })  # fmt: skip
                 for name in applied:
                     note = (
                         f"reward preset: {ctx.reward_preset}"
@@ -483,6 +530,7 @@ class Engine:
             latency_ms=(time.perf_counter() - t0) * 1000,
             traces=traces,
             notes=notes,
+            swap=swap.to_json() if swap is not None else None,
         )
 
     def order_listing(self, ctx: RecContext, head: int = 48) -> tuple[Slate, np.ndarray, int]:
@@ -495,7 +543,10 @@ class Engine:
         """
         assert ctx.candidates is not None, "order_listing needs the candidate set"
         cand = np.asarray(ctx.candidates, dtype=np.int64)
-        slate = self.recommend(RecContext(**{**ctx.__dict__, "k": min(head, len(cand))}))
+        # a listing must look ordered and stay stable across pages: no position swap here
+        slate = self.recommend(
+            RecContext(**{**ctx.__dict__, "k": min(head, len(cand)), "position_swap": None})
+        )
         chosen = np.asarray(slate.items, dtype=np.int64)
         used = set(slate.items)
         rest_scored = [i for i in slate.pool_ids if i not in used]

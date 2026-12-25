@@ -46,6 +46,10 @@ def log_impression(
     catalog = state.catalog
     positions = positions if positions is not None else list(range(len(slate.items)))
     sampled = sampled if sampled is not None else [True] * len(slate.items)
+    if slate.interleave is not None:
+        # an interleaved list is not one policy's draw: its positions carry no propensity. The two
+        # source slates and their propensities are stored in `interleave_teams`.
+        sampled = [False] * len(slate.items)
     rows = [
         {
             "item": item,
@@ -59,6 +63,12 @@ def log_impression(
             slate.items, positions, slate.scores, slate.propensities, sampled, strict=True
         )
     ]
+    swap = slate.swap or {}
+    if swap.get("swapped"):
+        # position-bias intervention: each item keeps the propensity it was drawn with, so the two
+        # that traded places also say where they were drawn
+        i, j = swap["pair"]
+        rows[i]["drawn_position"], rows[j]["drawn_position"] = rows[j]["position"], rows[i]["position"]
     s = state.settings
     keep_pool = s.store_candidates and (
         s.candidate_sample_rate >= 1.0 or random.random() < s.candidate_sample_rate
@@ -73,17 +83,24 @@ def log_impression(
         cart_snapshot=list(cart or []),
         experiment_id=experiment[0] if experiment else None,
         variant=experiment[1] if experiment else None,
+        interleave_teams=slate.interleave,
         policy_id=slate.policy.id,
         policy_version=slate.policy.version,
         requested_policy=slate.requested_policy,
         reward_preset=slate.reward_preset,
         exploration=slate.explore.to_json(),
         rng_seed=slate.rng_seed,
-        context_snapshot={"seed_items": slate.seed_items, "notes": slate.notes, **(extra_context or {})},
+        context_snapshot={
+            "seed_items": slate.seed_items,
+            "notes": slate.notes,
+            **({"position_swap": slate.swap} if slate.swap else {}),
+            **(extra_context or {}),
+        },
         candidates={"ids": slate.pool_ids, "scores": [round(x, 6) for x in slate.pool_scores]}
         if keep_pool
         else None,
         slate=rows,
+        position_randomized=bool(swap.get("designated")),
         fallback_used=slate.fallback_used,
         is_bot=me.is_bot,
         is_internal=me.is_internal,

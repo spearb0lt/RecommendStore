@@ -6,28 +6,32 @@ what was measured, where the build deviated from the plan, and what is still ope
 ## Resume here
 
 Kept current so that a new session can continue without re-reading everything. Last update:
-2026-12-25, about 17:40 local.
+2026-12-25, about 18:40 local.
 
 Running in the background when this was written (a new session must check, they may have died):
 
 | Job | How to check | If it died |
 |---|---|---|
 | Neural training queue: SASRec and GRU4Rec are done; Mult-VAE, LightGCN, SASRec sampled-softmax, SASRec gBCE remain (1 trial each, up to 90 minutes each) | `artifacts/logs/train-neural.log` ends with `TRAIN_NEURAL_DONE`; finished models have `artifacts/eval/test/<name>.json` | `HF_HUB_OFFLINE=1 uv run --no-sync python -m reco train run --models <the missing ones> --trials 1 --max-minutes 90` |
-| API on port 8000, storefront on port 3000 | `curl localhost:8000/healthz`, open `localhost:3000` | `uv run --no-sync python -m reco serve api --port 8000`; `npm run dev -- --port 3000` in `apps/web`. The API must be restarted anyway to pick up the ranker, re-ranker notes, the complement model and new Lab documents |
-| Stage 9 agent (experimentation platform) writing `reco/experiments/`, `configs/experiments.yaml`, `docs/experiments.md`, `tests/**/test_experiments*`, small edits to `services/recs.py` and `engine.py` | `git status`; `uv run --no-sync python -m pytest tests/unit -q -k experiments` | Read what exists, finish it from PLAN.md 9.3 and Stage 9 |
+| API on port 8000, storefront on port 3000 | `curl localhost:8000/healthz`, open `localhost:3000` | `uv run --no-sync python -m reco serve api --port 8000`; `npm run dev -- --port 3000` in `apps/web` |
+| Stage 7 agent (RL R1 to R4, reward presets): `reco/rl/`, `tests/unit/test_rl*`, `docs/rl.md`, `scripts/build_rl_notebooks.py`, notebook 06. Uncommitted until verified | `git status`; `uv run --no-sync pytest tests/unit -q -k rl` | Read what exists, finish it from PLAN.md 8.2, 8.3 and Stage 7. It must not be mounted in `reco/cli.py` until its tests pass |
+| Multi-task ranker agent (model 19): `reco/train/multitask.py`, `reco/rank/multitask*.py`, `tests/unit/test_multitask*`, `docs/multitask-ranker.md`, notebook 07. Uncommitted until verified | `git status` | Finish it from PLAN.md section 7 (model 19) |
 
 Next steps, in order:
 
-1. Done: complement model, evaluation, policy switch, browser check (see Stage 5).
-2. When the neural queue is done: `reco rank prepare` (fits TRAIN-only copies of the missing
+1. When the neural queue is done: `reco rank prepare` (fits TRAIN-only copies of the missing
    sources), `reco rank train` with all sources, add the `for_you_ranked` policy and the neural
    retriever policies to `configs/policies.yaml`, then `reco eval cold-start`, `reco eval ablation`,
    `reco serve export-faiss`, `reco serve export-topk`, `reco eval sync-tracking`,
-   `reco eval leaderboard`. Regenerate the notebooks (`scripts/build_*_notebooks.py`) if library
-   modules changed; `tests/unit/test_notebooks.py` fails when they drift.
-3. Stage 6 leftovers: wire the live policy-selection bandit into `services/recs.py` (steps are in
-   the Stage 6 note), the multi-task ranker, a browser check of the three Lab documents.
-4. Stage 7 (RL R1 to R4, reward presets), Stage 8 (MLOps stack; needs disk space), Stage 11, Stage 12.
+   `reco eval leaderboard`. Rerun the notebook 05 self-test. Regenerate the notebooks
+   (`scripts/build_*_notebooks.py`) if library modules changed; `tests/unit/test_notebooks.py`
+   fails when they drift.
+2. Verify and commit the Stage 7 and multi-task ranker work when the agents report; mount their
+   commands in `reco/cli.py`, register their Lab documents (`DOC_KINDS` in
+   `apps/api/recoapi/routers/lab.py`, `apps/web/src/lib/lab.ts`).
+3. Stage 6 leftover: wire the live policy-selection bandit into `services/recs.py` (steps are in
+   the Stage 6 note; it must respect experiments, which already choose the policy there).
+4. Stage 8 (MLOps stack; needs disk space), Stage 11, Stage 12.
 5. Leftovers listed as "Open" under each stage below (pre-commit config, RecTools cross-check,
    end-to-end browser test, image embeddings, deployment).
 
@@ -50,6 +54,8 @@ Next steps, in order:
 | 13 | LLM choices: default Anthropic model, provider order, OpenRouter model, daily budget, default mode | They decide what your keys are spent on. Current defaults are in `configs/llm.yaml`: mode `off`, 600 requests a day, free tiers first | Any time |
 | 14 | Key variable names for the nine providers without a key | The names I chose are listed in `docs/llm.md`; a key under a different name will not be found | When you add a key |
 | 15 | 76 catalog items have no interaction at all | They can only be reached by content models; keep them or drop them at the next data build | Any time |
+| 16 | Live experiment defaults in `configs/experiments.yaml` | It ships a running A/A test on the home feed (both arms serve the same policy, so no shopper sees a difference) and a position-bias intervention that swaps two adjacent items on 10% of rail impressions. Both are what PLAN 9.3 asks for; set `status: draft` or `enabled: false` if you do not want them on the public site | Before the public launch |
+| 17 | Simulator and bandit choices | Whether the simulated world should leave out the test period; which shop the funnel rates are calibrated on (now a REES46 sample); the traffic floor, discount and surfaces of the live policy-selection bandit | Before the bandit goes live |
 
 ## Decisions log
 
@@ -349,6 +355,13 @@ Built:
 - **Open Bandit Dataset** (real data): loader, data card, and the replay experiment on the public
   10,000-row sample of each campaign.
 - `reco sim`, `reco ope`, `reco bandits` commands; Lab documents `simulator`, `ope`, `bandits`.
+- **Simulator playground** (`/lab/simulator`, `reco/sim/playground.py`,
+  `POST /v1/lab/simulator/run`). Pick up to four policies (three built-in baselines and every
+  retriever model the store serves), a behaviour variant, a request count and a seed. All
+  policies see the same shoppers, pools and random numbers. The page draws cumulative expected
+  clicks and cumulative regret against a ranking by the simulator's true attraction (a reference
+  no real policy can reach), and a table with intervals. The world is loaded from the cached file;
+  a request never fits one. One run at a time (429 otherwise).
 
 Measured (simulated; from the Lab documents):
 
@@ -382,9 +395,66 @@ Deviations and limits:
 - The full Open Bandit Dataset (413 MB by `Content-Length`) was not downloaded; its licence is not
   stated on the data page (unverified).
 
+Checked in the browser: the three Lab documents (charts, tables, "Simulated data" badges, no
+console errors) and a playground run (popular, category, EASE, RP3beta; 3,000 requests; base
+variant). In that run the category baseline earned 0.374 expected clicks per slate of 5, RP3beta
+0.293, EASE 0.292, popular 0.215, the reference 0.488. The category baseline beats the two
+item-item models here, the reverse of the order on real held-out data (Stage 2 and Stage 4).
+The cause has not been investigated; the simulator's assumed taste model is the likely one, so
+this says something about the simulator and nothing about the models.
+
 Open: the policy-selection bandit is not yet live in the API (the hook points are `serve()` in
 `apps/api/recoapi/services/recs.py` for the draw and a periodic job for the reward update; state
-table `bandit_state` exists); the multi-task ranker; a browser check of the three Lab documents.
+table `bandit_state` exists); the multi-task ranker.
+
+### Stage 9: Experimentation platform (2026-12-25)
+
+Built (`reco/experiments/`, `configs/experiments.yaml`, `docs/experiments.md`, API service and
+router, `reco experiments` commands):
+
+- **Assignment and exposure.** A visitor is hashed into a variant (salted, so a restart can
+  re-randomise); the exposure is logged the first time the visitor is actually served. An explicit
+  policy choice in the Lab always wins over an experiment, a holdout share can be kept out, and
+  one experiment runs per surface.
+- **Analysis.** Two-sample test on per-visitor metrics, delta-method variance for ratio metrics,
+  CUPED, a sample-ratio check, and an always-valid (mixture sequential) p-value and interval.
+- **Team-draft interleaving** of two policies into one list, with click credit and a sign test.
+- **Position-bias intervention.** On a share of rail impressions two adjacent items trade places;
+  the examination curve is estimated from those swaps. The scheme is the pair swap of Wang et al.
+  (WSDM 2018); PLAN.md names Joachims et al. (2017), which swaps against a landmark rank. The
+  document says which one is implemented.
+- Lab document `experiments` (four demonstrations on simulated traffic plus a live section) and
+  two read-only endpoints, `GET /v1/lab/experiments` and `/v1/lab/experiments/{id}`.
+
+Measured (simulated traffic with known truth, seed 20261225):
+
+| Demonstration | Result |
+|---|---|
+| A/A, 4,000 experiments of 2,000 visitors per arm | False-positive rate 4.9% (two-sample), 5.2% (CUPED), 5.2% (delta-method CTR); 11.9% when impressions are wrongly treated as independent |
+| Power at 2,000 per arm, 20% lift | 0.73 two-sample, 0.83 CUPED |
+| CUPED variance ratio at correlation 0.45 | 0.772 measured, 0.797 predicted (1 - rho squared) |
+| Peeking, 100 looks | Naive stop-at-first-significant 38.3% false positives; always-valid 1.8%; one final look 5.1% |
+| Price of the always-valid test under a real effect | Power 69% against 91% for the fixed-horizon test at the same size |
+| Interleaving against A/B, true lift 14.2% | 80% power at 758 visitors against 4,471 (5.9 times fewer; 2.3 to 8.9 across simulated worlds) |
+| Sample-ratio check | A 52 / 48 split is flagged 98.7% of the time at 20,000 visitors; false alarms under 0.1% |
+| Examination curve from swaps, 1,000,000 impressions | Largest error 0.018 (0.137 if read from raw click rates) |
+
+Verified: 77 tests of the stage and the full suite (`-m "not train"`) pass, also the integration
+tests against the local Postgres; the Lab page renders (tiles, charts, tables, "Simulated data"
+badge, live section, no console errors); the live endpoint counted the first exposure after the
+API restart.
+
+What consumers of the impression log must know: a swapped impression keeps each item's propensity
+from the position it was drawn at (`drawn_position`), and an interleaved impression carries no
+propensities. Off-policy code reading real logs must undo the swap or drop those rows (about 5%).
+Nothing reads real logs for off-policy estimates yet.
+
+Deviations and limits: the database row of an experiment mirrors the main fields only, the YAML
+is the full definition (no migration was added); the live always-valid p-value is a single look,
+since past looks are not stored (valid, conservative); CUPED for ratio metrics is not implemented;
+the general-variance form of the sequential test and its mixing-scale rule were validated by
+simulation only. Unverified: the sample-ratio threshold (0.0005, from one article), and dropping
+ties in the sign test (common practice, not stated in the papers read).
 
 ### Stage 10: LLM layer (2026-12-25, partly open)
 
@@ -405,4 +475,10 @@ Measured: the LLM re-ranker did not beat the pipeline. On 95 validation users wh
 target, NDCG@10 was 0.239 without it, 0.231 with it, and 0.188 when the candidates were shuffled
 first, so the model mostly follows the order it is shown. It stays a Lab feature, off by default.
 
-Open: the optional persona simulator; the owner decisions in "Needs the user" items 13 and 14.
+Checked in the browser: the mode switch in the Lab (server default, off, light, full); in full
+mode the shopping assistant answered a request with five real products through one
+`search_products` tool call; the inspector shows the explanation of a recommended item above its
+pipeline trace. No console errors.
+
+Open: the optional persona simulator (not built); the assistant prints list markers as plain
+asterisks; the owner decisions in "Needs the user" items 13 and 14.

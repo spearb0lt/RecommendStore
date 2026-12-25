@@ -16,7 +16,7 @@ from reco.serving.policy import SURFACES
 from recoapi import metrics
 from recoapi.deps import Visitor
 from recoapi.models import BundleOffer
-from recoapi.services import commerce, events, llm
+from recoapi.services import commerce, events, experiments, llm
 from recoapi.services.shopper import Shopper, load_shopper
 from recoapi.state import AppState
 
@@ -125,6 +125,11 @@ def serve(
     spec = SURFACES[surface]
     shopper = shopper or load_shopper(db, state, me.user)
     override, preset, trace = lab_choices(me, surface)
+    # Experiments. An explicit policy (the caller's, or a Lab override) always wins, and a request
+    # that is not logged takes no part: both leave `enrolment` empty and the swap off.
+    explicit = policy_id or override
+    enrolment = experiments.enrol(db, state, me, surface) if log and not explicit else None
+    swap = experiments.swap_config(state, surface) if log and not explicit and not trace else None
     shipping_gap = None
     if spec.scope == "shipping_gap":
         shipping_gap = commerce.dollars(commerce.price_cart(db, state, me.user).free_shipping_remaining_cents)
@@ -139,15 +144,19 @@ def serve(
         anchor_item=anchor_item,
         exclude=set(exclude or ()),
         k=(2 if spec.seed == "anchor" else 4) if is_bundle else k,
-        policy_id=policy_id or override,
+        policy_id=explicit or (enrolment.policy_id if enrolment else None),
         reward_preset=preset,
         shipping_gap=shipping_gap,
         trace=trace,
         now_ms=int(datetime.now(UTC).timestamp() * 1000),
+        position_swap=swap,
     )
     llm_mode = llm.mode_of(state, me)
     with llm.scope(llm_mode, shopper):  # lets the LLM re-ranker, if the policy lists it, see mode and history
-        slate = state.engine.recommend(ctx)
+        if enrolment is not None and enrolment.interleave:
+            slate = experiments.interleaved_slate(state, ctx, enrolment)
+        else:
+            slate = state.engine.recommend(ctx)
     _observe(slate)
     offers: list[Offer] = []
     if is_bundle and slate.items:
@@ -168,6 +177,7 @@ def serve(
         events.log_impression(
             db, state, me, slate, page_type=PAGE_OF.get(surface.split("_", 1)[0], "other"), anchor_item=anchor_item, cart=shopper.cart,
             extra_context={"history_len": len(shopper.history), "bundles": [o.bundle_id for o in offers]} if is_bundle else {"history_len": len(shopper.history)},
+            experiment=enrolment.tag if enrolment else None,
         )  # fmt: skip
     out = rec_response(state, slate, offers, llm_mode=llm_mode, anchor_item=anchor_item)
     if is_bundle:
@@ -206,8 +216,11 @@ def serve_listing(
         return [], None
     shopper = load_shopper(db, state, me.user)
     override, preset, _ = lab_choices(me, surface)
+    # experiments: a Lab override wins; otherwise the visitor's variant chooses the policy
+    enrolment = experiments.enrol(db, state, me, surface) if not override else None
+    chosen = override or (enrolment.policy_id if enrolment else None)
     # one order per visitor, filter and day, so going to page 2 does not reshuffle page 1
-    seed = stable_seed(me.id, datetime.now(UTC).date().isoformat(), surface, key, override, preset)
+    seed = stable_seed(me.id, datetime.now(UTC).date().isoformat(), surface, key, chosen, preset)
     ctx = RecContext(
         surface=surface,
         history=shopper.history,
@@ -217,7 +230,7 @@ def serve_listing(
         purchased=shopper.purchased,
         candidates=candidates,
         candidate_prior=prior,
-        policy_id=override,
+        policy_id=chosen,
         reward_preset=preset,
         seed=seed,
         now_ms=int(datetime.now(UTC).timestamp() * 1000),
@@ -244,5 +257,6 @@ def serve_listing(
         positions=list(range(start, start + len(page_ids))),
         sampled=[start + j < head for j in range(len(page_ids))],
         extra_context={"history_len": len(shopper.history), "query": query, "filters": key, "page": page, "total": len(order)},
+        experiment=enrolment.tag if enrolment else None,
     )  # fmt: skip
     return page_ids, {"request_id": slate.request_id, "policy": policy_ref(slate)}

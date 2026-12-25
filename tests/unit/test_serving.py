@@ -185,12 +185,33 @@ def test_no_history_falls_back_and_seeded_rails_hide(tiny_engine):
     )
 
 
+def _order(slate) -> np.ndarray:
+    """Positions in the pool of the items a slate shows, in slate order."""
+    at = {i: n for n, i in enumerate(slate.pool_ids)}
+    return np.array([at[i] for i in slate.items], dtype=np.int64)
+
+
 def test_surface_scopes(tiny_engine, tiny_catalog):
     cat = tiny_catalog
     anchor = 42
     similar = tiny_engine.recommend(RecContext(surface="pdp_similar", anchor_item=anchor, seed=1))
     assert similar.items and anchor not in similar.items
     assert all(cat.cat_l1[i] == cat.cat_l1[anchor] for i in similar.items)
+
+    # substitutes: the anchor's own product type leads, even the items no neighbour model returned;
+    # the type is too small to fill the rail (3 other items), so its category supplies the rest
+    own = [i for i in range(cat.n_items) if cat.cat[i] == cat.cat[anchor] and i != anchor]
+    assert len(own) == 3 and set(similar.pool_ids[:3]) == set(own)
+    assert all(cat.cat[i] != cat.cat[anchor] for i in similar.pool_ids[3:])
+    assert similar.pool_scores == sorted(similar.pool_scores, reverse=True)
+    assert len(set(similar.pool_ids)) == len(similar.pool_ids)
+    assert np.isclose(slate_log_prob(np.array(similar.pool_scores), _order(similar), similar.explore),
+                      float(np.log(similar.propensities).sum()))  # fmt: skip
+    # a type that can fill the rail on its own is the whole pool
+    few = tiny_engine.recommend(RecContext(surface="pdp_similar", anchor_item=anchor, seed=1, k=2))
+    assert len(few.items) == 2 and set(few.pool_ids) <= set(own)
+    traced = tiny_engine.recommend(RecContext(surface="pdp_similar", anchor_item=anchor, seed=1, trace=True))
+    assert any(st["name"] == "same_type_first" for tr in traced.traces for st in tr["stages"])
 
     goes = tiny_engine.recommend(RecContext(surface="atc_goes_with", anchor_item=anchor, seed=1))
     assert goes.items and all(cat.cat[i] != cat.cat[anchor] for i in goes.items)

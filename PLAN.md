@@ -988,7 +988,7 @@ Durations are my estimates for part-time work and will move **[D]**. Stages over
 - [x] OPE estimators (section 9.2), each unit-tested against known truth in the simulator.
 - [ ] B1 to B5 (section 8.2); Open Bandit Dataset experiments.
 - [ ] Multi-task ranker trained on REES46 (benchmark) and on simulated logs (store).
-- [ ] Lab: OPE view, simulator playground.
+- [x] Lab: OPE view, simulator playground.
 
 **Exit:** a figure showing each estimator recovering the true policy value with intervals; regret curves for the bandits; the policy-selection bandit running live.
 
@@ -1016,20 +1016,20 @@ Durations are my estimates for part-time work and will move **[D]**. Stages over
 
 ### Stage 9: Experimentation platform (about 1.5 weeks; can run alongside Stage 6)
 
-- [ ] Bucketing, exposure logging, A/B analysis with sample-ratio check, CUPED and sequential testing.
-- [ ] Team-draft interleaving.
-- [ ] Simulated A/A, power curves, peeking demonstration.
-- [ ] Position-bias randomisation and the examination curve.
-- [ ] Lab: experiments view.
+- [x] Bucketing, exposure logging, A/B analysis with sample-ratio check, CUPED and sequential testing.
+- [x] Team-draft interleaving.
+- [x] Simulated A/A, power curves, peeking demonstration.
+- [x] Position-bias randomisation and the examination curve.
+- [x] Lab: experiments view.
 
 **Exit:** the four demonstrations in section 9.3 as reproducible figures.
 
 ### Stage 10: LLM layer (about 2 weeks)
 
 - [x] Provider interface; verify a free-tier default.
-- [ ] `light`: explanations and bundle naming, with caching and graceful fallback.
-- [ ] `full`: assistant with tool calls, LLM re-ranker (evaluated on the harness), optional persona simulator.
-- [ ] Mode switch in the Lab; prompt-injection tests on product text.
+- [x] `light`: explanations and bundle naming, with caching and graceful fallback.
+- [x] `full`: assistant with tool calls, LLM re-ranker (evaluated on the harness), optional persona simulator.
+- [x] Mode switch in the Lab; prompt-injection tests on product text.
 
 **Exit:** all three modes selectable; `off` makes zero LLM calls (asserted by a test).
 

@@ -162,5 +162,6 @@ NOTES: dict[str, str] = {
     "calibrate": "category mix calibrated to the history",
     "exposure_cap": "cap on the share of exposure given to the most popular items",
     "business_rules": "merchandising rules: brand limit and price ceiling",
+    "same_type_first": "substitutes lead: the same product type before the rest of its category",
     "llm": "language-model re-rank of the top candidates (only in full LLM mode)",
 }
