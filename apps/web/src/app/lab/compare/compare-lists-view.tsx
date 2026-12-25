@@ -188,7 +188,7 @@ function Results({ data, k }: { data: CompareResponse; k: number }) {
         {metricNames.length === 0 ? (
           <p className="mt-3 text-ink-3">The API returned no per-list metrics for this comparison.</p>
         ) : (
-          <div className="mt-5 overflow-x-auto rounded-2xl ring-1 ring-hairline">
+          <div className="relative mt-5 overflow-x-auto rounded-2xl ring-1 ring-hairline">
             <table className="w-full min-w-96 text-sm">
               <thead>
                 <tr className="border-b border-hairline text-left text-xs text-ink-3">

@@ -162,7 +162,7 @@ function TableBlock({ block }: { block: Json }) {
   return (
     <figure className="min-w-0">
       {title ? <figcaption className="mb-3 text-base font-semibold tracking-tight text-ink">{title}</figcaption> : null}
-      <div className="overflow-x-auto rounded-tile bg-surface px-5 py-2 sm:px-6" tabIndex={0} role="region" aria-label={title ?? "Table"}>
+      <div className="relative overflow-x-auto rounded-tile bg-surface px-5 py-2 sm:px-6" tabIndex={0} role="region" aria-label={title ?? "Table"}>
         <table className="w-full text-sm">
           <thead>
             <tr className="border-b border-hairline">

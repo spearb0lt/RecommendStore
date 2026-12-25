@@ -222,8 +222,14 @@ export function AssistantView() {
                   <p className="mt-1 text-sm text-ink-2">Try one of these, or write your own request below.</p>
                   <ul className="mt-4 flex flex-wrap gap-2">
                     {STARTERS.map((starter) => (
-                      <li key={starter}>
-                        <Button variant="outline" size="sm" className="bg-bg" disabled={busy} onClick={() => send(starter)}>
+                      <li key={starter} className="max-w-full">
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="h-auto min-h-9 max-w-full shrink bg-bg py-1.5 text-left whitespace-normal pointer-coarse:h-auto pointer-coarse:min-h-11"
+                          disabled={busy}
+                          onClick={() => send(starter)}
+                        >
                           {starter}
                         </Button>
                       </li>

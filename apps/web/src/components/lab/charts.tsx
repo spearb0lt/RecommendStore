@@ -141,7 +141,7 @@ function ChartFrame({
       <div className="viz-root w-full" style={{ height }} role="img" aria-label={description}>
         {children}
       </div>
-      <div id={tableId} hidden={!showTable} className="mt-4 max-h-80 overflow-auto rounded-control bg-bg ring-1 ring-hairline">
+      <div id={tableId} hidden={!showTable} className="relative mt-4 max-h-80 overflow-auto rounded-control bg-bg ring-1 ring-hairline">
         {showTable ? (
           <table className="w-full text-left text-xs">
             <caption className="sr-only">{description}</caption>

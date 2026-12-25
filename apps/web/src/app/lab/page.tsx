@@ -32,7 +32,7 @@ export default function LabOverviewPage() {
     <div>
       <header className="max-w-3xl">
         <p className="text-sm font-medium text-ink-3">The Lab</p>
-        <h1 className="mt-3 text-4xl md:text-5xl">See how the recommendations are made.</h1>
+        <h1 className="mt-3 text-3xl wrap-break-word sm:text-4xl md:text-5xl">See how the recommendations are made.</h1>
         <p className="mt-5 text-lg text-ink-2">
           The storefront is the demo; this is the working. Switch the policy behind any recommendation surface, change
           the reward it optimises, shop as someone else, and read the evaluation that decides which model is worth

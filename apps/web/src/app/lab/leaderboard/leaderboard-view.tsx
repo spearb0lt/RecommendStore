@@ -122,7 +122,7 @@ function Table({ board, slice, family }: { board: Leaderboard; slice: string; fa
   }
 
   return (
-    <div className="mt-6 overflow-x-auto rounded-2xl ring-1 ring-hairline">
+    <div className="relative mt-6 overflow-x-auto rounded-2xl ring-1 ring-hairline">
       <table className="w-full text-sm">
         <caption className="sr-only">
           Offline metrics per model. Each metric is shown as its value followed by a confidence interval in square

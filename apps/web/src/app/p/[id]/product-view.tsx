@@ -183,12 +183,13 @@ function ProductDetail({ item, rec }: { item: ItemDetail; rec: RecContext | null
         </ol>
       </nav>
 
-      <div className="mt-6 grid gap-8 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] lg:gap-16">
-        <div className="lg:sticky lg:top-[calc(var(--header-h,4rem)+1.5rem)] lg:self-start">
+      {/* grid-cols-1 and min-w-0: without them the single column grows to the width of the thumbnail strip on a phone */}
+      <div className="mt-6 grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] lg:gap-16">
+        <div className="min-w-0 lg:sticky lg:top-[calc(var(--header-h,4rem)+1.5rem)] lg:self-start">
           <Gallery key={item.id} item={item} />
         </div>
 
-        <div className="flex flex-col gap-7">
+        <div className="flex min-w-0 flex-col gap-7">
           <div>
             <div className="flex flex-wrap items-center gap-2">
               <p className="text-sm text-ink-3">{item.brand}</p>

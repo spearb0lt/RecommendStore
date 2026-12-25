@@ -532,3 +532,21 @@ features, re-ranker and preset names, what the API actually uses (Valkey is star
 Not re-verified line by line: the one-sentence summaries of each package. The parts still in
 progress are marked. Open: the README in its final form (it needs the final result tables), model cards as
 documents, the demo video, the accessibility and performance pass, the clean-clone run.
+
+Phone-width pass (2026-12-25 evening). Method: each page loaded in a same-origin frame 390 px
+wide inside the running site (Chrome would not resize its window), measuring the document's
+scroll width against its visible width; 28 pages at 390 px, then nine at 340 px (a 320 px
+viewport, the smallest phones). Found and fixed, all verified at zero sideways scroll afterwards:
+
+| Page | Sideways scroll before | Cause | Fix |
+|---|---|---|---|
+| Product page | 80 px | A grid with no column below `lg` grows to its content | One explicit `minmax(0, 1fr)` column, `min-w-0` on both halves |
+| `/lab/llm` | 409 px | Same grid cause in the Lab layout, plus a visually hidden header label escaping the table's scroll box | Explicit column in the Lab layout; table scroll boxes are now the containing block (also leaderboard, compare, document tables, chart data tables) |
+| `/lab/assistant` | 38 px | Starter prompts could not wrap | They wrap now |
+| `/lab` | 48 px | The heading's longest word was wider than the screen | Smaller heading on phones, long words may break |
+| Every page at 320 px | 17 px | Header icon row too wide | The Lab switch shows its icon only below 360 px (it keeps its accessible name) |
+
+Also checked by hand in the browser the same evening: search, a department listing, wishlist,
+compare, checkout with the demo wallet through to the order page, and the light theme on the home
+page, a product page and a Lab document. Not done: a real phone or a touch device, Lighthouse, an
+automated visual-regression run, a screen reader pass.

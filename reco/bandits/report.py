@@ -122,7 +122,7 @@ def build(
             "settings. The bandit assigns every request to one arm; the reward is the request's clicks per slot. "
             "Regret is counted against the best single policy. Every arm keeps at least 5% of traffic, so regret "
             "never stops growing: that floor is the price of logs that can still evaluate the other arms. "
-            "This is the code that will run on the live site (reco/bandits/live.py), driven by simulated shoppers.",
+            "This is the code that runs on the live site (reco/bandits/live.py), driven here by simulated shoppers.",
             [
                 ld.cards(
                     [

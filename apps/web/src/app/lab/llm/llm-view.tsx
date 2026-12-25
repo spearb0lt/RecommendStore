@@ -144,7 +144,7 @@ function Providers({ status }: { status: LlmStatus }) {
               : "A test sends one tiny prompt and counts against today's budget."}
         </p>
       </div>
-      <div className="mt-5 overflow-x-auto rounded-2xl ring-1 ring-hairline">
+      <div className="relative mt-5 overflow-x-auto rounded-2xl ring-1 ring-hairline">
         <table className="w-full min-w-[52rem] text-sm">
           <thead>
             <tr className="border-b border-hairline text-left text-xs text-ink-3">

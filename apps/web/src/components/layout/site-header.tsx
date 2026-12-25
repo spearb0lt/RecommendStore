@@ -90,7 +90,8 @@ function LabToggle({ className }: { className?: string }) {
       )}
     >
       <FlaskConical className="size-[18px]" aria-hidden="true" />
-      <span>Lab</span>
+      {/* On the narrowest phones (320 px) the row has no room for the word; the switch keeps its name. */}
+      <span className="max-[359px]:hidden">Lab</span>
       <span
         aria-hidden="true"
         className={cn(
