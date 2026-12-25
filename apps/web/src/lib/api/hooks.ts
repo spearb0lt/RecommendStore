@@ -162,6 +162,17 @@ export function useSelectPersona() {
   });
 }
 
+/** The visitor's own event log, for the account page. Always refetched: every click changes it. */
+export function useHistory() {
+  const ready = useApiReady();
+  return useQuery({
+    queryKey: qk.history,
+    queryFn: ({ signal }) => api.getHistory({ signal }),
+    enabled: ready,
+    staleTime: 0,
+  });
+}
+
 export function useResetHistory() {
   const queryClient = useQueryClient();
   return useMutation({

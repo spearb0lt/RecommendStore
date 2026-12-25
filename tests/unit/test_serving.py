@@ -177,12 +177,44 @@ def test_no_history_falls_back_and_seeded_rails_hide(tiny_engine):
     knn = tiny_engine.recommend(RecContext(surface="home_for_you", policy_id="itemknn", seed=1, trace=True))
     assert len(knn.items) == 12 and knn.fallback_used  # a history-only model has nothing to say
     assert all(any(s["note"] and "fallback" in s["note"] for s in t["stages"]) for t in knn.traces)
-    for surface in ("pdp_similar", "home_because_viewed", "cart_complete", "wishlist_more", "order_next"):
+    for surface in (
+        "pdp_similar",
+        "home_because_viewed",
+        "cart_complete",
+        "wishlist_more",
+        "wishlist_cheaper",
+        "order_next",
+    ):
         assert tiny_engine.recommend(RecContext(surface=surface)).items == []
     assert (
         tiny_engine.recommend(RecContext(surface="cart_shipping_filler", cart=[1], shipping_gap=0.0)).items
         == []
     )
+
+
+def test_cheaper_alternatives_are_the_same_type_and_clearly_cheaper(tiny_engine):
+    cat = tiny_engine.catalog
+
+    def cheaper_than(i: int) -> np.ndarray:
+        return (cat.cat == cat.cat[i]) & (cat.price > 0) & (cat.price <= cat.price[i] * 0.9)
+
+    saved = next(i for i in range(cat.n_items) if cheaper_than(i).sum() >= 3)
+    slate = tiny_engine.recommend(RecContext(surface="wishlist_cheaper", wishlist=[saved], seed=3))
+    assert slate.items and saved not in slate.items
+    assert all(cheaper_than(saved)[i] for i in slate.items)
+    assert len(slate.items) == min(
+        12, int(cheaper_than(saved).sum())
+    )  # the fallback fills from the same pool
+
+    # two saved items: each alternative undercuts at least one of them, within that item's own type
+    other = next(i for i in range(cat.n_items) if cat.cat[i] != cat.cat[saved] and cheaper_than(i).sum() >= 1)
+    both = tiny_engine.recommend(RecContext(surface="wishlist_cheaper", wishlist=[saved, other], seed=3))
+    assert all(cheaper_than(saved)[i] or cheaper_than(other)[i] for i in both.items)
+
+    # the cheapest item of its type has no cheaper alternative, so the rail hides
+    same = np.flatnonzero(cat.cat == cat.cat[saved])
+    lowest = int(same[np.argmin(cat.price[same])])
+    assert tiny_engine.recommend(RecContext(surface="wishlist_cheaper", wishlist=[lowest])).items == []
 
 
 def _order(slate) -> np.ndarray:

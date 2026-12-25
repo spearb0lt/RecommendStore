@@ -442,6 +442,13 @@ def test_wishlist_round_trip_and_rail(api):
     assert ok(api.get("/v1/session"))["wishlist_count"] == 1
     more = ok(api.get("/v1/recommendations", params={"surface": "wishlist_more"}))
     assert more["items"] and 82 not in [r["item"]["id"] for r in more["items"]]
+    saved = ok(api.get("/v1/items/82"))
+    cheaper = ok(api.get("/v1/recommendations", params={"surface": "wishlist_cheaper"}))
+    assert cheaper["title"] == "Cheaper alternatives"
+    assert all(
+        r["item"]["category_id"] == saved["category_id"] and r["item"]["price"] <= saved["price"] * 0.9
+        for r in cheaper["items"]
+    )
     assert ok(api.delete("/v1/wishlist/82"))["items"] == []
     ok(api.post("/v1/wishlist", json={"item_id": 99999}), 404)
 
@@ -468,6 +475,39 @@ def test_reset_history_deletes_the_visitors_trail(api, db):
     assert s["cart_count"] == 0 and s["wishlist_count"] == 0
     assert db.scalar(select(func.count()).select_from(Outcome)) == 0
     assert db.scalar(select(func.count()).select_from(Impression)) == 0
+
+
+def test_history_lists_what_the_store_holds_and_reset_empties_it(api):
+    empty = {"since": None, "recommendations_shown": 0, "events": {}, "recent_events": [], "recent_shown": []}
+    assert ok(api.get("/v1/session/history")) == empty
+    rail = ok(api.get("/v1/recommendations", params={"surface": "home_trending"}))
+    first = rail["items"][0]["item"]["id"]
+    seen = {"type": "seen", "item_id": first, "request_id": rail["request_id"], "position": 0}
+    ok(api.post("/v1/events", json={"events": [seen]}), 202)
+    click(api, first, rail["request_id"], 0)
+    ok(api.post("/v1/cart/lines", json={"item_id": 3}))
+
+    h = ok(api.get("/v1/session/history"))
+    assert h["since"] is not None and h["recommendations_shown"] == 1
+    assert h["events"] == {"seen": 1, "click": 1, "add_to_cart": 1}
+    # newest first; an item scrolling into view is counted but not listed
+    assert [e["type"] for e in h["recent_events"]] == ["add_to_cart", "click"]
+    added, clicked = h["recent_events"]
+    assert clicked["item"]["id"] == first and clicked["from_rail"] == "Trending now"
+    assert added["item"]["id"] == 3 and added["from_rail"] is None
+    (shown,) = h["recent_shown"]
+    assert shown["surface"] == "home_trending" and shown["title"] == "Trending now"
+    assert shown["items"] == len(rail["items"])
+    assert (shown["policy_id"], shown["policy_name"]) == (rail["policy"]["id"], rail["policy"]["name"])
+
+    mine = api.cookies.get_dict() if hasattr(api.cookies, "get_dict") else dict(api.cookies)
+    api.cookies.clear()  # somebody else: none of it is theirs
+    assert ok(api.get("/v1/session/history")) == empty
+    api.cookies.clear()
+    for name, value in mine.items():
+        api.cookies.set(name, value)
+    ok(api.post("/v1/session/reset-history"))
+    assert ok(api.get("/v1/session/history")) == empty
 
 
 # ------------------------------------------------------------------ lab and ops

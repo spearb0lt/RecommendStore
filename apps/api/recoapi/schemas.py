@@ -29,6 +29,7 @@ Surface = Literal[
     "cart_bundles",  # 11 bundle offers for the cart
     "checkout_addons",  # 12 last-minute add-ons
     "wishlist_more",  # 13 more like your saved items
+    "wishlist_cheaper",  # 13b the same kind of product for less
     "order_next",  # 14 next you might need
     "search_rerank",  # 15 personalised search ordering
     "empty_state",  # 16 empty cart / zero results / 404
@@ -186,6 +187,32 @@ class Session(Model):
     cart_count: int
     wishlist_count: int
     llm_mode: LlmMode  # the mode in effect for this session
+
+
+class HistoryEvent(Model):
+    ts: datetime
+    type: EventType
+    item: ItemCard | None  # None when the product has left the catalog
+    from_rail: str | None = None  # the rail it came from, when it came from a recommendation
+
+
+class HistoryShown(Model):
+    ts: datetime
+    surface: str
+    title: str
+    policy_id: str
+    policy_name: str
+    items: int
+
+
+class History(Model):
+    """What the store holds about this visitor's activity: the log that "reset my history" deletes."""
+
+    since: datetime | None
+    recommendations_shown: int  # recommendation lists served to this visitor
+    events: dict[str, int]  # logged actions, counted by type
+    recent_events: list[HistoryEvent]  # newest first; "seen" and "dwell" rows are counted, not listed
+    recent_shown: list[HistoryShown]  # newest first
 
 
 class SignUp(Model):

@@ -17,6 +17,7 @@ import type {
   DepartmentOut,
   EventBatch,
   Health,
+  History,
   HomeResponse,
   ItemDetail,
   ItemFilters,
@@ -178,6 +179,7 @@ export const getPersonas = (o?: Signal) => request<Persona[]>("/personas", o);
 export const selectPersona = (body: PersonaSelect) =>
   request<Session>("/session/persona", { method: "POST", body });
 export const resetHistory = () => request<Session>("/session/reset-history", { method: "POST" });
+export const getHistory = (o?: Signal) => request<History>("/session/history", o);
 
 // ----------------------------------------------------------------------------------------------
 // catalog and search

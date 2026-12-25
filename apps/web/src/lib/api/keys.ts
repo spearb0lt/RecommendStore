@@ -7,6 +7,7 @@ import type { CompareParams, ItemFilters, RecParams, SearchParams, Split } from 
  */
 export const qk = {
   session: ["session"] as const,
+  history: ["history"] as const,
   personas: ["personas"] as const,
   departments: ["departments"] as const,
   categories: (dept?: string) => ["categories", dept ?? null] as const,

@@ -23,7 +23,7 @@ export function readRecContext(params: { get(name: string): string | null }): Re
   return { requestId, position };
 }
 
-/** Plain-language names for the 16 surfaces, used in the Lab controls. */
+/** Plain-language names for the surfaces, used in the Lab controls. */
 export const SURFACE_LABELS: Record<Surface, string> = {
   home_for_you: "Home: picked for you",
   home_because_viewed: "Home: because you viewed",
@@ -38,6 +38,7 @@ export const SURFACE_LABELS: Record<Surface, string> = {
   cart_bundles: "Cart: bundle offers",
   checkout_addons: "Checkout: add-ons",
   wishlist_more: "Wishlist: more like saved",
+  wishlist_cheaper: "Wishlist: cheaper alternatives",
   order_next: "Order: next you might need",
   search_rerank: "Search: re-ranking",
   empty_state: "Empty states",

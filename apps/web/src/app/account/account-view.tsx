@@ -6,6 +6,7 @@ import { errorMessage, useSelectPersona, useSession, useSignIn, useSignOut, useS
 import type { Session, UserKind } from "@/lib/api/types";
 import { useRecent } from "@/lib/store/recent";
 import { toast } from "@/lib/store/ui";
+import { HistoryPanel } from "@/components/account/history-panel";
 import { ResetHistoryButton } from "@/components/account/reset-history";
 import { PageHeader } from "@/components/layout/page-header";
 import { ErrorState, LoadingStatus } from "@/components/states/states";
@@ -280,7 +281,8 @@ export function AccountView() {
                 </Link>
                 .
               </p>
-              <div className="mt-5">
+              <HistoryPanel />
+              <div className="mt-6">
                 <ResetHistoryButton />
               </div>
             </section>

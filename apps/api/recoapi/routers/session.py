@@ -7,6 +7,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException, Response
 from sqlalchemy import delete, func, select
 
+from reco.serving.policy import SURFACES
 from recoapi import schemas as S
 from recoapi import security
 from recoapi.deps import (
@@ -125,6 +126,96 @@ def select_persona(body: S.PersonaSelect, me: Me, db: Db, state: State):
     me.user.persona_id = body.persona_id
     db.flush()
     return session_out(db, state, me.user)
+
+
+# Rows that say an item scrolled into view or how long a page stayed open: counted, never listed.
+PASSIVE_EVENTS = ("seen", "dwell")
+HISTORY_EVENTS = 50
+HISTORY_SHOWN = 20
+
+
+@router.get("/session/history", response_model=S.History)
+def history(me: Me, db: Db, state: State):
+    """What the store holds about this visitor: counts, the latest actions, the latest lists shown."""
+    counts = dict(
+        db.execute(
+            select(Outcome.event_type, func.count())
+            .where(Outcome.visitor_id == me.id)
+            .group_by(Outcome.event_type)
+        ).all()
+    )
+    shown_total = db.scalar(
+        select(func.count()).select_from(Impression).where(Impression.visitor_id == me.id)
+    )
+    first = [
+        ts
+        for ts in (
+            db.scalar(select(func.min(Outcome.ts)).where(Outcome.visitor_id == me.id)),
+            db.scalar(select(func.min(Impression.ts)).where(Impression.visitor_id == me.id)),
+        )
+        if ts is not None
+    ]
+    rows = db.scalars(
+        select(Outcome)
+        .where(Outcome.visitor_id == me.id, Outcome.event_type.not_in(PASSIVE_EVENTS))
+        .order_by(Outcome.ts.desc(), Outcome.id.desc())
+        .limit(HISTORY_EVENTS)
+    ).all()
+    request_ids = {r.request_id for r in rows if r.request_id}
+    surface_of = (
+        dict(
+            db.execute(
+                select(Impression.request_id, Impression.surface).where(
+                    Impression.visitor_id == me.id, Impression.request_id.in_(request_ids)
+                )
+            ).all()
+        )
+        if request_ids
+        else {}
+    )
+    shown = db.execute(
+        select(Impression.ts, Impression.surface, Impression.policy_id, Impression.slate)
+        .where(Impression.visitor_id == me.id)
+        .order_by(Impression.ts.desc())
+        .limit(HISTORY_SHOWN)
+    ).all()
+
+    def title(surface: str | None) -> str | None:
+        if surface is None:
+            return None
+        spec = SURFACES.get(surface)
+        return spec.title if spec else surface
+
+    def policy_name(policy_id: str) -> str:
+        spec = state.engine.book.get(policy_id)
+        return spec.name if spec else policy_id
+
+    catalog = state.catalog
+    return {
+        "since": min(first) if first else None,
+        "recommendations_shown": shown_total or 0,
+        "events": {str(k): int(v) for k, v in counts.items()},
+        "recent_events": [
+            {
+                "ts": r.ts,
+                "type": r.event_type,
+                "item": catalog.card(r.item_id) if catalog.valid(r.item_id) else None,
+                "from_rail": title(surface_of.get(r.request_id)) if r.request_id else None,
+            }
+            for r in rows
+        ],
+        "recent_shown": [
+            {
+                "ts": ts,
+                "surface": surface,
+                "title": title(surface) or surface,
+                "policy_id": policy_id,
+                "policy_name": policy_name(policy_id),
+                "items": len(slate or []),
+            }
+            for ts, surface, policy_id, slate in shown
+        ],
+    }
 
 
 @router.post("/session/reset-history", response_model=S.Session)

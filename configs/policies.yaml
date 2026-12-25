@@ -188,6 +188,7 @@ surfaces:
   cart_bundles: complements
   checkout_addons: complements
   wishlist_more: similar
+  wishlist_cheaper: similar
   order_next: next_item
   search_rerank: for_you
   empty_state: trending

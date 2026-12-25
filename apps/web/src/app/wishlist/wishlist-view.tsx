@@ -51,6 +51,12 @@ export function WishlistView() {
               context={wishlistSignature(wishlist.data)}
               wrapperClassName="mt-16 md:mt-24"
             />
+            {/* The other half of surface 13: the same kind of product for less. Hidden when there is none. */}
+            <SurfaceRail
+              params={{ surface: "wishlist_cheaper", k: 12 }}
+              context={wishlistSignature(wishlist.data)}
+              wrapperClassName="mt-16 md:mt-24"
+            />
           </>
         )}
       </div>

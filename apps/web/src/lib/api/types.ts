@@ -22,6 +22,7 @@ export const SURFACES = [
   "cart_bundles",
   "checkout_addons",
   "wishlist_more",
+  "wishlist_cheaper",
   "order_next",
   "search_rerank",
   "empty_state",
@@ -174,6 +175,38 @@ export interface LabState {
   reward_preset: RewardPreset | null;
   /** null means the server default. */
   llm_mode: LlmMode | null;
+}
+
+/** One logged action, as `GET /v1/session/history` lists it. */
+export interface HistoryEvent {
+  ts: string;
+  type: EventType;
+  /** Null when the product has left the catalog. */
+  item: ItemCard | null;
+  /** The rail it came from, when it came from a recommendation. */
+  from_rail: string | null;
+}
+
+/** One recommendation list that was served to this visitor. */
+export interface HistoryShown {
+  ts: string;
+  surface: string;
+  title: string;
+  policy_id: string;
+  policy_name: string;
+  items: number;
+}
+
+/** What the store holds about this visitor's activity: the log that "reset my history" deletes. */
+export interface History {
+  since: string | null;
+  recommendations_shown: number;
+  /** Logged actions, counted by type. */
+  events: Partial<Record<EventType, number>>;
+  /** Newest first. "seen" and "dwell" rows are counted, not listed. */
+  recent_events: HistoryEvent[];
+  /** Newest first. */
+  recent_shown: HistoryShown[];
 }
 
 export interface Session {

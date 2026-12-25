@@ -46,7 +46,7 @@ end in `recoapi.services.recs.serve`, which builds a context and calls `reco.ser
    the store (views, cart, wishlist, orders), or the history of a dataset persona chosen in the Lab.
    A model never sees a user id, only a list of item indices, so a new visitor, a persona and an
    offline test user all go through the same code.
-2. **Which policy.** A surface (one of sixteen: home rails, product-page rails, cart, checkout,
+2. **Which policy.** A surface (one of seventeen: home rails, product-page rails, cart, checkout,
    listings, search) has a default policy in `configs/policies.yaml`. In order of precedence it can
    be replaced by: an explicit choice in the Lab; a running experiment (`configs/experiments.yaml`);
    the policy-selection bandit (`configs/bandits.yaml`). Crawlers always get the default.

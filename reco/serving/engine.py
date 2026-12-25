@@ -32,6 +32,7 @@ from reco.serving.policy import SURFACES, PolicyBook, PolicySpec, SurfaceSpec
 MAX_SEED = 50
 FREE_SHIPPING_CENTS = 3500
 CHEAP_ADDON_MAX = 15.0
+CHEAPER_MAX_RATIO = 0.9  # a "cheaper alternative" costs at most this share of the saved item's price
 
 
 @dataclass
@@ -222,6 +223,17 @@ class Engine:
             m &= (cat.price >= gap) & (cat.price <= max(gap * 1.6, gap + 8.0))
         elif spec.scope == "cheap":
             m &= cat.price <= CHEAP_ADDON_MAX
+        elif spec.scope == "cheaper":
+            # the same product type as one of the seeds, and clearly below that seed's own price
+            alt = np.zeros(cat.n_items, dtype=bool)
+            for s in seed:
+                if cat.price[s] > 0:
+                    alt |= (
+                        (cat.cat == cat.cat[s])
+                        & (cat.price > 0)
+                        & (cat.price <= cat.price[s] * CHEAPER_MAX_RATIO)
+                    )
+            m &= alt
         drop = set(ctx.exclude) | set(ctx.cart) | set(ctx.purchased)
         if ctx.anchor_item is not None:
             drop.add(int(ctx.anchor_item))

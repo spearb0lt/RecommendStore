@@ -20,7 +20,9 @@ from reco import config
 from reco.explore.sampler import ExploreConfig
 
 Seed = Literal["history", "last_viewed", "anchor", "cart", "wishlist", "purchased", "none"]
-Scope = Literal["all", "same_l1", "substitute", "complement", "new", "shipping_gap", "cheap", "given"]
+Scope = Literal[
+    "all", "same_l1", "substitute", "complement", "new", "shipping_gap", "cheap", "cheaper", "given"
+]
 
 
 @dataclass(frozen=True)
@@ -68,7 +70,8 @@ class SurfaceSpec:
 # Listings and search results are expected to look ordered, so they explore less than a rail does.
 _GENTLE = ExploreConfig(temperature=0.5, epsilon=0.01, pool=200, pool_per_slot=4.0)
 
-# The sixteen surfaces of PLAN.md section 4.2. `default_policy` can be overridden in configs/policies.yaml.
+# The sixteen surfaces of PLAN.md section 4.2, plus `wishlist_cheaper`: the second half of surface 13
+# ("substitutes and cheaper alternatives") as a rail of its own. `default_policy` can be overridden in configs/policies.yaml.
 SURFACES: dict[str, SurfaceSpec] = {
     s.id: s
     for s in (
@@ -136,6 +139,16 @@ SURFACES: dict[str, SurfaceSpec] = {
             "wishlist",
             "all",
             "similar",
+            needs_seed=True,
+            exclude_history=True,
+        ),
+        SurfaceSpec(
+            "wishlist_cheaper",
+            "Cheaper alternatives",
+            "wishlist",
+            "cheaper",
+            "similar",
+            subtitle="The same kind of product as something you saved, at least 10% below its price.",
             needs_seed=True,
             exclude_history=True,
         ),

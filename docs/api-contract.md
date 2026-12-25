@@ -15,6 +15,7 @@ sends the cookie. Errors are `{"detail": "..."}` with a 4xx or 5xx status.
 | POST | `/v1/session/signout` | | *Session* | Returns a fresh anonymous session |
 | GET | `/v1/personas` | | `Persona[]` | Curated dataset users to "shop as" |
 | POST | `/v1/session/persona` | *PersonaSelect* | *Session* | `null` returns to the visitor's own identity |
+| GET | `/v1/session/history` | | *History* | What is logged for this visitor: counts by event type, the latest 50 actions (not `seen` or `dwell`) with the rail each came from, the latest 20 recommendation lists with their policy |
 | POST | `/v1/session/reset-history` | | *Session* | Deletes this visitor's events, cart and wishlist |
 
 ## Catalog and search
@@ -42,7 +43,7 @@ them back in events.
 
 Surfaces: `home_for_you, home_because_viewed, home_trending, home_new, listing_recommended,
 pdp_similar, pdp_bundle, atc_goes_with, cart_complete, cart_shipping_filler, cart_bundles,
-checkout_addons, wishlist_more, order_next, search_rerank, empty_state`.
+checkout_addons, wishlist_more, wishlist_cheaper, order_next, search_rerank, empty_state`.
 
 `pdp_bundle` and `cart_bundles` fill `bundles`; the others fill `items`. A rail with zero items must
 not be rendered. `RecItem.trace` is present only when the session's Lab inspector is on.
