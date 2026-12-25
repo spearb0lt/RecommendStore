@@ -1068,7 +1068,14 @@ Durations are my estimates for part-time work and will move **[D]**. Stages over
 - [ ] Architecture document, component map, decision log, model and data cards.
 - [ ] Demo video with captions and a preview GIF, as in your other repositories.
 - [ ] Accessibility and performance pass; visual regression baseline.
+  - [x] Contrast: every design-token pair the components combine meets WCAG AA in both themes (`tests/unit/test_design_contrast.py`, in CI).
+  - [x] Automated accessibility rules: axe-core WCAG A and AA on 13 pages, both themes, desktop and phone, with no violation; keyboard and reduced-motion tests. In CI on the demo store.
+  - [x] Visual regression: baselines for six pages on the demo catalog, Windows and Linux; compared in CI.
+  - [ ] Lighthouse gate of 90: accessibility is 100 on home, listing and product; desktop performance 97 to 100; mobile performance measured at 61 to 89 on a machine that was training, below the gate. Measure again on a quiet machine, then profile the listing page.
+  - [ ] A screen-reader pass (not done).
 - [ ] Final reproducibility run from a clean clone on a second machine or Colab.
+  - [x] The store starts from a clean clone on a made-up catalog (`reco serve demo`, `docs/demo.md`); CI does exactly that for the browser tests.
+  - [ ] The full pipeline (data, training, evaluation) from a clean clone on a second machine or Colab.
 - [ ] Portfolio entry and a write-up.
 
 **Exit:** the success criteria in section 1 are all met and checked off.
