@@ -121,6 +121,12 @@ Next image optimiser is off) with `loading="lazy"`, `decoding="async"` and
 `referrerPolicy="no-referrer"`, inside a reserved square so nothing shifts. A dead link becomes a
 neutral placeholder.
 
+The first four tiles of a grid load their photo at once (they are on screen when a listing
+opens); the rest are lazy. On a product page the web server asks the API for the product's title
+and main photo (`GET /v1/items/{id}/summary`, which takes no visitor) and puts a
+`<link rel="preload">` for the photo in the HTML, so the browser fetches it while the scripts load
+instead of after them. `NEXT_PUBLIC_IMAGE_ORIGIN`, when set, adds a preconnect to the photo host.
+
 ## Charts
 
 Lab charts (`components/lab/charts.tsx`) use Recharts with a fixed eight-colour categorical

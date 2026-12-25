@@ -74,6 +74,16 @@ class ItemImage(Model):
     hires: str
 
 
+class ItemSummary(Model):
+    """What a page shell needs before anyone is identified: a title and the main photo."""
+
+    id: int
+    title: str
+    brand: str
+    dept_name: str
+    image: str | None  # the photo the product page shows first (high resolution when there is one)
+
+
 class ItemDetail(ItemCard):
     images: list[ItemImage]
     features: list[str]

@@ -7,7 +7,7 @@ import hashlib
 from typing import Annotated, Any
 
 import numpy as np
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from sqlalchemy import func, select
 
 from reco.serving.catalog import Filters
@@ -159,6 +159,37 @@ def item_detail(item_id: int, me: Me, db: Db, state: State):
             "rating_histogram": {str(k): int(v) for k, v in (row.rating_histogram or {}).items()},
         }
     return {**card, **extra, "in_wishlist": in_wishlist, "cart_quantity": line.quantity if line else 0}
+
+
+def _main_photo(row: Item | None, card: dict[str, Any]) -> str | None:
+    """The photo the product page opens on: the first gallery image, high resolution if it has one."""
+    if row is not None:
+        images = row.images or [{"large": row.image_large, "hires": row.image_hires}]
+        if images:
+            return images[0].get("hires") or images[0].get("large") or card["image"] or None
+    return card["image"] or None
+
+
+@router.get("/items/{item_id}/summary", response_model=S.ItemSummary)
+def item_summary(item_id: int, response: Response, db: Db, state: State):
+    """Title and main photo of a product, for the page shell the web server renders.
+
+    It takes no visitor and creates none: the web server calls it while it builds the page, before
+    the browser has a session, to name the page and to tell the browser which photo to fetch first.
+    The answer is the same for everyone, so it may be cached.
+    """
+    cat = state.catalog
+    if not cat.valid(item_id):
+        raise HTTPException(404, "This product does not exist.")
+    card = cat.card(item_id)
+    response.headers["cache-control"] = "public, max-age=300"
+    return {
+        "id": card["id"],
+        "title": card["title"],
+        "brand": card["brand"],
+        "dept_name": card["dept_name"],
+        "image": _main_photo(db.get(Item, item_id), card),
+    }
 
 
 @router.get("/items/{item_id}/reviews", response_model=S.ReviewPage)

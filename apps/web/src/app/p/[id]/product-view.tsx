@@ -34,7 +34,7 @@ function Gallery({ item }: { item: ItemDetail }) {
   return (
     <div className="flex flex-col gap-3 md:gap-4">
       <div className="rounded-tile bg-surface p-5 sm:p-10">
-        <ProductImage src={current.hires || current.large} alt={item.title} eager />
+        <ProductImage src={current.hires || current.large} alt={item.title} priority />
       </div>
       {images.length > 1 ? (
         <ul aria-label="Product photos" className="no-scrollbar relative flex gap-2 overflow-x-auto p-0.5 md:gap-3">
@@ -236,8 +236,10 @@ function ProductDetail({ item, rec }: { item: ItemDetail; rec: RecContext | null
 }
 
 export function ProductFallback() {
+  // At least a screen tall: the footer then starts below the fold, and the product arriving
+  // pushes it further down out of sight instead of visibly moving it (a layout shift).
   return (
-    <div className="container-page pt-6 md:pt-10">
+    <div className="container-page min-h-dvh pt-6 md:pt-10">
       <LoadingStatus label="Loading product" />
       <Skeleton className="h-4 w-56" />
       <div className="mt-6 grid gap-8 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] lg:gap-16">

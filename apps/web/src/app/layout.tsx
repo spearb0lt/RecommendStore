@@ -32,6 +32,11 @@ export const viewport: Viewport = {
   ],
 };
 
+/** Origin of the catalog's product photos, for a preconnect hint. Unset for the demo catalog. */
+const IMAGE_ORIGIN = /^https:\/\/[a-z0-9.-]+$/i.test(process.env.NEXT_PUBLIC_IMAGE_ORIGIN ?? "")
+  ? process.env.NEXT_PUBLIC_IMAGE_ORIGIN
+  : null;
+
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
@@ -43,6 +48,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       <head>
         {/* Stamps the stored theme on <html> before first paint: no flash of the wrong theme. */}
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
+        {/* Product photos come from another host; opening the connection early saves a round of
+            handshakes before the first photo. Set only where the catalog has such a host. */}
+        {IMAGE_ORIGIN ? <link rel="preconnect" href={IMAGE_ORIGIN} /> : null}
       </head>
       <body className="flex min-h-dvh flex-col">
         <Providers>

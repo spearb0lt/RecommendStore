@@ -6,14 +6,14 @@ what was measured, where the build deviated from the plan, and what is still ope
 ## Resume here
 
 Kept current so that a new session can continue without re-reading everything. Last update:
-2026-12-25, about 21:30 local.
+2026-12-25, about 22:00 local.
 
 Running in the background when this was written (a new session must check, they may have died):
 
 | Job | How to check | If it died |
 |---|---|---|
 | Neural training queue: SASRec, GRU4Rec, Mult-VAE, LightGCN and SASRec sampled-softmax are done (test NDCG@10 0.0124 for the last); SASRec gBCE is training (1 trial, up to 90 minutes) | `artifacts/logs/train-neural.log` ends with `TRAIN_NEURAL_DONE`; finished models have `artifacts/eval/test/<name>.json` | `HF_HUB_OFFLINE=1 uv run --no-sync python -m reco train run --models <the missing ones> --trials 1 --max-minutes 90` |
-| Demo store on port 8010 and a production build of the storefront on port 3010 (only for trying demo mode; safe to stop) | `curl localhost:8010/healthz` says `synthetic` | `uv run --no-sync python -m reco serve demo --port 8010`; `API_URL=http://localhost:8010 npm run build && npx next start --port 3010` in `apps/web` |
+| Demo store API on port 8010, and a production build of the storefront on port 3010 pointed at the real API (used for Lighthouse; both safe to stop) | `curl localhost:8010/healthz` says `synthetic`; `curl localhost:3010/api/healthz` | `uv run --no-sync python -m reco serve demo --port 8010`; `API_URL=http://localhost:8000 npm run build && npx next start --port 3010` in `apps/web` |
 | API on port 8000, storefront on port 3000 | `curl localhost:8000/healthz`, open `localhost:3000` | `uv run --no-sync python -m reco serve api --port 8000`; `npm run dev -- --port 3000` in `apps/web` |
 | RL runs still owed at laptop scale (see the Stage 7 note): started one at a time after the commit, log `artifacts/logs/rl-owed.log` | the log ends with `RL_OWED_DONE`; `reco rl report` rewrites the two Lab documents | rerun the commands under "What is still owed" in `docs/rl.md`, one at a time; they continue from `artifacts/rl/cells/` |
 
@@ -41,7 +41,8 @@ Next steps, in order:
    regenerated Lab documents, bring the tables and the "Not run" statements in `docs/rl.md` up to
    date, tick only the Stage 7 sub-items the new results cover.
 4. Stage 8 remainder (containers; needs disk space), Stage 11, Stage 12.
-5. Leftovers listed as "Open" under each stage below (RecTools cross-check, image embeddings,
+5. Lighthouse again on a quiet machine (no training, no RL run): `npx lighthouse@13.9.1 http://localhost:3010/d/electronics` and the home and product pages, mobile and desktop; then profile the listing page's blocking time if it is still above 300 ms.
+6. Leftovers listed as "Open" under each stage below (RecTools cross-check, image embeddings,
    Lighthouse, visual regression, deployment). The contrast gate is done (Stage 12 note). The
    pre-commit git hook is installed again.
 
@@ -861,6 +862,45 @@ catalog; `docs/demo.md` describes it and says what it is not (a result).
   pages tried had a bundle offer and a new visitor gets home-page bundle deals. (4) A probe of 720
   requests from one visitor hit the per-visitor rate limit (600 a minute) and looked like missing
   bundles; nothing was wrong with the store.
-- Open: the CI job itself has not run yet when this note was written (it is checked after the
-  push; see the next note if it needed changes). A clean-clone run on a second machine is still
-  the Stage 12 item and stays unticked.
+- CI: the first run of the `e2e` job passed 59 of 60; the keyboard test read a focus style in the
+  same frame as the key press and saw the start of a 0.01 ms transition (never seen locally). The
+  test now waits two painted frames before reading. The next run (`21e6fe6`) is green on all four
+  jobs. Demo mode was also run from a fresh clone in a scratch folder with no `data/` and no
+  `artifacts/` (same virtual environment): it served home rails, bundles, search and a cart, and
+  wrote nothing into the clone.
+- Open: a clean-clone run on a second machine is still the Stage 12 item and stays unticked.
+
+Lighthouse (2026-12-25, about 22:00; Lighthouse 13.9.1, production build of the storefront against
+the real catalog). The machine was training on the GPU and running the RL studies on about half
+its CPU threads throughout, and the mobile profile throttles the CPU four times on top, so the
+performance scores are pessimistic and vary between runs; they are to be measured again on a quiet
+machine. Accessibility and best practices do not depend on load.
+
+| Page | Profile | Performance | Accessibility | Best practices | LCP | TBT | CLS |
+|---|---|---|---|---|---|---|---|
+| Home | mobile | 87 to 89 (2 runs) | 100 | 100 | 0.8 s | 460 to 510 ms | 0 |
+| Listing | mobile | 61 to 71 (3 runs) | 100 | 100 | 3.0 to 3.9 s | 640 to 1,660 ms | 0.006 |
+| Product | mobile | 85 and 87 (2 runs, after the fixes) | 100 | 100 | 3.3 s | 240 to 330 ms | 0 |
+| Home | desktop | 100 | 100 | 100 | 0.2 s | 20 ms | 0 |
+| Listing | desktop | 100 | 100 | 100 | 0.8 s | 10 ms | 0.001 |
+| Product | desktop | 97 to 99 | 100 | 100 | 1.0 s | 0 to 100 ms | 0 |
+
+The plan's gate is 90 or more for performance and accessibility on these three pages.
+Accessibility meets it everywhere; performance meets it on desktop and not yet on mobile, so the
+Stage 12 line stays unticked. What the runs found and what was done:
+
+| Finding | Before | Fix | After |
+|---|---|---|---|
+| Listing: heading levels skipped from the page title to the tiles | accessibility 98 | a level-2 heading for the grid (also on the wishlist) | 100 |
+| Product: the footer moved when the product arrived | CLS 0.088 (desktop) | the loading state is a screen tall, so the footer starts below the fold | 0 |
+| Product: the main photo was requested only after scripts, session and product had loaded | mobile LCP 4.1 to 4.2 s, performance 64 to 79 | a visitor-free `GET /v1/items/{id}/summary`; the web server puts a `<link rel="preload">` for the photo in the HTML, and the product's name in the page title | LCP 3.3 s, performance 85 to 87 |
+| Listing: first-row photos were lazy | load delay about 0.9 s | the first four tiles of a grid load at once | not separable from the load noise yet |
+| Photo host needs a fresh connection | | optional `NEXT_PUBLIC_IMAGE_ORIGIN` adds a preconnect | |
+
+Left as they are, with reasons: SEO scores 63 because the site sends `noindex, nofollow` on
+purpose (a research demo over a dataset-derived catalog should not be indexed); the product page
+shows 91 only because its metadata now streams into the body, where the audit does not look, and
+the tag is still sent. Photos are about 500 px wide for tiles shown at 170 to 260 px: the image
+host has no documented resizing interface, so no smaller variant is requested. Mobile blocking
+time on the listing page (24 tiles and the filter bar hydrating) is the main remaining cost and
+has not been profiled on a quiet machine.

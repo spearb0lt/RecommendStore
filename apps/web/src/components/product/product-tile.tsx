@@ -29,6 +29,8 @@ export interface ProductTileProps {
   confirmAdd?: boolean;
   /** Called when the tile link is followed (for example to close a drawer). */
   onNavigate?: () => void;
+  /** Load the photo at once: for the tiles that are on screen when a listing opens. */
+  eager?: boolean;
   className?: string;
 }
 
@@ -45,6 +47,7 @@ export function ProductTile({
   showCompare,
   confirmAdd = true,
   onNavigate,
+  eager,
   className,
 }: ProductTileProps) {
   const ref = useRef<HTMLElement>(null);
@@ -66,6 +69,7 @@ export function ProductTile({
         <ProductImage
           src={item.image}
           alt=""
+          eager={eager}
           imgClassName="transition-transform duration-200 ease-out group-hover:scale-[1.03]"
         />
         {item.is_new ? (

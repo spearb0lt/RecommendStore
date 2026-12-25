@@ -302,6 +302,8 @@ export function ListingView({ scope }: { scope: ListingScope }) {
               aria-busy={query.isPlaceholderData}
               className={cn("transition-opacity duration-150 ease-out", query.isPlaceholderData && "opacity-60")}
             >
+              {/* The tiles are level-3 headings; this gives them a level-2 parent under the page title. */}
+              <h2 className="sr-only">Products</h2>
               <ProductGrid
                 items={data.items}
                 label={title}

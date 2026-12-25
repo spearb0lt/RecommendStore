@@ -13,6 +13,7 @@ export function ProductGrid({
   showCompare,
   className,
   label,
+  eagerCount = 4,
 }: {
   items: ItemCard[];
   /** Attribution per tile, when the ordering came from a recommender. */
@@ -20,12 +21,17 @@ export function ProductGrid({
   showCompare?: boolean;
   className?: string;
   label?: string;
+  /**
+   * How many leading tiles load their photo at once. A lazy photo waits for layout before it is
+   * requested, which delays the largest picture of a listing; the first row is always on screen.
+   */
+  eagerCount?: number;
 }) {
   return (
     <ul className={cn("product-grid", className)} aria-label={label}>
       {items.map((item, index) => (
         <li key={item.id} className="min-w-0">
-          <ProductTile item={item} rec={recFor?.(item, index) ?? null} showCompare={showCompare} />
+          <ProductTile item={item} rec={recFor?.(item, index) ?? null} showCompare={showCompare} eager={index < eagerCount} />
         </li>
       ))}
     </ul>

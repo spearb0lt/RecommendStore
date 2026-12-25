@@ -26,6 +26,7 @@ sends the cookie. Errors are `{"detail": "..."}` with a 4xx or 5xx status.
 | GET | `/v1/categories` | `dept` (optional) | `CategoryNode[]` (tree) |
 | GET | `/v1/items` | `dept, category_id, brand (repeatable), min_price, max_price, min_rating, sort, page, page_size, facets (bool)` | *ItemPage* |
 | GET | `/v1/items/{id}` | | *ItemDetail* (404 if unknown) |
+| GET | `/v1/items/{id}/summary` | | *ItemSummary*: `id, title, brand, dept_name, image` (the product page's first photo). Takes no visitor and sets no cookie; `cache-control: public, max-age=300`. Called by the web server for the page title and the photo preload. |
 | GET | `/v1/items/{id}/reviews` | `page, page_size` | *ReviewPage* |
 | GET | `/v1/search` | `q` plus the same filters as `/v1/items` | *ItemPage* |
 | GET | `/v1/search/suggest` | `q` | *SuggestResponse* |

@@ -44,6 +44,7 @@ export function WishlistView() {
           </>
         ) : (
           <>
+            <h2 className="sr-only">Saved products</h2>
             <ProductGrid items={items} label="Saved items" showCompare />
             {/* Surface 13: more like the saved items. */}
             <SurfaceRail

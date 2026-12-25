@@ -18,6 +18,7 @@ export function ProductImage({
   className,
   imgClassName,
   eager,
+  priority,
 }: {
   src: string | null | undefined;
   alt: string;
@@ -25,6 +26,8 @@ export function ProductImage({
   imgClassName?: string;
   /** Load immediately (for the main product photo above the fold). */
   eager?: boolean;
+  /** Ask the browser to fetch this one first: the single largest picture of the page. */
+  priority?: boolean;
 }) {
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
   const failed = !src || failedSrc === src;
@@ -43,7 +46,8 @@ export function ProductImage({
         <img
           src={src}
           alt={alt}
-          loading={eager ? "eager" : "lazy"}
+          loading={eager || priority ? "eager" : "lazy"}
+          fetchPriority={priority ? "high" : undefined}
           decoding="async"
           referrerPolicy="no-referrer"
           draggable={false}

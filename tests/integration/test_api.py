@@ -134,6 +134,20 @@ def test_departments_categories_and_item_detail(api):
     assert item["in_wishlist"] is False and item["cart_quantity"] == 0
     ok(api.get("/v1/items/99999"), 404)
     reviews = ok(api.get("/v1/items/12/reviews"))
+    # the summary is for the web server: same first photo as the detail, no visitor, cacheable
+    fresh = type(api)(api.app, headers={"user-agent": "pytest-web-server"})
+    summary = fresh.get("/v1/items/12/summary")
+    assert summary.status_code == 200 and "set-cookie" not in summary.headers
+    assert summary.headers["cache-control"] == "public, max-age=300"
+    first = item["images"][0]
+    assert summary.json() == {
+        "id": 12,
+        "title": item["title"],
+        "brand": item["brand"],
+        "dept_name": item["dept_name"],
+        "image": first["hires"] or first["large"],
+    }
+    assert fresh.get("/v1/items/99999/summary").status_code == 404
     assert reviews["reviews"] == [] and reviews["note"]
 
 
