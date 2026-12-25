@@ -1,0 +1,23 @@
+# Run once after cloning:  uv run pre-commit install
+# Run by hand:             uv run pre-commit run --all-files
+#
+# The hooks are local, so they use the versions pinned in uv.lock and need no network.
+repos:
+  - repo: local
+    hooks:
+      - id: no-data-no-secrets
+        name: no data, weights or secrets
+        entry: uv run --no-sync python scripts/check_staged.py
+        language: system
+      - id: ruff-check
+        name: ruff check
+        entry: uv run --no-sync ruff check --force-exclude
+        language: system
+        types_or: [python, pyi]
+        require_serial: true
+      - id: ruff-format
+        name: ruff format
+        entry: uv run --no-sync ruff format --check --force-exclude
+        language: system
+        types_or: [python, pyi]
+        require_serial: true

@@ -48,6 +48,7 @@ dev = [
     "hypothesis>=6.120",
     "ruff>=0.8",
     "nbformat>=5.11.1",
+    "pre-commit>=4.7",
 ]
 train = [
     "torch>=2.12,<2.15",

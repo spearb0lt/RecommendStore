@@ -919,7 +919,7 @@ Durations are my estimates for part-time work and will move **[D]**. Stages over
 ### Stage 0: Foundations (about 1 week)
 
 - [ ] Initialise the git repository, licence, README skeleton, branch protection.
-- [ ] Monorepo scaffold; Python 3.12 pinned with uv; Ruff, pre-commit, pytest; Node toolchain; ESLint and TypeScript strict mode.
+- [x] Monorepo scaffold; Python 3.12 pinned with uv; Ruff, pre-commit, pytest; Node toolchain; ESLint and TypeScript strict mode.
 - [ ] Docker Desktop running; `.wslconfig` memory limits set; `core` Compose profile with Postgres and Valkey.
 - [x] CI workflow that lints and tests both sides.
 - [ ] Confirm the accent colour (store name is RecommendStore).

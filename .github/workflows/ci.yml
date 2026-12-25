@@ -38,6 +38,8 @@ jobs:
         run: |
           PGPASSWORD=reco psql -h localhost -p 5433 -U reco -d reco_test \
             -c "CREATE EXTENSION IF NOT EXISTS pg_trgm; CREATE EXTENSION IF NOT EXISTS unaccent;"
+      - name: No data, weights or secrets in the tree
+        run: git ls-files -z | xargs -0 uv run python scripts/check_staged.py
       - name: Lint
         run: |
           uv run ruff check .

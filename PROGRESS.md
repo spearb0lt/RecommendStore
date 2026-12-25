@@ -96,6 +96,15 @@ all three jobs (web lint/typecheck/build, Python lint/unit/integration, CPU-torc
 Open: pre-commit hooks; branch protection and `.wslconfig` (both listed under "Needs the user");
 accent colour confirmation.
 
+Added later (2026-12-25): `.pre-commit-config.yaml` with three local hooks (they use the versions in
+`uv.lock` and need no network): ruff check, ruff format, and `scripts/check_staged.py`, a guard
+that refuses data, embedding and weight files, anything under `data/` or `artifacts/`, secrets
+files, strings shaped like provider keys (the value is never printed) and any file that names the
+location of a keys file. CI runs the same guard over every tracked file. Verified: 7 tests, the
+hooks pass on the tree, and the git hook is installed in this clone (`uv run pre-commit install`
+is needed once after cloning). Still open in Stage 0: branch protection, `.wslconfig` and the
+accent colour, all three the owner's.
+
 ### Stage 1: Data (2026-12-25, partly open)
 
 Built: `reco/data` streams the eight department files over HTTP, filters them and writes
