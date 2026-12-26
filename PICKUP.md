@@ -2,7 +2,7 @@
 
 Written for a new session (any model) that has none of the previous conversation. Read this file
 top to bottom, then `CLAUDE.md` (rules, commands, machine limits), then the "Resume here" section
-of `PROGRESS.md`. `PLAN.md` section 16 is the checklist. Last update: 2026-12-26, 09:10 local.
+of `PROGRESS.md`. `PLAN.md` section 16 is the checklist. Last update: 2026-12-26, 09:12 local.
 
 This file is rewritten whenever the state changes. If it disagrees with the working tree, trust
 `git status`, the logs it names and the files on disk, and correct this file.
@@ -51,11 +51,13 @@ that created it. A new session creates it again (tool `CronCreate`, loaded throu
 
 ## 4. State of the repository
 
-- Public repository `spearb0lt/RecommendStore`, branch `main`. Last pushed commits: `1d2f088`
-  (constrained policy learning write-up, technical report, README) and `febc6fc` (HSTU code).
-  CI was green on both.
-- **The working tree has uncommitted work** (section 5). Nothing of it is lost if the session
-  ends, but none of it is pushed. `git status --short` shows it.
+- Public repository `spearb0lt/RecommendStore`, branch `main`. Last pushed commits: `54b5c64`
+  (HSTU results and write-up, the search among a part of the catalog, the new-item evaluation
+  change, README rows, model cards, notebooks, both model configs, the HSTU plan tick) and
+  `f42bb98` (this file). CI on `54b5c64` had not been checked when this was written
+  (`gh run list --limit 3`); `1d2f088` before them was green.
+- **Uncommitted in the working tree: `docs/semantic-ids.md` and `docs/report.md` only** (both
+  wait for step 2 and 3 of section 5). `git status --short` shows it.
 - Servers: none running (API and web dev server were stopped at 08:42). Docker Desktop runs the
   `core` profile only (Postgres, Valkey).
 - Background job at 09:10: `reco eval cold-start` for all models (section 5, step 1).
@@ -65,7 +67,7 @@ that created it. A new session creates it again (tool `CronCreate`, loaded throu
 Both models are trained, evaluated and saved. What is left is one evaluation rerun, the write-ups
 and the commit.
 
-### What is already done and on disk (uncommitted)
+### What is already done (committed in `54b5c64` unless marked)
 
 | File | What changed |
 |---|---|
@@ -75,13 +77,13 @@ and the commit.
 | `reco/eval/cards.py` | card notes for `semantic_ids`, serving note for family `generative` |
 | `tests/unit/test_semantic_ids.py`, `tests/unit/test_coldstart.py` | tests for all of the above (26 pass: `uv run --no-sync pytest -q tests/unit/test_semantic_ids.py tests/unit/test_coldstart.py`) |
 | `docs/hstu.md` | sections 4 (results) and 5 (limits), final |
-| `docs/semantic-ids.md` | section 4 rewritten with test rows; **still contains the literal token `NEWITEM_BLOCK`** (step 2); section 5 limits |
-| `docs/report.md` | rows for `hstu` and `semantic_ids` in section 4, HSTU bullet, section 17 line; **section 12 still has the interim text** ("still being computed") |
+| `docs/semantic-ids.md` (**uncommitted**) | section 4 rewritten with test rows; **still contains the literal token `NEWITEM_BLOCK`** (step 2); section 5 limits |
+| `docs/report.md` (**uncommitted**) | rows for `hstu` and `semantic_ids` in section 4, HSTU bullet, section 17 line; **section 12 still has the interim text** ("still being computed") |
 | `README.md` | two rows in the results table, "All 23 models" |
 | `docs/model-cards.md` | regenerated, 23 models |
 | `docs/architecture.md` | link to the report, HSTU in the models row |
 | `notebooks/README.md`, notebooks 04, 05, 06 | measured times; notebooks rebuilt because they embed the changed library files |
-| `PROGRESS.md` | HSTU note under Stage 11 (final) |
+| `PROGRESS.md`, `PLAN.md` | HSTU note under Stage 11 (final), "Resume here" rewritten, HSTU ticked with its real scope |
 | `configs/models/hstu.yaml`, `configs/models/semantic_ids.yaml` | new, to be committed |
 
 Ruff was clean on `reco` and `tests` after these edits.
@@ -163,15 +165,14 @@ interaction-only models 0.00%; `category_affinity` 8.4%; `ltr` 0.93%; `random` 6
    table if its numbers changed. Rewrite "Resume here" (it still lists both training runs as
    running).
 5. **`PLAN.md` section 16**: tick "Semantic IDs and generative retrieval (TIGER)" (resolve its
-   `[U]` licence note as above), "HSTU" (write the real scope into the line: the layer at SASRec's
-   size on the laptop, not the paper's scale on Colab), "A technical report or blog series"
+   `[U]` licence note as above; "HSTU" is already ticked), "A technical report or blog series"
    (`docs/report.md`), and in Stage 12 "README in your established style ..." and "Architecture
    document, component map, decision log, model and data cards" (all exist: README sections,
    `docs/architecture.md` sections 3 and 5, `docs/model-cards.md`, `docs/data-card.md`).
 6. **Checks, commit, push**: `uv run --no-sync ruff check . && uv run --no-sync ruff format --check .`;
    `uv run --no-sync pytest -q -m "not train" tests/unit` (the notebook tests fail if a notebook was
    not rebuilt after a library edit: `uv run --no-sync python scripts/build_train_notebooks.py` and
-   `scripts/build_rl_notebooks.py`); commit everything in the table plus `PICKUP.md`; push; check CI
+   `scripts/build_rl_notebooks.py`); commit the two documents, the regenerated cards, `PROGRESS.md`, `PLAN.md` and `PICKUP.md`; push; check CI
    with `gh run list --limit 3`.
 7. **Browser check of the Lab's cold-start page** (`/lab/docs/cold_start`): start
    `uv run --no-sync python -m reco serve api --port 8000` and `npm run dev -- --port 3000` in
