@@ -1,6 +1,9 @@
 # RecommendStore: working notes for Claude
 
 Read this first in every session. `PLAN.md` is the agreed plan; `PROGRESS.md` is the build log.
+`PICKUP.md` is the handover: the exact state of the work in flight and the next steps, written so
+that a new session continues without the old conversation. Read it second, and rewrite it
+whenever the state changes (a job starts or ends, a step is finished, before a long wait).
 
 ## What this is
 
