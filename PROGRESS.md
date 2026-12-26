@@ -6,7 +6,7 @@ what was measured, where the build deviated from the plan, and what is still ope
 ## Resume here
 
 Kept current so that a new session can continue without re-reading everything. Last update:
-2026-12-26, about 09:10 local. **`PICKUP.md` in the project root is the detailed handover** (work in
+2026-12-26, about 09:55 local. **`PICKUP.md` in the project root is the detailed handover** (work in
 flight, uncommitted files, exact commands); this section is the summary.
 
 Both Stage 11 training runs finished on 2026-12-26: the semantic-ID retriever at 08:08
@@ -16,15 +16,10 @@ Both models are saved under `artifacts/models/` and serve as Lab policies (check
 
 HSTU is finished, written up (`docs/hstu.md`, note under Stage 11) and ticked.
 
-Semantic IDs: trained, evaluated, decoder converted (`reco train upgrade-semantic`), measured
-through the engine. Left: the cold-start rerun that searches among new items
-(`artifacts/logs/coldstart-all-2.log`, then the recomputation described in `PICKUP.md` section 5),
-the new-item block of `docs/semantic-ids.md`, section 12 of `docs/report.md`, the dated note and
-the PLAN tick.
+Semantic IDs are finished, written up (`docs/semantic-ids.md`, note under Stage 11) and ticked.
+The technical report (`docs/report.md`) has both models and is ticked. No job is running.
 
 Constrained policy learning (Stage 11) is finished, written up and ticked (note under Stage 11).
-The technical report is `docs/report.md`; its PLAN line is ticked when the semantic-ID and HSTU
-rows are in it.
 
 The evaluation queue finished at 02:03 (`EVAL_QUEUE_DONE`): ablation, FAISS and top-K exports,
 tracking sync, leaderboard, cards and gate report exited 0. **Its cold-start step failed after 77
@@ -98,8 +93,7 @@ Next steps, in order:
 6. Serving image: built, checked and measured locally (`docs/deploy.md`). What is left needs the
    owner's accounts ("Needs the user" item 21).
 7. Stage 11 (done: learned position-bias model, off-policy evaluation at catalog scale,
-   constrained policy learning, HSTU; being written up: the semantic-ID retriever; the technical
-   report is ticked with it), Stage 12,
+   constrained policy learning, HSTU, the semantic-ID retriever, the technical report), Stage 12,
    and the leftovers listed as "Open" under each stage (RecTools cross-check,
    image embeddings, Lighthouse on a quiet machine, deployment, the scheduled refresh job, which
    needs a live deployment).
@@ -638,6 +632,10 @@ random order gives recall@10 of 0.0030 and recall@50 of 0.0152):
 | `category_affinity` | content | 0.0023 | 0.0034 | 0.0042 | 0.0044 | 0.0183 | 0.0676 |
 | `popular` | baseline | 0.0043 | 0.0043 | 0.0043 | 0.0043 | 0.0028 | 0.0112 |
 | `random` | baseline | 0.0003 | 0.0002 | 0.0001 | 0.0001 | 0.0024 | 0.0147 |
+
+Added later the same day (Stage 11 notes): rows for `hstu` and `semantic_ids`, and for every model
+the share of its own top 50 that is new items. The figures above did not change when all models
+were scored again; the current table is the Lab's cold-start page (`artifacts/lab/cold_start.json`).
 
 Read:
 
@@ -1250,10 +1248,45 @@ items 13 and 14.
 
 ### Stage 11: Research extras (started 2026-12-26, open-ended)
 
-**Semantic IDs and generative retrieval.** Code, tests, notebook 05 and the policy `semantic_ids`
-(local profile only; the Lab lists it as "Not loaded on this deployment" until the model is saved)
-are in. The first training run was still going when this was written; results go to
-`docs/semantic-ids.md` section 4 and here. Not ticked.
+**Semantic IDs and generative retrieval (2026-12-26, real data).** A TIGER-style retriever
+(Rajput et al., NeurIPS 2023): residual k-means turns each product's text vector into three codes
+of 256 values plus a collision code, an encoder-decoder (four layers each, width 128) writes the
+next item's codes, and serving is a beam search restricted to tuples that exist, in NumPy and ONNX
+Runtime. `reco/models/semantic.py`, `reco/train/semantic.py`, model and policy `semantic_ids`
+(local profile), notebook 05, `docs/semantic-ids.md`. Written from the two papers; Snap's GRID
+repository is licensed for non-commercial research only (read 2026-12-26) and nothing of it is in
+the repository, which settles the plan line's open licence question.
+
+- Run: `reco train run --models semantic_ids --trials 1 --max-minutes 60`, 5 h 21 min on the
+  laptop (65 min of training, 7 epochs, stopped by the budget while still improving; 60 min refit;
+  93 and 101 min for the two evaluations with the first decoder).
+- Against the zoo, test period, 50,000 users: NDCG@10 0.0072 [0.0068, 0.0077], Recall@10 0.0125,
+  Coverage@10 0.038. SASRec 0.0127, RP3beta 0.0081, text neighbours on the same vectors 0.0043.
+  Well below SASRec, level with the classical retrievers, far above its own content vectors.
+- New shoppers, NDCG@10 after 1, 2, 3, 5 events: 0.0110, 0.0135, 0.0158, 0.0189 (SASRec 0.0164 to
+  0.0309).
+- **New items.** The first evaluation put the model at the random level (recall@10 0.0056) and was
+  wrong: it ranked the new items by `score()`, which for this model holds 100 beams and minus
+  infinity elsewhere, and new items are 0.009% of its top 50. `Recommender.score_among(batch,
+  items)` now exists (default: columns of `score`); the semantic-ID model overrides it with a beam
+  search that may write only those items' tuples (`CodeIndex.restricted_to`), and
+  `new_item_recall` calls it. Searched among the 3,298 new items, 20,000 users: recall@10 0.0706,
+  recall@50 0.137, second to the two-tower model (0.0776, 0.157) and ahead of `ltr` (0.0672) and
+  `text_emb` (0.0528). No interval is computed for that table; the first three are not separated.
+- The cold-start table has a new column for every model, the share of its own top 50 that is new
+  items (only items scored above the row's median count, so the filler of a sparse model's list is
+  not counted). All models were scored again for it.
+- Decoder: the beams of a history now share the encoder's output. 4.7 times faster on the final
+  model (116 ms to 25 ms a history at 100 beams), same items at the same ranks in 99.98% of slots.
+  `reco train upgrade-semantic` converts a model exported before the change and refuses to finish
+  unless the new graph reproduces the old one.
+- Through the engine: p50 35 ms, p95 45 ms, 324 MB resident, 100 of 100 slates served by the policy.
+  Seen in a browser on `/lab/compare` next to `hstu` (08:41).
+- Deviations: residual k-means in place of the paper's RQ-VAE; the project's 384-dimension text
+  vectors in place of Sentence-T5; no user token; one trial, one seed, a one-hour budget.
+- Open: no rail calls the search among new items, so the store shows no new item through this
+  model; a longer run; four code levels (44,545 distinct tuples against 37,867); the model is not a
+  source of the learned ranker and not in the live profile.
 
 **HSTU layers in the sequence-model harness (2026-12-26, real data).** `reco/train/sequential.py`
 has the HSTU block of Zhai et al. (ICML 2024, arXiv 2402.17152 v3, equations 1 to 3, read from the

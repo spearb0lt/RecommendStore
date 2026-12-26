@@ -61,6 +61,13 @@ log-probabilities; `score()` gives those items their log-probability and every o
 infinity, which is how the learned ranker treats items outside its candidates. With no history the
 model returns nothing and the pipeline falls back, like the other sequence models.
 
+**Searching a part of the catalog.** `CodeIndex.restricted_to(items)` keeps the codebooks and
+marks only the tuples of `items` as valid; a beam search over it returns those items and nothing
+else, with the probabilities the model gives them (not rescaled to the part). The history is still
+written with every item's codes. `SemanticIDModel.score_among(batch, items)` is that search. It
+exists because of the new-item result in section 4: the plain search almost never reaches a new
+item, so its scores cannot say how the model orders them.
+
 **The beams of a history share its memory.** The decoder takes the prefixes of all beams of a
 history together (`prefix [B, A, P]`: A beams, the P positions written so far). Self-attention runs
 with each prefix as a row; cross-attention runs with the A x P positions of a history as one
@@ -78,6 +85,11 @@ No PyTorch on the serving path: NumPy and ONNX Runtime.
   as the catalog returns the same order and the same log-probabilities as scoring every item one by
   one (`tests/unit/test_semantic_ids.py`). A narrow beam returns distinct real items with their true
   log-probabilities; a beam wider than the catalog is padded, not invented.
+- **The search among a part is exact in the same sense.** With a beam as wide as the part it
+  returns exactly those items in the order of their true log-probabilities, also where a narrow
+  search over everything holds none of them. The new-item evaluation is tested with a stand-in
+  model whose list over the whole catalog holds old items only: it is searched among the new items
+  for the recall and over everything for the share of its own top 50 (`tests/unit/test_coldstart.py`).
 - **The IDs.** k-means recovers planted clusters and leaves no cluster empty; each residual level
   leaves less variance than the one before, and the reported share equals the reconstruction error;
   the same seed gives the same IDs; the collision code makes every tuple unique.
@@ -87,46 +99,132 @@ No PyTorch on the serving path: NumPy and ONNX Runtime.
 
 ## 4. Results
 
-**Incomplete: the validation row and the decoder's speed are measured; the test row and the
-new-item recall are not yet.** First training run on the store's data, 2026-12-26, laptop GPU:
-`reco train run --models semantic_ids --trials 1 --max-minutes 60` (one trial at the default
-settings; the 60-minute budget stopped it after 7 epochs).
+First training run on the store's data, 2026-12-26, laptop GPU:
+`reco train run --models semantic_ids --trials 1 --max-minutes 60`. One trial at the default
+settings; the 60-minute budget stopped it after 7 epochs.
 
 **The IDs it trains on.** 37,867 distinct tuples for 48,000 items after three levels, 15,622 items
 sharing a tuple with at least one other, the largest group 31, so the collision code has 31 values
 and the vocabulary 801 tokens. Three levels leave 48% of the variance of the text vectors
 unexplained. With four levels there would be 44,545 distinct tuples and a largest group of 14.
 
-**Validation period** (50,000 users, the served beam search with 100 beams, the same users as
-every other model):
+**Against the zoo** (50,000 users per period, the same users as every other model, the served beam
+search with 100 beams; brackets are 95% bootstrap intervals):
 
-| Model | NDCG@10 | Recall@10 |
-|---|---|---|
-| `semantic_ids` | 0.0077 | 0.0126 |
-| `sasrec` | 0.0131 | 0.0210 |
-| `rp3beta` | 0.0085 | 0.0130 |
-| `text_emb` (the same text vectors, nearest neighbours) | 0.0045 | 0.0075 |
-| `popular` | 0.0032 | 0.0060 |
+| Model | Validation NDCG@10 | Test NDCG@10 | Test Recall@10 | Test Coverage@10 |
+|---|---|---|---|---|
+| `sasrec` | 0.0131 | 0.0127 [0.0121, 0.0133] | 0.0207 | 0.176 |
+| `rp3beta` | 0.0085 | 0.0081 [0.0076, 0.0086] | 0.0130 | 0.687 |
+| `semantic_ids` | 0.0077 [0.0072, 0.0082] | 0.0072 [0.0068, 0.0077] | 0.0125 [0.0118, 0.0133] | 0.038 |
+| `text_emb` (nearest neighbours on the same text vectors) | 0.0045 | 0.0043 [0.0040, 0.0047] | 0.0070 | 0.682 |
+| `popular` | 0.0032 | 0.0040 [0.0036, 0.0044] | 0.0059 | 0.0003 |
 
-After 7 epochs the generative model is well below SASRec and a little below the best classical
-retriever. It is well above the nearest-neighbour use of the same text vectors, so the sequence
-model adds a good deal to the content codes. Both models had one trial. This one stopped on its
-time limit while it was still improving (on the 15,000 tuning users, NDCG@10 0.0069 after epoch 6
-and 0.0073 after epoch 7; an epoch takes 9 minutes), so its row is a lower bound for a longer run;
-SASRec's validation score had peaked (at epoch 6 of the 9 it ran).
+- **Well below SASRec.** 0.0072 against 0.0127 on the test period, with intervals far apart. The
+  honest comparison the plan asks for comes out against the generative model at this size and
+  budget.
+- **At the level of the classical retrievers, a little under the best one.** Its interval touches
+  RP3beta's; its recall at 10 (0.0125) is within RP3beta's interval.
+- **The sequence model adds a good deal to the content codes.** The same text vectors used as
+  nearest neighbours score 0.0043.
+- **Narrow.** The top 10 of all users together cover 3.8% of the catalog, against 17.6% for SASRec
+  and 68% for the item-to-item models. A beam search returns the most probable tuples, and those
+  concentrate.
+- **A lower bound for a longer run.** The trial stopped on its time limit while still improving
+  (on the 15,000 tuning users, NDCG@10 0.0069 after epoch 6 and 0.0073 after epoch 7; an epoch takes
+  9 minutes). SASRec's validation score had peaked (at epoch 6 of the 9 it ran). Both had one trial.
 
-**The search after the decoder change** (section 2). On 200 validation histories with 100 beams,
-on the laptop's CPU while two other jobs were running:
+**New shoppers** (`reco eval cold-start`; 7,540 users who first appear in the test period, NDCG@10
+over the whole catalog after their first 1, 2, 3 and 5 events):
+
+| Model | 1 | 2 | 3 | 5 |
+|---|---|---|---|---|
+| `sasrec` | 0.0164 | 0.0213 | 0.0239 | 0.0309 |
+| `twotower` | 0.0147 | 0.0185 | 0.0228 | 0.0310 |
+| `rp3beta` | 0.0121 | 0.0163 | 0.0213 | 0.0327 |
+| `semantic_ids` | 0.0110 | 0.0135 | 0.0158 | 0.0189 |
+| `text_emb` | 0.0093 | 0.0105 | 0.0109 | 0.0148 |
+
+Every event helps it, by less than it helps the others: after five events it is at 0.019 where
+SASRec, the two-tower model and RP3beta are at 0.031 to 0.033.
+
+**New items: two questions with two answers.** 3,298 items, 6.9% of the catalog, have no
+interaction before the test period. They have codes like every other item, because the codes are
+cut from the text (k-means saw the text vectors of all 48,000 items and no interaction). 20,000
+shoppers with a history picked at least one of them in the test period.
+
+*Does the model offer a new item unasked?* No. Of the 50 items it puts first over the whole
+catalog, 0.009% are new, where a random list would hold 6.9%.
+
+*Can it order the new items when asked for new items?* Yes. A beam search that may write only the
+tuples of the 3,298 new items (`SemanticIDModel.score_among`, 100 beams) reaches a recall@10 of
+0.0706 on the new items these shoppers picked:
+
+| Model | Recall@10 among new items | Recall@50 | New items in its own top 50 |
+|---|---|---|---|
+| `twotower` | 0.0776 | 0.157 | 1.4% |
+| `semantic_ids`, searched among the new items | 0.0706 | 0.137 | 0.009% |
+| `ltr` (has the two-tower model among its sources) | 0.0672 | 0.080 | 0.9% |
+| `text_emb` | 0.0528 | 0.115 | 8.1% |
+| `category_affinity` | 0.0183 | 0.068 | 8.4% |
+| `sasrec`, `rp3beta` and every other model that knows an item only by its interactions | 0.001 to 0.005 | 0.011 to 0.020 | 0.00% to 0.05% |
+| A random order | 0.0030 | 0.0152 | 6.9% |
+
+- **Among new items it is the second best model of the store**, 23 times the random level, ahead
+  of nearest neighbours on the same text vectors (0.0706 against 0.0528) and behind the two-tower
+  model. The evaluation computes no interval for this table. If every shopper had picked exactly
+  one new item the standard error of each figure near 0.07 would be 0.0018, so the gap to
+  `text_emb` is clear and the order of the first three rows is not settled.
+- **Unasked, it never gets there.** Every tuple the model was trained to write belongs to an item
+  that had been bought, so the probability it gives to a new item's last codes is small next to
+  any item with sales, and 100 beams over the whole catalog fill up with those. This is the gap
+  between "can generate an unseen item", which the approach promises, and "does": the ability is
+  in the model and the default search does not use it.
+- **The first measurement of this got it wrong, and the reason is worth keeping.** The evaluation
+  ranks the new items by the columns of `score()`. For this model `score()` holds the 100 beams and
+  minus infinity everywhere else, so the new items were tied and ordered at random: recall@10
+  0.0056, which read as "no better than a model that has never seen the text". Asking the model
+  the question the table asks (a search among those items) is what `score_among` is for; every
+  model that scores all items answers it with the same columns as before.
+- **What the store would need to use it.** A rail that asks for new items ("new for you") can call
+  the restricted search as it is. Mixing new items into the ordinary list needs a share of the
+  beams reserved for them, or a calibration of the last code. Neither is built.
+
+**The search after the decoder change** (section 2), on the final model: 200 validation histories,
+100 beams, the laptop's CPU while a training job used the GPU.
 
 | Decoder | Per history, batches of 64 | One history at a time, median | p95 |
 |---|---|---|---|
-| One row per beam (first export) | 162 ms | 166 ms | 214 ms |
-| Beams of a history share its memory | 36 ms | 37 ms | 45 ms |
+| One row per beam (first export) | 116 ms | 112 ms | 127 ms |
+| Beams of a history share its memory | 25 ms | 28 ms | 31 ms |
 
-4.5 times faster. The two return the same item at the same rank in 100% of the 20,000 slots, with
-scores that differ by at most 1.4e-6. `reco train upgrade-semantic` converts a saved model and
-refuses to finish unless the new graph reproduces the old one on real prefixes.
+4.7 times faster. Both return the same 100 items for every history and the same top 10; the item at
+a given rank is the same in 99.98% of the 20,000 slots, with scores that differ by at most 1.4e-6
+(items with equal scores can swap). The same comparison on the model fitted on the training period,
+made earlier with two other jobs on the CPU, gave 162 ms against 36 ms. `reco train
+upgrade-semantic` converted the saved model; it refuses to finish unless the new graph reproduces
+the old one on real prefixes (largest difference 0.0 here).
 
-**Still to come from this run:** the refit on train plus validation and the test row (the
-evaluation of 50,000 users was started with the first decoder and takes about 90 minutes), and the
-recall on items first seen in the test period, which is the reason to build this model at all.
+**Through the engine.** The policy `semantic_ids` served 100 of 100 slates of 20 itself, with a
+p50 of 35 ms and a p95 of 45 ms and 324 MB resident (`reco ops measure-policy`, the laptop busy
+with two other jobs). For comparison, the whole default pipeline of fourteen retrievers and the
+ranker measured a p50 of 36 ms on a quieter machine: this one retriever costs as much as all of
+that.
+
+**What the run cost.** 5 hours 21 minutes in all: 65 minutes of training with a validation pass per
+epoch, 93 minutes for the validation row, 60 minutes for the refit and 101 minutes for the test
+row. The two evaluations were made with the first decoder; with the converted one they would take
+about a fifth of that. The exported graphs differ from PyTorch by 1.2e-5 at most.
+
+## 5. Limits
+
+- One trial, one seed, a one-hour training budget. No design choice of section 1 was varied, so
+  nothing here says which of them matters on this catalog.
+- Residual k-means on general-purpose text vectors stands in for the paper's RQ-VAE. A third of the
+  items share their three codes with another item and are told apart only by the collision code,
+  which carries no meaning.
+- The search among a part of the catalog is a method of the model and what the new-item
+  evaluation calls. No rail of the store calls it, so nothing served today shows a new item
+  through this model.
+- The model returns 100 items and nothing else. In a merged pipeline it can add candidates; it
+  cannot rank a candidate another retriever found. It is not one of the learned ranker's sources.
+- It is not in the live profile: a search costs tens of milliseconds of CPU per request.

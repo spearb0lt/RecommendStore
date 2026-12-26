@@ -38,8 +38,11 @@ What the measurements say, in order of how much weight they carry:
 3. **Accuracy does not separate the classical models; coverage does.** Time-decayed popularity is
    level with the best item-to-item model on accuracy while recommending about a dozen items to
    everyone.
-4. **Only models that read product content reach a new item.** Every interaction-only model sits
-   at the random level on items first seen in the test period, including the compact ranker.
+4. **Only models that read product content reach a new item, and ordering new items well is not
+   the same as showing them.** Every interaction-only model sits at the random level on items
+   first seen in the test period, including the compact ranker. The generative retriever orders
+   new items almost as well as the best content model when asked for new items, and puts one in
+   its own top 50 less than once in ten thousand slots.
 5. **Importance sampling does not survive the catalog (simulated).** Its error grows 110-fold from
    20 to 48,000 actions. Under the store's own candidate rule no estimator tried is right, so the
    store's logs support off-policy evaluation of policies that re-order the logged pool and
@@ -145,6 +148,7 @@ in anyone's top 10.
 | `ltr_lite` | LambdaMART over 7 classical retrievers | 0.0134 | 0.0128 to 0.0141 | 0.0216 | 0.211 | 6 |
 | `sasrec` | Transformer, full cross-entropy | 0.0127 | 0.0121 to 0.0133 | 0.0207 | 0.176 | 1 |
 | `sasrec_sampled` | Transformer, sampled softmax | 0.0124 | 0.0118 to 0.0130 | 0.0198 | 0.196 | 1 |
+| `hstu` | HSTU layers in the SASRec harness | 0.0124 | 0.0118 to 0.0131 | 0.0196 | 0.167 | 1 |
 | `sasrec_gbce` | Transformer, gBCE loss | 0.0121 | 0.0115 to 0.0127 | 0.0195 | 0.131 | 1 |
 | `gru4rec` | GRU, full cross-entropy | 0.0112 | 0.0106 to 0.0118 | 0.0177 | 0.100 | 1 |
 | `twotower` | Two-tower retrieval with text features | 0.0104 | 0.0098 to 0.0109 | 0.0170 | 0.131 | 4 |
@@ -155,6 +159,7 @@ in anyone's top 10.
 | `ease` | Closed-form item-item (16,000 head items) | 0.0075 | 0.0070 to 0.0079 | 0.0119 | 0.242 | 10 |
 | `trending` | Time-decayed popularity | 0.0073 | 0.0069 to 0.0078 | 0.0132 | 0.0003 | 10 |
 | `lightgcn` | Graph convolution | 0.0072 | 0.0068 to 0.0077 | 0.0116 | 0.021 | 1 |
+| `semantic_ids` | Generative retrieval over semantic IDs | 0.0072 | 0.0068 to 0.0077 | 0.0125 | 0.038 | 1 |
 | `itemknn` | Item-item cosine | 0.0065 | 0.0061 to 0.0070 | 0.0104 | 0.695 | 10 |
 | `als` | Implicit matrix factorisation | 0.0062 | 0.0058 to 0.0066 | 0.0102 | 0.067 | 8 |
 | `category_popular` | Popular in the shopper's categories | 0.0055 | 0.0051 to 0.0060 | 0.0085 | 0.002 | 10 |
@@ -170,6 +175,11 @@ What the table supports:
 - **The three SASRec losses are not separated.** Their intervals overlap and each had one trial.
   The sampled softmax reached 98% of the full-softmax score in a quarter of the training time
   (11 minutes against 43).
+- **HSTU's layer is level with SASRec's at this size.** Swapping the Transformer block for the
+  HSTU block (Zhai et al., ICML 2024), with the same inputs, loss and training recipe, gives
+  0.0124 against 0.0127 with overlapping intervals, from a layer with 37% fewer parameters. The
+  paper's gains are reported at a scale this laptop cannot reach, and its action and time inputs
+  are not used here ([hstu.md](hstu.md)).
 - **Three neural models do not beat a tuned classical one.** Mult-VAE, BPR and LightGCN are at or
   below RP3beta. LightGCN recommends from 2.1% of the catalog and took longest to train. They are
   kept as documented negative results.
@@ -260,15 +270,21 @@ The ranked pipeline is best at every length. After one event the sequence models
 item-to-item models; after five the item-to-item models are ahead. With nothing seen, only the
 lists that need no history have a value, and the store falls back to trending.
 
-**New items, recall@10 among new items (random order gives 0.0030):**
+**New items.** Recall@10 when only the new items are ranked (random order gives 0.0030), and how
+much of the model's own top 50 over the whole catalog is new items (they are 6.9% of the catalog):
 
-| Model | Recall@10 | Why |
-| --- | ---: | --- |
-| `twotower` | 0.0776 | its item tower reads the product text |
-| `ltr` | 0.0672 | has the two-tower model among its sources |
-| `text_emb` | 0.0528 | text neighbours |
-| `category_affinity` | 0.0183 | category match |
-| `rp3beta`, `ltr_lite`, `popular` and most others | 0.0028 | know an item only by its interactions |
+| Model | Recall@10 | In its own top 50 | Why |
+| --- | ---: | ---: | --- |
+| `twotower` | 0.0776 | 1.4% | its item tower reads the product text |
+| `semantic_ids` | 0.0706 | 0.009% | writes content codes; searched among the new items for the first column (section 12) |
+| `ltr` | 0.0672 | 0.9% | has the two-tower model among its sources |
+| `text_emb` | 0.0528 | 8.1% | text neighbours |
+| `category_affinity` | 0.0183 | 8.4% | category match |
+| `rp3beta`, `ltr_lite`, `popular` and most others | 0.0028 | 0.0% | know an item only by its interactions |
+
+The second column is the one a shopper feels. Two models that read content still show few new
+items unasked, because items with sales outrank them; only the two models that use no
+interactions at all show new items at about their share of the catalog.
 
 One consequence is a known gap of the live profile: its ranker is one of the models at the random
 level, so the only rail that reaches a brand-new item there is "New and noteworthy".
@@ -567,17 +583,32 @@ one of which is licensed for non-commercial research only.
 share a tuple with at least one other. Three levels leave 48% of the variance of the text vectors
 unexplained.
 
-**Result so far (real data, validation period, 50,000 users).** After one trial of 7 epochs
-inside a 60-minute budget: NDCG@10 0.0077 against 0.0131 for SASRec and 0.0085 for RP3beta on the
-same users. It is well above nearest neighbours on the same text vectors (0.0045), so the sequence
-model adds a good deal to the content codes, and well below SASRec. The test row and the recall on
-new items, which is the reason to build this model, were still being computed when this was
-written; [semantic-ids.md](semantic-ids.md) has them once they exist.
+**Accuracy (real data, test period, 50,000 users).** After one trial of 7 epochs inside a
+60-minute budget: NDCG@10 0.0072 (0.0068 to 0.0077) against 0.0127 for SASRec and 0.0081 for
+RP3beta on the same users. It is well above nearest neighbours on the same text vectors (0.0043),
+so the sequence model adds a good deal to the content codes, and well below SASRec. It is narrow:
+the top 10 of all users together cover 3.8% of the catalog. The trial stopped on its time limit
+while still improving, so the row is a lower bound for a longer run.
+
+**New items, the reason to build it.** The answer has two halves (20,000 shoppers, 3,298 items
+with no interaction before the test period, 6.9% of the catalog):
+
+- Asked for its best items over the whole catalog, the model offers a new one almost never: 0.009%
+  of its top 50 are new items. Every tuple it was trained to write belongs to an item with sales.
+- Asked to search among the new items only, it reaches a recall@10 of 0.0706 on the new items
+  the shoppers picked (random 0.0030). That is second among the store's models, behind the
+  two-tower model (0.0776) and ahead of text neighbours (0.0528).
+
+So the ability the approach promises is in the model, and the default search does not use it. The
+first measurement missed this: it ranked new items by the scores of the unrestricted search,
+which hold almost none of them, and read 0.0056. The evaluation now asks a searching model the
+question the table asks. No rail of the store calls the restricted search yet.
 
 **An engineering finding.** The first export gave every beam of a search its own copy of the
 encoder's output and projected it again in every layer. Letting the beams of a history share it
-made the search 4.5 times faster (162 ms to 36 ms per history at 100 beams, on a busy machine)
-with the same items at the same ranks.
+made the search 4.7 times faster on the final model (116 ms to 25 ms per history at 100 beams)
+with the same items at the same ranks. Through the engine the policy answers with a p50 of 35 ms,
+about what the whole default pipeline of fourteen retrievers and a ranker costs.
 
 Detail: [semantic-ids.md](semantic-ids.md).
 
@@ -742,8 +773,8 @@ The first three were found by running the whole loop end to end, not by a test.
 - The comparison of GRU4Rec with the official implementation.
 - Full-catalog reinforcement-learning runs and the full RetailRocket benchmark (both need the GPU).
 - Image-embedding neighbours; review text beyond one department.
-- A Decision Transformer (a stretch goal). HSTU layers are built and tested
-  ([hstu.md](hstu.md)) and not yet trained on the store's data.
+- A Decision Transformer (a stretch goal). HSTU at the scale of its paper: the layer was trained
+  at SASRec's size on the laptop only ([hstu.md](hstu.md)).
 - Alert delivery, a scheduled refresh job, and more than one API worker.
 - A screen-reader pass, a real touch device, and mobile performance at the plan's bar.
 - A clean-clone run of the full pipeline on a second machine.

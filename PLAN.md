@@ -1062,20 +1062,20 @@ Durations are my estimates for part-time work and will move **[D]**. Stages over
 
 ### Stage 11: Research extras (open-ended)
 
-- [ ] **Semantic IDs and generative retrieval (TIGER)**: quantise content embeddings into code tuples and train a sequence model to generate the next item's codes. Snap's GRID implements it on Amazon categories **[V]**; its licence is unverified **[U]**. Compare honestly against SASRec: a 2026 reproducibility study finds no semantic-ID design is universally best **[V]**.
+- [x] **Semantic IDs and generative retrieval (TIGER)**: quantise content embeddings into code tuples and train a sequence model to generate the next item's codes. Snap's GRID implements it on Amazon categories **[V]**; its licence is unverified **[U]**. Compare honestly against SASRec: a 2026 reproducibility study finds no semantic-ID design is universally best **[V]**. Done 2026-12-26 (`docs/semantic-ids.md`): written from the papers, because GRID's licence was read that day and is non-commercial research only, so nothing of it is used. Against SASRec on the same users it loses (test NDCG@10 0.0072 against 0.0127, one trial each). On items first seen in the test period it is second among the store's models when searched among them (recall@10 0.0706) and offers almost none unasked (0.009% of its own top 50).
 - [x] **HSTU** (Meta, ICML 2024) on Colab; the repository asks for a 24 GB GPU **[V]**. Done at a smaller scope than this line: the HSTU layer, written from the paper's equations, in the SASRec harness (same inputs, loss and export), trained at SASRec's size on the laptop GPU and compared on the same users (test NDCG@10 0.0124 against 0.0127, intervals overlapping; `docs/hstu.md`). Not done: the paper's scale on Colab, its time-aware bias and action tokens. The larger configuration fits notebook 05 and has not been run.
 - [x] A learned position-bias model; MIPS at catalog scale; constrained RL.
   - [x] A learned position-bias model: the standard EM and the regression-based EM of Wang et al. (WSDM 2018), checked on simulated logs against the known curve and the swap intervention (`reco/experiments/position_model.py`, `docs/experiments.md` 5.1, Lab page Experiments). Not fitted to the live log (too few impressions).
   - [x] MIPS (marginalised IPS, Saito & Joachims 2022, section 9.2) with the whole catalog as the action space: IPS, SNIPS, clipped IPS and MIPS under four embeddings from 20 to 48,000 actions, a control world where the paper's assumption holds, and the store's own pool rule (`reco/ope/catalog_scale.py`, `docs/ope-catalog-scale.md`, Lab page Off-policy evaluation). Simulated; marginal weights are computed from known policies, not estimated.
   - [x] Constrained RL: policy learning under constraints from a log (Le, Voloshin & Yue 2019), checked against the optimum of a linear programme on tabular problems, then run for two exposure floors in the simulator over three seeds (`reco/rl/constrained.py`, `docs/rl.md` "Constrained policy learning", Lab page Reinforcement learning). Simulated. The policy learned from the log alone misses its floors by up to 6 points while the log calls it feasible; one measured correction of the floors closes that. Not served.
-- [ ] A technical report or blog series.
+- [x] A technical report or blog series. (`docs/report.md`: one report of 18 sections; no blog series.)
 
 **Exit:** each extra is a self-contained notebook or module with a results table against the existing zoo.
 
 ### Stage 12: Polish and launch (about 2 weeks)
 
-- [ ] README in your established style: headline result, quick start, a "typical project versus this one" table.
-- [ ] Architecture document, component map, decision log, model and data cards.
+- [x] README in your established style: headline result, quick start, a "typical project versus this one" table. (All three are in `README.md`, with a "Where to start" table; the status line says the store is not deployed.)
+- [x] Architecture document, component map, decision log, model and data cards. (`docs/architecture.md` with the component map in section 3 and the decisions in section 5, the dated decision log in `PROGRESS.md`, `docs/model-cards.md` generated for 23 models, `docs/data-card.md` and `docs/data-cards/` for the three benchmark datasets.)
 - [ ] Demo video with captions and a preview GIF, as in your other repositories.
 - [ ] Accessibility and performance pass; visual regression baseline.
   - [x] Contrast: every design-token pair the components combine meets WCAG AA in both themes (`tests/unit/test_design_contrast.py`, in CI).
