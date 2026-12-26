@@ -265,8 +265,9 @@ def constrained(
                 f"{c.signal} {s['value']:.3f}" for c, s in zip(cons, row["shares"], strict=True)
             )
             typer.echo(
-                f"  {label:44s} clicks {row['objective']['value']:.4f}  {shares}  "
-                f"floors met in {row['feasible']} of {row['n_seeds']}"
+                f"  {label:34s} clicks {row['objective']['value']:.4f}  {shares}  "
+                f"floors met in {row['feasible']} of {row['n_seeds']}, "
+                f"largest shortfall {100.0 * row['shortfall']['max']:.1f} points"
             )
     typer.echo(f"saved {ex.RESULTS_DIR / (crl.RESULT_NAME + '.json')}")
     path = crl.update_lab_document(study)

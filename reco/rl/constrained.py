@@ -75,6 +75,7 @@ SIGNAL_LABELS = {
     "click": "clicks",
     "purchase": "purchases",
 }
+SIGNAL_SHORT = {"tail": "Long-tail", "new_category": "New category"}  # table headers
 
 
 # --------------------------------------------------------------------------------------
@@ -248,6 +249,10 @@ class Constraint:
     @property
     def label(self) -> str:
         return SIGNAL_LABELS.get(self.signal, self.signal)
+
+    @property
+    def short(self) -> str:
+        return SIGNAL_SHORT.get(self.signal, self.label.capitalize())
 
     def to_json(self) -> dict[str, Any]:
         return {"signal": self.signal, "floor": self.floor, "share": self.share, "label": self.label}
@@ -643,13 +648,16 @@ def run(
 
 POLICY_ROWS = (
     ("logging", "Logging policy"),
-    ("unconstrained", "Best response without constraints"),
+    ("unconstrained", "No constraints"),
     ("fqe:response", "One policy at the mean multipliers"),
-    ("fqe:single", "Best single iterate the log calls feasible"),
+    ("fqe:single", "Best single round policy"),
     ("fqe:mixture", "Mixture returned by the game"),
-    ("corrected:mixture", "Mixture after one measured correction of the floors"),
-    ("simulator:mixture", "Mixture, evaluation in the simulator"),
+    ("corrected:mixture", "Mixture, floors corrected once"),
+    ("simulator:mixture", "Mixture, simulator as evaluator"),
 )
+# A floor counts as met when the measured slack is not below zero by more than this many of its own
+# standard errors: a mixture that sits on a floor is measured on either side of it by chance.
+FLOOR_Z = 2.0
 
 
 def _cell_row(cell: dict[str, Any], key: str) -> dict[str, Any] | None:
@@ -661,7 +669,14 @@ def _cell_row(cell: dict[str, Any], key: str) -> dict[str, Any] | None:
 
 def summarise_study(cells: list[dict[str, Any]], constraints: tuple[Constraint, ...]) -> dict[str, Any]:
     """Across seeds: the mean and Student-t interval of every policy's true objective and true shares,
-    how many seeds meet every floor in truth, and how far the log's estimate of each share was off."""
+    how many seeds meet every floor in truth, and how far the log's estimate of each share was off.
+
+    feasible         seeds in which no floor is missed by more than FLOOR_Z standard errors of the
+                     simulator's measurement of that slack
+    feasible_strict  seeds in which every measured share is at or above its floor
+    shortfall        the largest amount by which a measured share is under its floor (0 when none is),
+                     mean and worst over seeds
+    """
     from reco.rl.experiments import t_interval
 
     floors = np.array([c.floor for c in constraints])
@@ -676,8 +691,16 @@ def summarise_study(cells: list[dict[str, Any]], constraints: tuple[Constraint, 
             "objective": t_interval([r["true"]["objective"]["value"] for r in rows]),
             "shares": [t_interval(true_shares[:, i]) for i in range(len(constraints))],
             "length": t_interval([r["true"]["length"] for r in rows]),
-            "feasible": int((true_shares >= floors).all(axis=1).sum()),
-            "feasible_each": (true_shares >= floors).sum(axis=0).astype(int).tolist(),
+        }
+        slack = np.array([[x["value"] for x in r["true"]["slack"]] for r in rows])
+        se = np.array([[x["se"] for x in r["true"]["slack"]] for r in rows])
+        met = slack >= -FLOOR_Z * se
+        short = np.clip(floors - true_shares, 0.0, None).max(axis=1) if constraints else np.zeros(len(rows))
+        entry |= {
+            "feasible": int(met.all(axis=1).sum()),
+            "feasible_each": met.sum(axis=0).astype(int).tolist(),
+            "feasible_strict": int((slack >= 0).all(axis=1).sum()),
+            "shortfall": {"mean": float(short.mean()), "max": float(short.max())},
         }
         est = [r["estimate"] for r in rows if r.get("estimate")]
         if len(est) == len(rows):
@@ -754,9 +777,14 @@ def study(
 
 
 def load(out_dir: Path | None = None) -> dict[str, Any] | None:
+    """The saved study. Its summary is derived from the saved seeds, so it is recomputed here: a result
+    written by an earlier version of the summary reads the same as a new one."""
     from reco.rl import experiments as ex
 
-    return ex.load_result(RESULT_NAME, out_dir)
+    study = ex.load_result(RESULT_NAME, out_dir)
+    if study and study.get("cells"):
+        study["summary"] = summarise_study(study["cells"], _constraints_of(study))
+    return study
 
 
 # --------------------------------------------------------------------------------------
@@ -906,6 +934,14 @@ def _floor_text(c: Constraint) -> str:
 FEATURE_SET_LABELS = {"session": "Each candidate's own features", "context": "Plus the state of the pool"}
 
 
+def _right(block: dict[str, Any], keys: set[str]) -> dict[str, Any]:
+    """Right-align text columns that hold numbers written out with a sign."""
+    for col in block["columns"]:
+        if col["key"] in keys:
+            col["align"] = "right"
+    return block
+
+
 def _check_blocks(check: dict[str, Any]) -> list[dict[str, Any]]:
     """The evaluation check as Lab blocks: the error of the log's estimate by feature set, and the
     by-step picture of why it is hard."""
@@ -915,10 +951,10 @@ def _check_blocks(check: dict[str, Any]) -> list[dict[str, Any]]:
     columns = [("features", "What the networks see", "text"), ("policy", "Policy", "text")]
     for i, c in enumerate(cons):
         columns += [
-            (f"true_{i}", f"{c.label.capitalize()}, true", "percent"),
-            (f"err_{i}", "log's error, points", "number"),
+            (f"true_{i}", f"{c.short}, true", "percent"),
+            (f"err_{i}", "Log's error, points", "text"),
         ]
-    columns.append(("objective", "Clicks per session, true", "number"))
+    columns.append(("objective", "Clicks per session", "number"))
     rows = []
     for fs, block in check["feature_sets"].items():
         for r in block["rows"]:
@@ -926,22 +962,26 @@ def _check_blocks(check: dict[str, Any]) -> list[dict[str, Any]]:
                 "features": FEATURE_SET_LABELS.get(fs, fs),
                 "policy": "Logging policy"
                 if r["multipliers"] is None
-                else "Paid " + " and ".join(f"{x:g}" for x in r["multipliers"]) + " clicks per request",
+                else "Paid " + " and ".join(f"{x:g}" for x in r["multipliers"]),
                 "objective": r["true"]["objective"]["value"],
             }
             for i in range(len(cons)):
                 row[f"true_{i}"] = r["true"]["shares"][i]
-                row[f"err_{i}"] = 100.0 * (r["estimate"]["shares"][i] - r["true"]["shares"][i])
+                row[f"err_{i}"] = f"{100.0 * (r['estimate']['shares'][i] - r['true']['shares'][i]):+.1f}"
             rows.append(row)
     blocks = [
-        ld.table(
-            columns,
-            rows,
-            "How far the log's evaluation is from the simulator",
-            f"One log of {check['settings']['n_episodes']:,} sessions (seed {check['seed']}). Each policy is the best "
-            "response learned from that log for clicks plus the stated payment per request with each property; its "
-            "shares are then estimated from the same log by fitted Q evaluation and measured in "
-            f"{check['settings']['n_truth']:,} simulated sessions. Error = estimated share minus true share.",
+        _right(
+            ld.table(
+                columns,
+                rows,
+                "How far the log's evaluation is from the simulator",
+                f"One log of {check['settings']['n_episodes']:,} sessions (seed {check['seed']}). Each policy is the "
+                "best response learned from that log for clicks plus the stated payment, in clicks, per request with "
+                "each property (long-tail first); its shares are then estimated from the same log by fitted Q "
+                f"evaluation and measured in {check['settings']['n_truth']:,} simulated sessions. Error = estimated "
+                "share minus true share.",
+            ),
+            {f"err_{i}" for i in range(len(cons))},
         )
     ]
     steps = next((b["by_step"] for b in check["feature_sets"].values() if b.get("by_step")), None)
@@ -991,23 +1031,19 @@ def lab_section(study: dict[str, Any], check: dict[str, Any] | None = None) -> d
         f" (the most popular of {w['subset_of_items']:,})" if w.get("subset_of_items") else ""
     )
 
-    def ci(cell: dict[str, Any] | None) -> dict[str, float] | None:
-        return ld.ci(cell["value"], cell["ci_low"], cell["ci_high"]) if cell else None
+    def ci(cell: dict[str, Any] | None) -> dict[str, float] | float | None:
+        if not cell:
+            return None
+        # one seed has no interval over seeds: the number alone
+        return ld.ci(cell["value"], cell["ci_low"], cell["ci_high"]) if n > 1 else cell["value"]
 
-    columns = [("policy", "Policy", "text"), ("objective", "Clicks per session (true)", "ci")]
+    columns = [("policy", "Policy", "text"), ("objective", "Clicks", "ci" if n > 1 else "number")]
     for i, c in enumerate(cons):
         unit = "percent" if c.share else "number"
-        columns.append(
-            (
-                f"true_{i}",
-                f"{c.label.capitalize()}, true (floor {c.floor:.0%})"
-                if c.share
-                else f"{c.label.capitalize()}, true (floor {c.floor:g})",
-                unit,
-            )
-        )
-        columns.append((f"est_{i}", "the log's estimate", unit))
-    columns.append(("feasible", "Seeds meeting every floor", "text"))
+        columns.append((f"true_{i}", f"{c.short}, true", unit))
+        columns.append((f"est_{i}", f"{c.short}, log", unit))
+    columns.append(("shortfall", "Shortfall, points", "text"))
+    columns.append(("feasible", "Floors met", "text"))
     rows = []
     for key, label in POLICY_ROWS:
         entry = summary.get(key)
@@ -1017,6 +1053,7 @@ def lab_section(study: dict[str, Any], check: dict[str, Any] | None = None) -> d
             "policy": label,
             "objective": ci(entry["objective"]),
             "feasible": f"{entry['feasible']} of {entry['n_seeds']}",
+            "shortfall": f"{100.0 * entry['shortfall']['max']:.1f}",
         }
         for i in range(len(cons)):
             row[f"true_{i}"] = entry["shares"][i]["value"]
@@ -1027,6 +1064,9 @@ def lab_section(study: dict[str, Any], check: dict[str, Any] | None = None) -> d
         if all(r.get(col) is None for r in rows):
             columns = [c for c in columns if c[0] != col]
 
+    floors_text = ", ".join(
+        f"{c.short.lower()} {c.floor:.0%}" if c.share else f"{c.short.lower()} {c.floor:g}" for c in cons
+    )
     blocks: list[dict[str, Any]] = []
     mix, free = summary.get("fqe:mixture"), summary.get("unconstrained")
     if mix and free:
@@ -1034,8 +1074,8 @@ def lab_section(study: dict[str, Any], check: dict[str, Any] | None = None) -> d
         cards: list[tuple[str, Any, str] | tuple[str, Any, str, str]] = [
             (
                 "Floors met in the simulator",
-                f"{mix['feasible']} of {mix['n_seeds']} seeds",
-                "the mixture the game returns, every floor at once",
+                f"{mix['feasible']} of {seeds}",
+                "the mixture the game returns from the log alone, every floor at once",
                 "good" if mix["feasible"] == mix["n_seeds"] else "warning",
             ),
             (
@@ -1044,6 +1084,17 @@ def lab_section(study: dict[str, Any], check: dict[str, Any] | None = None) -> d
                 f"{mix['objective']['value']:.3f} per session against {free['objective']['value']:.3f} without constraints",
             ),
         ]
+        fixed = summary.get("corrected:mixture")
+        if fixed:
+            cards.insert(
+                1,
+                (
+                    "After one correction of the floors",
+                    f"{fixed['feasible']} of {seeds}",
+                    f"floors raised by the log's measured error; clicks {fixed['objective']['value']:.3f} per session",
+                    "good" if fixed["feasible"] == fixed["n_seeds"] else "warning",
+                ),
+            )
         for i, c in enumerate(cons):
             err = mix.get("share_error", [None] * len(cons))[i]
             if err is not None and c.share:
@@ -1056,13 +1107,20 @@ def lab_section(study: dict[str, Any], check: dict[str, Any] | None = None) -> d
                 )
         blocks.append(ld.cards(cards))
     blocks.append(
-        ld.table(
-            columns,
-            rows,
-            "What each policy is worth in the simulator",
-            f"Mean over {seeds}; intervals are Student-t over seeds. True values come from sessions played in the "
-            "simulator, estimates from fitted Q evaluation on the log the policies were learned from. A share is the "
-            "number of requests with the property over all requests.",
+        _right(
+            ld.table(
+                columns,
+                rows,
+                "What each policy is worth in the simulator",
+                (f"Mean over {seeds}; intervals are Student-t over seeds. " if n > 1 else "One seed. ")
+                + f"Floors: {floors_text}. Clicks are per session; they and the columns marked true come from "
+                "sessions played in the simulator. The columns marked log are fitted Q evaluation on the log the "
+                "policies were learned from. A share is the number of requests with the property over all requests. "
+                "Shortfall is the most any true share is under its floor, in percentage points, in the worst seed. "
+                f"Floors met counts the seeds in which no floor is missed by more than {FLOOR_Z:g} standard errors "
+                "of the simulator's measurement.",
+            ),
+            {"shortfall"},
         )
     )
 
@@ -1124,10 +1182,22 @@ def lab_section(study: dict[str, Any], check: dict[str, Any] | None = None) -> d
                 f"The mixture met every floor in the simulator in {mix['feasible']} of {seeds} (missed: {'; '.join(missed)}), "
                 f"while the log called it feasible in {mix.get('called_feasible', 0)}.",
             )
+        others = []
+        for key, how in (
+            ("corrected:mixture", "With each floor raised once by the error measured on the first mixture"),
+            ("simulator:mixture", "With the simulator as the evaluator inside the game"),
+        ):
+            e = summary.get(key)
+            if e:
+                others.append(
+                    f" {how}: {e['feasible']} of {e['n_seeds']}, largest shortfall "
+                    f"{100.0 * e['shortfall']['max']:.1f} points, {e['objective']['value']:.3f} clicks per session."
+                )
         blocks.append(
             ld.note(
                 verdict
-                + " A floor is certified from the log only as well as the log can evaluate the signal.",
+                + " A floor is certified from the log only as well as the log can evaluate the signal."
+                + "".join(others),
                 tone,
             )
         )

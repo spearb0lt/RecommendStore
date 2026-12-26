@@ -315,6 +315,56 @@ def test_summaries_shares_and_the_value_of_a_mixture(sessions):
     assert both["n"] == 6000
 
 
+def _truth(shares, floors, se, length=5.0, objective=0.3):
+    """A saved true value: slack = (share - floor) * length, as `summarise` computes it."""
+    return {
+        "objective": {"value": objective, "se": 0.002},
+        "slack": [{"value": (s - f) * length, "se": se} for s, f in zip(shares, floors, strict=True)],
+        "shares": list(shares),
+        "length": length,
+        "n": 4000,
+    }
+
+
+def test_a_floor_is_missed_only_beyond_the_error_of_its_measurement():
+    cons = (Constraint("tail", 0.4), Constraint("new_category", 0.65))
+    floors = [0.4, 0.65]
+    # seed 0: on the second floor from below by 0.0004 (well inside 2 standard errors);
+    # seed 1: above both; seed 2: 3 points under the first floor
+    measured = ([0.41, 0.6496], [0.42, 0.66], [0.37, 0.66])
+    cells = [
+        {
+            "policies": {"logging": {"true": _truth(m, floors, se=0.005)}},
+            "arms": {
+                "fqe": {
+                    "mixture": {
+                        "true": _truth(m, floors, se=0.005),
+                        "estimate": {
+                            "objective": 0.31,
+                            "shares": [0.45, 0.66],
+                            "floors": floors,
+                            "length": 5.0,
+                        },
+                    }
+                }
+            },
+        }
+        for m in measured
+    ]
+    summary = crl.summarise_study(cells, cons)
+    assert set(summary) == {"logging", "fqe:mixture"}
+    mix = summary["fqe:mixture"]
+    assert mix["n_seeds"] == 3
+    assert mix["feasible_strict"] == 1  # only seed 1 measures at or above both floors
+    assert mix["feasible"] == 2 and mix["feasible_each"] == [2, 3]  # seed 0 is on the floor within error
+    assert mix["shortfall"]["max"] == pytest.approx(0.03) and mix["shortfall"]["mean"] == pytest.approx(
+        (0.0004 + 0.0 + 0.03) / 3
+    )
+    assert mix["called_feasible"] == 3  # the log's own estimates clear the floors it was held to
+    assert mix["share_error"] == pytest.approx([0.45 - 0.4, 0.66 - (0.6496 + 0.66 + 0.66) / 3])
+    assert "estimated_shares" not in summary["logging"]
+
+
 class _Fixed:
     """Almost always the candidate at one index of the pool."""
 
@@ -458,6 +508,19 @@ def test_the_study_runs_saves_resumes_and_builds_its_lab_section(tmp_path):
     assert steps[0]["step"] == 1 and steps[0]["new_category"]["true"] == 1.0
     assert steps[0]["new_category"]["on_logged_states"] == pytest.approx(1.0)
     assert all(0.0 <= r["tail"][k] <= 1.0 for r in steps for k in ("true", "on_logged_states", "logging"))
+
+    # the summary is derived: a saved file without one (or with an older one) loads with the current one
+    on_disk = json.loads((tmp_path / "constrained.json").read_text(encoding="utf-8"))
+    on_disk["summary"] = {"stale": True}
+    (tmp_path / "constrained.json").write_text(json.dumps(on_disk), encoding="utf-8")
+    loaded = crl.load(tmp_path)
+    assert loaded["summary"].keys() == more["summary"].keys()
+    assert loaded["summary"]["fqe:mixture"]["shortfall"] == more["summary"]["fqe:mixture"]["shortfall"]
+    assert (
+        0
+        <= loaded["summary"]["fqe:mixture"]["feasible_strict"]
+        <= loaded["summary"]["fqe:mixture"]["feasible"]
+    )
 
     assert len(crl.lab_section(more)["blocks"]) < len(crl.lab_section(more, check)["blocks"])
     section = crl.lab_section(more, check)
