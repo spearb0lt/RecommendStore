@@ -6,7 +6,7 @@ what was measured, where the build deviated from the plan, and what is still ope
 ## Resume here
 
 Kept current so that a new session can continue without re-reading everything. Last update:
-2026-12-26, about 09:55 local. **`PICKUP.md` in the project root is the detailed handover** (work in
+2026-12-26, about 10:00 local. **`PICKUP.md` in the project root is the detailed handover** (work in
 flight, uncommitted files, exact commands); this section is the summary.
 
 Both Stage 11 training runs finished on 2026-12-26: the semantic-ID retriever at 08:08
@@ -18,6 +18,12 @@ HSTU is finished, written up (`docs/hstu.md`, note under Stage 11) and ticked.
 
 Semantic IDs are finished, written up (`docs/semantic-ids.md`, note under Stage 11) and ticked.
 The technical report (`docs/report.md`) has both models and is ticked. No job is running.
+
+**The owner stopped the session at about 10:00 on 2026-12-26** ("stop now store everything").
+Everything is committed and pushed; no job, server or scheduled resume is running. The dependency
+sync of step 3 below was done at 09:50; the full test suites were started after it and stopped
+with the session (no failure in the first 29% of the non-training suite), so they are the first
+thing to run again. `PICKUP.md` section 6 has the order after that.
 
 Constrained policy learning (Stage 11) is finished, written up and ticked (note under Stage 11).
 

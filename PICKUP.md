@@ -2,7 +2,8 @@
 
 Written for a new session (any model) that has none of the previous conversation. Read this file
 top to bottom, then `CLAUDE.md` (rules, commands, machine limits), then the "Resume here" section
-of `PROGRESS.md`. `PLAN.md` section 16 is the checklist. Last update: 2026-12-26, 10:01 local.
+of `PROGRESS.md`. `PLAN.md` section 16 is the checklist. Last update: 2026-12-26, 10:00 local, **when the owner stopped the session ("stop now store everything")**.
+Nothing was running and nothing was uncommitted at that moment.
 
 This file is rewritten whenever the state changes. If it disagrees with the working tree, trust
 `git status`, the logs it names and the files on disk, and correct this file.
@@ -55,9 +56,10 @@ that created it. A new session creates it again (tool `CronCreate`, loaded throu
   described below; run `git status --short` and `git log --oneline -5` to confirm that the tree is
   clean and `gh run list --limit 3` for CI.
 - Servers: none running. Docker Desktop runs the `core` profile only (Postgres, Valkey).
-- Background jobs at 10:01: the non-training test suite (section 6, step 1).
+- Background jobs: none. The resume job of section 3 was cancelled when the owner stopped the
+  session; create it again only when the owner starts the work again.
 
-## 5. What was just finished (2026-12-26, 09:55)
+## 5. What was just finished (2026-12-26, committed in `faa9d3b` and `54b5c64`)
 
 Two Stage 11 items, both ticked in `PLAN.md` with their real scope and noted under Stage 11 in
 `PROGRESS.md`:
@@ -79,19 +81,23 @@ architecture, decision-log, model-card and data-card documents.
 
 Checked in a browser on 2026-12-26: the three-seed constrained section of `/lab/docs/rl` and the
 policies `hstu` and `semantic_ids` on `/lab/compare` (08:41); the cold-start page with the new
-column and the paragraph naming `semantic_ids` as a searching model (09:58). The share of 0.009%
+column and the paragraph naming `semantic_ids` as a searching model (09:45). The share of 0.009%
 shows there as "0.0%" (the table has one decimal). Nothing is owed for this work.
 
-## 6. What is running now and what comes next, in this order
+## 6. What comes next, in this order
 
-1. **Full test suites.** The dependency sync was done at 10:00 with no Python job running
-   (`uv sync --group train --group mlops`, exit 0). Started 10:01:
-   `uv run --no-sync pytest -q -m "not train" -x -p no:cacheprovider > artifacts/logs/tests-not-train.log 2>&1`.
-   Read the end of that log. Then, one at a time:
+1. **Full test suites.** The dependency sync was done at 09:50 with no Python job running
+   (`uv sync --group train --group mlops`, exit 0; it changed several pinned packages, among them
+   protobuf 7 to 6, so the full suites have not yet run on this environment). The non-training
+   suite was started and **stopped by hand at about 29% with no failure so far**, when the owner
+   stopped the session. Start it again from the beginning:
+   `uv run --no-sync pytest -q -m "not train" -x -p no:cacheprovider > artifacts/logs/tests-not-train.log 2>&1`
+   (CI runs the same suite on every push and was green on the commits before the sync, which CI
+   does not depend on). Then, one at a time:
    `uv run --no-sync pytest -q -m train > artifacts/logs/tests-train.log 2>&1` (torch, about 4 GB of
    commit) and the integration tests on Postgres: `TEST_DATABASE_URL` pointing at the `reco_test`
-   database of the Compose `core` profile (its value is built from `infra/compose` settings; do not
-   print it), `uv run --no-sync pytest -q tests/integration`. Fix what fails, note the counts in
+   database of the Compose `core` profile (the same value as in `.github/workflows/ci.yml`),
+   `uv run --no-sync pytest -q tests/integration`. Fix what fails, note the counts in
    `PROGRESS.md` ("Resume here", step 3 of its list), commit.
 2. The official GRU4Rec check, alone on the GPU (hours):
    `uv run --no-sync python -m reco train check-gru4rec --repo artifacts/external/GRU4Rec_PyTorch_Official > artifacts/logs/gru4rec-official.log 2>&1`.
