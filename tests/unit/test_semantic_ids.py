@@ -85,7 +85,9 @@ def _fake_model(index: S.CodeIndex, seed: int = 0):
         return (src.sum(axis=1) % 7).astype(np.float32)[:, None, None]
 
     def decode(memory: np.ndarray, src: np.ndarray, prefix: np.ndarray) -> np.ndarray:
-        return by_previous[prefix] + by_history[memory[:, 0, 0].astype(int)][:, None, :]
+        """prefix [B, A, P]: the A prefixes of a history, the positions written so far."""
+        assert prefix.ndim == 3 and len(memory) == len(src) == len(prefix), "one memory per history"
+        return by_previous[prefix] + by_history[memory[:, 0, 0].astype(int)][:, None, None, :]
 
     return encode, decode
 
@@ -96,7 +98,7 @@ def _exhaustive(encode, decode, index: S.CodeIndex, src: np.ndarray) -> np.ndarr
     out = np.zeros((len(src), len(index.codes)))
     for item in range(len(index.codes)):
         prefix = np.concatenate([[S.BOS], index.tokens[item][:-1]])[None, :].repeat(len(src), axis=0)
-        logits = decode(memory, src, prefix)
+        logits = decode(memory, src, prefix[:, None, :])[:, 0]
         for level in range(index.length):
             lo = S.FIRST + int(index.offsets[level])
             block = logits[:, level, lo : lo + int(index.sizes[level])]

@@ -71,6 +71,18 @@ def embed_images(batch_size: int = 128, workers: int = 16, limit: int = 0, devic
     embed.run_images(Dataset.load(), batch_size, workers, limit or None, device or None)
 
 
+@app.command("upgrade-semantic")
+def upgrade_semantic(label: str = "semantic_ids") -> None:
+    """Convert a semantic-ID model saved with one decoder row per beam to the decoder the search uses
+    now. The old graph is kept under artifacts/models/_replaced/ and must be reproduced first."""
+    from reco.eval import runner
+    from reco.train import semantic
+
+    path = runner.MODEL_DIR / label
+    diff = semantic.upgrade_decoder(path, backup=runner.MODEL_DIR / "_replaced" / f"{label}.decoder.onnx")
+    typer.echo(f"{path}: decoder converted, largest relative difference to the old graph {diff:.2e}")
+
+
 @app.command("check-gru4rec")
 def check_gru4rec(
     repo: str = typer.Option(..., help="Directory holding a clone of the official GRU4Rec PyTorch code."),

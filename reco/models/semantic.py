@@ -18,11 +18,14 @@ The sequence model
     An encoder reads the history's codes, a decoder writes the next item's. It is trained in
     reco/train/semantic.py and exported as two ONNX graphs:
 
-        encoder.onnx   src [B, S] int64, 0 = padding                       -> memory [B, S, d]
-        decoder.onnx   memory [N, S, d], src [N, S], prefix [N, L] int64   -> logits [N, L, V]
+        encoder.onnx   src [B, S] int64, 0 = padding                         -> memory [B, S, d]
+        decoder.onnx   memory [B, S, d], src [B, S], prefix [B, A, P] int64  -> logits [B, A, P, V]
 
-    L = levels + 1 codes per item, S = max_len * L. `prefix` is BOS and the codes written so far,
-    padded with 0; `logits[:, l]` scores the code at position l and reads positions up to l only.
+    L = levels + 1 codes per item, S = max_len * L. `prefix` holds, for each of the A beams of a
+    history, BOS and the codes written so far (P <= L positions); `logits[:, :, l]` scores the code
+    at position l and reads positions up to l only. The beams of one history share its memory: the
+    decoder projects the memory for cross-attention once per history, not once per beam, which is
+    most of the cost of a search (measured in docs/semantic-ids.md).
 
 Tokens: 0 padding, 1 BOS, then one block per code position: code c at position l is
 `2 + offset[l] + c`.
@@ -223,12 +226,11 @@ def beam_search(
         alive = prefix_id.shape[1]
         size = int(index.sizes[level])
         lo = FIRST + int(index.offsets[level])
-        logits = decode(
-            np.repeat(memory, alive, axis=0),
-            np.repeat(src, alive, axis=0),
-            written.reshape(n * alive, width),
-        )[:, level, lo : lo + size]
-        total = score[:, :, None] + _log_softmax(logits).reshape(n, alive, size)
+        # only the positions written so far go in: the code at `level` reads nothing after it
+        logits = decode(memory, src, np.ascontiguousarray(written[:, :, : level + 1]))[
+            :, :, level, lo : lo + size
+        ]
+        total = score[:, :, None] + _log_softmax(logits)
         key = prefix_id[:, :, None] * size + np.arange(size, dtype=np.int64)[None, None, :]
         keys = index.keys[level]
         found = np.minimum(np.searchsorted(keys, key), len(keys) - 1)
@@ -298,8 +300,15 @@ class SemanticIDModel(Recommender):
             from reco.models.onnx_models import _session
 
             assert self._enc_bytes is not None and self._dec_bytes is not None, "no model attached"
+            dec = _session(self._dec_bytes)
+            rank = {i.name: len(i.shape) for i in dec.get_inputs()}.get("prefix")
+            if rank != 3:
+                raise RuntimeError(
+                    f"{self.name}: decoder.onnx takes one prefix per row (exported before the beams of a "
+                    "history shared its memory). Convert it once with `reco train upgrade-semantic`."
+                )
             self._enc = _session(self._enc_bytes)
-            self._dec = _session(self._dec_bytes)
+            self._dec = dec
         return self._enc, self._dec
 
     def encode(self, src: np.ndarray) -> np.ndarray:
@@ -344,8 +353,8 @@ def generate(
     beam: int | None = None,
     rows_per_call: int = 2048,
 ) -> tuple[np.ndarray, np.ndarray]:
-    """Beam search for a batch of histories, a few users at a time so the decoder's input (users
-    times beams rows of memory) stays small. Shared by the served model and by training-time
+    """Beam search for a batch of histories, `rows_per_call` beams (users times beam width) at a
+    time so the decoder's output stays small. Shared by the served model and by training-time
     validation, which passes the PyTorch model's encode and decode."""
     width = int(beam or params.get("beam", 100))
     src = index.history_tokens(batch, int(params["max_len"]))

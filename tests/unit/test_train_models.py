@@ -342,6 +342,142 @@ def test_epoch_loop_restores_the_best_weights():
     assert float(layer.weight) == 2.0  # the weights of the best epoch, not the last
 
 
+def _semantic_net(seed: int = 0):
+    """An untrained encoder-decoder over a small code table: enough to compare two ways of running it."""
+    from reco.models import semantic as S
+    from reco.train import semantic
+
+    rng = np.random.default_rng(seed)
+    index = S.CodeIndex.build(S.with_collision_code(rng.integers(0, 6, size=(90, 2))))
+    params = {**semantic.SEMANTIC_DEFAULTS, "d": 32, "n_heads": 2, "enc_layers": 1, "dec_layers": 2}
+    params |= {"ff_mult": 2, "max_len": 5, "beam": 12, "levels": 2, "codebook": 6}
+    torch.manual_seed(seed)
+    net = semantic.SemanticSeq2Seq(index.vocab, index.length, params).eval()
+    with torch.no_grad():
+        for prm in net.parameters():  # biases and norms away from their initial 0 and 1
+            prm.add_(0.05 * torch.randn_like(prm))
+        net.tok.weight[0].zero_()
+    hist = [rng.integers(0, 90, size=n) for n in (1, 3, 5, 2, 5, 4)]
+    src = index.history_tokens(HistoryBatch(items=hist), max_len=5)
+    return net, index, params, src
+
+
+def _one_prefix_per_row(net, memory, src, prefix):
+    """The decoder as it was exported at first: every prefix is a row with its own copy of the memory."""
+    x = net.tok(prefix) * net.scale + net.out_pos.weight
+    for block in net.dec:
+        x = block(x, memory, net.causal.unsqueeze(0), src.ne(0).unsqueeze(1))
+    return net.head(net.dec_ln(x))
+
+
+def test_semantic_decoder_gives_every_beam_what_a_row_of_its_own_would_get():
+    from reco.models import semantic as S
+    from reco.train import semantic
+
+    net, index, _, src_np = _semantic_net()
+    src = torch.from_numpy(src_np)
+    rng = np.random.default_rng(1)
+    targets = rng.integers(0, 90, size=(len(src), 7))
+    prefix = torch.from_numpy(
+        np.concatenate([np.full((len(src), 7, 1), S.BOS), index.tokens[targets][:, :, :-1]], axis=2)
+    )
+    with torch.no_grad():
+        memory = net.encode(src)
+        together = net.decode_beams(memory, src, prefix)
+        rows = _one_prefix_per_row(
+            net,
+            memory.repeat_interleave(7, dim=0),
+            src.repeat_interleave(7, dim=0),
+            prefix.reshape(-1, index.length),
+        ).reshape(together.shape)
+        assert together.shape == (len(src), 7, index.length, index.vocab)
+        assert torch.allclose(together, rows, atol=1e-5)
+        # the first positions alone give the same logits: a position reads nothing after it
+        assert torch.allclose(net.decode_beams(memory, src, prefix[:, :, :2]), rows[:, :, :2], atol=1e-5)
+        assert torch.allclose(net.decode(memory, src, prefix[:, 0]), rows[:, 0], atol=1e-5)
+        # and a history's logits do not depend on which other histories are in the batch
+        alone = net.decode_beams(memory[2:3], src[2:3], prefix[2:3])
+        assert torch.allclose(alone, together[2:3], atol=1e-5)
+
+    # the search over the shared-memory decoder returns what the search over rows returns
+    encode, decode = semantic.torch_callables(net, torch.device("cpu"))
+
+    def decode_rows(memory, src, prefix):
+        b, a, p = prefix.shape
+        full = np.zeros((b * a, index.length), dtype=np.int64)
+        full[:, :p] = prefix.reshape(b * a, p)
+        with torch.no_grad():
+            out = _one_prefix_per_row(
+                net,
+                torch.from_numpy(np.repeat(memory, a, axis=0)),
+                torch.from_numpy(np.repeat(src, a, axis=0)),
+                torch.from_numpy(full),
+            )
+        return out.numpy().reshape(b, a, index.length, -1)[:, :, :p]
+
+    items, scores = S.beam_search(encode, decode, index, src_np, beam=12)
+    ref_items, ref_scores = S.beam_search(encode, decode_rows, index, src_np, beam=12)
+    assert (items == ref_items).all() and np.allclose(scores, ref_scores, atol=1e-4)
+
+
+def test_a_semantic_model_exported_with_one_row_per_beam_is_refused_and_converted(tmp_path):
+    from torch import nn
+
+    from reco.models import semantic as S
+    from reco.train import semantic
+
+    net, index, params, src_np = _semantic_net(seed=3)
+
+    class Rows(nn.Module):
+        def __init__(self, net):
+            super().__init__()
+            self.net = net
+
+        def forward(self, memory, src, prefix):
+            return _one_prefix_per_row(self.net, memory, src, prefix)
+
+    src_len, d = src_np.shape[1], 32
+    enc = semantic._export(
+        semantic._Encode(net),
+        (torch.zeros(2, src_len, dtype=torch.long),),
+        tmp_path / "e.onnx",
+        ["src"],
+        "memory",
+    )
+    example = (
+        torch.zeros(2, src_len, d),
+        torch.zeros(2, src_len, dtype=torch.long),
+        torch.zeros(2, index.length, dtype=torch.long),
+    )
+    old = semantic._export(Rows(net), example, tmp_path / "d.onnx", ["memory", "src", "prefix"], "logits")
+    old_bytes = old.read_bytes()
+
+    # every decoder weight comes back from the old graph under its PyTorch name
+    state = semantic.decoder_state_from_onnx(old_bytes)
+    own = {k: v.numpy() for k, v in net.state_dict().items() if k.startswith(semantic._DECODER_PARTS)}
+    assert own and set(own) <= set(state)
+    assert all(np.allclose(state[k], v, atol=1e-7) for k, v in own.items())
+
+    model = S.SemanticIDModel(label="semantic_ids", **params).attach(enc, old, index.codes, index.sizes)
+    model.save(tmp_path / "semantic_ids")
+    batch = HistoryBatch(items=[np.array([4, 9, 30]), np.array([71])])
+    with pytest.raises(RuntimeError, match="upgrade-semantic"):
+        load_model(tmp_path / "semantic_ids").score(batch)
+
+    backup = tmp_path / "_replaced" / "semantic_ids.decoder.onnx"
+    diff = semantic.upgrade_decoder(tmp_path / "semantic_ids", backup=backup)
+    assert diff < 1e-4 and backup.read_bytes() == old_bytes
+    assert (tmp_path / "semantic_ids" / "encoder.onnx").read_bytes() == enc.read_bytes()
+    served = load_model(tmp_path / "semantic_ids")
+    items, scores = served.generate(batch)
+    encode, decode = semantic.torch_callables(net, torch.device("cpu"))
+    ref_items, ref_scores = S.generate(encode, decode, index, batch, params)
+    assert (items == ref_items).all() and np.allclose(scores, ref_scores, atol=1e-4)
+    assert items.shape == (2, 12) and items.min() >= 0
+    with pytest.raises(ValueError, match="already"):
+        semantic.upgrade_decoder(tmp_path / "semantic_ids")
+
+
 def test_semantic_ids_train_export_and_reload(tiny_ds, tmp_path, random_floor):
     """Generative retrieval end to end on the CPU: IDs from content vectors, the encoder-decoder,
     validation through the served beam search, two ONNX graphs, and the round trip."""

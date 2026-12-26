@@ -164,6 +164,8 @@ class _DecoderBlock(nn.Module):
     def forward(
         self, x: torch.Tensor, memory: torch.Tensor, causal: torch.Tensor, readable: torch.Tensor
     ) -> torch.Tensor:
+        """One prefix per row of the batch. `SemanticSeq2Seq.decode_beams` applies the same three
+        steps with several prefixes per history; a test holds the two to the same numbers."""
         h = self.ln1(x)
         x = x + self.drop(self.own(h, h, causal))
         x = x + self.drop(self.cross(self.ln2(x), memory, readable))
@@ -211,11 +213,28 @@ class SemanticSeq2Seq(nn.Module):
         return self.enc_ln(x)
 
     def decode(self, memory: torch.Tensor, src: torch.Tensor, prefix: torch.Tensor) -> torch.Tensor:
-        x = self.drop(self.tok(prefix) * self.scale + self.out_pos.weight)
-        causal = self.causal.unsqueeze(0)
+        """prefix [B, L]: one prefix per history, as in training."""
+        return self.decode_beams(memory, src, prefix.unsqueeze(1)).squeeze(1)
+
+    def decode_beams(self, memory: torch.Tensor, src: torch.Tensor, prefix: torch.Tensor) -> torch.Tensor:
+        """prefix [B, A, P] (A prefixes per history, the first P <= L positions) to logits [B, A, P, V].
+
+        The A prefixes of a history read the same memory. Self-attention runs with the prefixes as
+        rows of a batch; cross-attention runs with all A * P positions of a history as one sequence
+        of queries, so the memory's keys and values are projected once per history and layer. For
+        a search of 100 beams that projection was three quarters of the decoder's arithmetic.
+        """
+        b, a, p = prefix.shape
+        x = self.drop(self.tok(prefix) * self.scale + self.out_pos.weight[:p])
+        d = x.shape[-1]
+        causal = self.causal[:p, :p].unsqueeze(0)
         readable = src.ne(0).unsqueeze(1)
         for block in self.dec:
-            x = block(x, memory, causal, readable)
+            h = block.ln1(x).reshape(b * a, p, d)
+            x = x + block.drop(block.own(h, h, causal)).reshape(b, a, p, d)
+            q = block.ln2(x).reshape(b, a * p, d)
+            x = x + block.drop(block.cross(q, memory, readable)).reshape(b, a, p, d)
+            x = block.ff(x)
         return self.head(self.dec_ln(x))
 
     def forward(self, src: torch.Tensor, prefix: torch.Tensor) -> torch.Tensor:
@@ -237,7 +256,7 @@ class _Decode(nn.Module):
         self.net = net
 
     def forward(self, memory: torch.Tensor, src: torch.Tensor, prefix: torch.Tensor) -> torch.Tensor:
-        return self.net.decode(memory, src, prefix)
+        return self.net.decode_beams(memory, src, prefix)
 
 
 # --------------------------------------------------------------------------------------
@@ -254,7 +273,7 @@ def torch_callables(net: SemanticSeq2Seq, device: torch.device):
 
     def decode(memory: np.ndarray, src: np.ndarray, prefix: np.ndarray) -> np.ndarray:
         with torch.no_grad():
-            out = net.decode(
+            out = net.decode_beams(
                 torch.from_numpy(memory).to(device),
                 torch.from_numpy(src).to(device),
                 torch.from_numpy(prefix).to(device),
@@ -274,7 +293,17 @@ def torch_scores(
     return out
 
 
-def _export(module: nn.Module, example: tuple[torch.Tensor, ...], path: Path, inputs: list[str], output: str):
+def _export(
+    module: nn.Module,
+    example: tuple[torch.Tensor, ...],
+    path: Path,
+    inputs: list[str],
+    output: str,
+    more_axes: dict[str, dict[int, str]] | None = None,
+):
+    axes = {name: {0: "batch"} for name in [*inputs, output]}
+    for name, extra in (more_axes or {}).items():
+        axes[name] = {**axes[name], **extra}
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         torch.onnx.export(
@@ -283,7 +312,7 @@ def _export(module: nn.Module, example: tuple[torch.Tensor, ...], path: Path, in
             str(path),
             input_names=inputs,
             output_names=[output],
-            dynamic_axes={name: {0: "batch"} for name in [*inputs, output]},
+            dynamic_axes=axes,
             opset_version=OPSET,
             do_constant_folding=True,
             dynamo=False,
@@ -313,36 +342,53 @@ def to_serving(
             ["src"],
             "memory",
         )
-        dec = _export(
-            _Decode(cpu),
-            (
-                torch.zeros(2, src_len, d),
-                torch.zeros(2, src_len, dtype=torch.long),
-                torch.zeros(2, width, dtype=torch.long),
-            ),
-            Path(tmp) / "d.onnx",
-            ["memory", "src", "prefix"],
-            "logits",
-        )
+        dec = export_decoder(cpu, Path(tmp) / "d.onnx", src_len, d, width)
         model = SemanticIDModel(label=label, **params)
         model.attach(enc, dec, index.codes, index.sizes)
     diff = None
     if check_batch is not None and len(check_batch):
         src = index.history_tokens(check_batch, int(params["max_len"]))
         targets = np.array([seq[-1] if len(seq) else 0 for seq in check_batch.items], dtype=np.int64)
-        prefix = np.concatenate(
+        one = np.concatenate(
             [np.full((len(src), 1), BOS, dtype=np.int64), index.tokens[targets][:, :-1]], axis=1
+        )
+        # several prefixes per history, as the search sends them: the target's and two other items'
+        others = index.tokens[(targets[:, None] + np.array([1, 7])) % len(index.tokens)][:, :, :-1]
+        many = np.concatenate(
+            [one[:, None, :], np.concatenate([np.full_like(others[:, :, :1], BOS), others], axis=2)], axis=1
         )
         encode, decode = torch_callables(cpu, torch.device("cpu"))
         memory = encode(src)
         diff = max(
             assert_parity(memory, model.encode(src), f"{label} encoder export"),
             assert_parity(
-                decode(memory, src, prefix), model.decode(memory, src, prefix), f"{label} decoder export"
+                decode(memory, src, many), model.decode(memory, src, many), f"{label} decoder export"
+            ),
+            assert_parity(
+                decode(memory, src, many[:, :1, :2]),
+                model.decode(memory, src, many[:, :1, :2]),
+                f"{label} decoder export, short prefix",
             ),
         )
     net.to(device)
     return model, diff
+
+
+def export_decoder(net: SemanticSeq2Seq, path: Path, src_len: int, d: int, width: int) -> Path:
+    """decoder.onnx: memory [B, S, d], src [B, S], prefix [B, A, P] -> logits [B, A, P, V], with the
+    number of histories, of prefixes per history and of positions written all free."""
+    return _export(
+        _Decode(net),
+        (
+            torch.zeros(2, src_len, d),
+            torch.zeros(2, src_len, dtype=torch.long),
+            torch.zeros(2, 3, width, dtype=torch.long),
+        ),
+        path,
+        ["memory", "src", "prefix"],
+        "logits",
+        {"prefix": {1: "beams", 2: "written"}, "logits": {1: "beams", 2: "written"}},
+    )
 
 
 # --------------------------------------------------------------------------------------
@@ -452,3 +498,101 @@ def fit_semantic(
     if dev.type == "cuda":
         torch.cuda.empty_cache()
     return model, report
+
+
+# --------------------------------------------------------------------------------------
+# converting a decoder exported with one prefix per row
+# --------------------------------------------------------------------------------------
+
+_DECODER_PARTS = ("tok.", "out_pos.", "dec.", "dec_ln.", "head.")
+
+
+def decoder_state_from_onnx(decoder: bytes) -> dict[str, np.ndarray]:
+    """The decoder's parameters, by their PyTorch names, read back from an exported decoder.onnx.
+
+    The exporter keeps the names of embeddings, layer norms and biases. A linear layer's matrix is
+    stored transposed under a generated name as the constant of a MatMul whose result is added to
+    the bias, so it is found from its bias.
+    """
+    import onnx
+    from onnx import numpy_helper
+
+    graph = onnx.load_from_string(decoder).graph
+    init = {i.name: numpy_helper.to_array(i) for i in graph.initializer}
+    made_by = {out: node for node in graph.node for out in node.output}
+    state = {name.removeprefix("net."): value for name, value in init.items() if name.startswith("net.")}
+    for node in graph.node:
+        if node.op_type != "Add":
+            continue
+        bias = next((n for n in node.input if n in init and n.endswith(".bias")), None)
+        product = made_by.get(next((n for n in node.input if n != bias), ""))
+        if bias is None or product is None or product.op_type != "MatMul":
+            continue
+        matrix = next((n for n in product.input if n in init), None)
+        if matrix is not None:
+            state[bias.removeprefix("net.").removesuffix("bias") + "weight"] = init[matrix].T
+    return state
+
+
+def upgrade_decoder(path: Path, backup: Path | None = None) -> float:
+    """Rewrite the decoder.onnx of a model saved with one prefix per row into the form the search
+    uses now (the beams of a history share its memory). The weights are read from the old graph,
+    and the new graph must reproduce the old one's logits on real histories before it is written.
+    Returns the largest absolute difference between the two graphs' logits. The encoder is not touched.
+    """
+    import json
+
+    import onnxruntime as ort
+
+    path = Path(path)
+    old_bytes = (path / "decoder.onnx").read_bytes()
+    old = ort.InferenceSession(old_bytes, providers=["CPUExecutionProvider"])
+    rank = {i.name: len(i.shape) for i in old.get_inputs()}["prefix"]
+    if rank == 3:
+        raise ValueError(f"{path}: the decoder already takes the beams of a history together")
+    info = json.loads((path / "model.json").read_text(encoding="utf-8"))
+    p = {**SEMANTIC_DEFAULTS, **info["params"]}
+    with np.load(path / "codes.npz") as z:
+        index = CodeIndex.build(z["codes"], z["sizes"])
+    width, d, src_len = index.length, int(p["d"]), int(p["max_len"]) * index.length
+
+    net = SemanticSeq2Seq(index.vocab, width, p).eval()
+    state = decoder_state_from_onnx(old_bytes)
+    own = net.state_dict()
+    wanted = [k for k in own if k.startswith(_DECODER_PARTS)]
+    missing = [k for k in wanted if k not in state]
+    wrong = [k for k in wanted if k in state and tuple(state[k].shape) != tuple(own[k].shape)]
+    if missing or wrong:
+        raise ValueError(f"{path}: decoder weights not recovered (missing {missing}, wrong shape {wrong})")
+    net.load_state_dict({k: torch.from_numpy(np.array(state[k])) for k in wanted}, strict=False)
+
+    rng = np.random.default_rng(0)
+    longest = min(6, int(p["max_len"]))
+    items = rng.integers(0, len(index.codes), size=(16, longest))
+    src = np.zeros((16, src_len), dtype=np.int64)
+    for row, seq in enumerate(items):  # histories of 1 to 6 items, right-aligned like the served ones
+        seq = seq[: 1 + row % longest]
+        src[row, src_len - len(seq) * width :] = index.tokens[seq].reshape(-1)
+    memory = rng.normal(size=(16, src_len, d)).astype(np.float32)
+    targets = rng.integers(0, len(index.codes), size=(16, 5))
+    prefix = np.concatenate(
+        [np.full((16, 5, 1), BOS, dtype=np.int64), index.tokens[targets][:, :, :-1]], axis=2
+    )
+    feed = {
+        "memory": np.repeat(memory, 5, axis=0),
+        "src": np.repeat(src, 5, axis=0),
+        "prefix": prefix.reshape(16 * 5, width),
+    }
+    before = old.run(["logits"], feed)[0].reshape(16, 5, width, -1)
+    with tempfile.TemporaryDirectory() as tmp:
+        new_bytes = export_decoder(net, Path(tmp) / "d.onnx", src_len, d, width).read_bytes()
+    new = ort.InferenceSession(new_bytes, providers=["CPUExecutionProvider"])
+    after = new.run(["logits"], {"memory": memory, "src": src, "prefix": prefix})[0]
+    diff = assert_parity(before, after, f"{path.name} decoder conversion")
+    short = new.run(["logits"], {"memory": memory, "src": src, "prefix": prefix[:, :, :2]})[0]
+    diff = max(diff, assert_parity(before[:, :, :2], short, f"{path.name} decoder conversion, short prefix"))
+    if backup is not None:
+        backup.parent.mkdir(parents=True, exist_ok=True)
+        backup.write_bytes(old_bytes)
+    (path / "decoder.onnx").write_bytes(new_bytes)
+    return diff
