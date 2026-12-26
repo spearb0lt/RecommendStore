@@ -2,7 +2,7 @@
 
 Written for a new session (any model) that has none of the previous conversation. Read this file
 top to bottom, then `CLAUDE.md` (rules, commands, machine limits), then the "Resume here" section
-of `PROGRESS.md`. `PLAN.md` section 16 is the checklist. Last update: 2026-12-26, 09:12 local.
+of `PROGRESS.md`. `PLAN.md` section 16 is the checklist. Last update: 2026-12-26, 09:30 local.
 
 This file is rewritten whenever the state changes. If it disagrees with the working tree, trust
 `git status`, the logs it names and the files on disk, and correct this file.
@@ -56,11 +56,11 @@ that created it. A new session creates it again (tool `CronCreate`, loaded throu
   change, README rows, model cards, notebooks, both model configs, the HSTU plan tick) and
   `f42bb98` (this file). CI on `54b5c64` had not been checked when this was written
   (`gh run list --limit 3`); `1d2f088` before them was green.
-- **Uncommitted in the working tree: `docs/semantic-ids.md` and `docs/report.md` only** (both
-  wait for step 2 and 3 of section 5). `git status --short` shows it.
+- **Uncommitted in the working tree:** `docs/semantic-ids.md`, `docs/report.md`,
+  `reco/eval/cards.py`, `PROGRESS.md` (section 5 says what each still needs). `git status --short` shows it.
 - Servers: none running (API and web dev server were stopped at 08:42). Docker Desktop runs the
   `core` profile only (Postgres, Valkey).
-- Background job at 09:10: `reco eval cold-start` for all models (section 5, step 1).
+- Background job at 09:30: `reco eval cold-start --resume` (section 5, step 1).
 
 ## 5. The task in flight: finishing two Stage 11 items
 
@@ -77,8 +77,8 @@ and the commit.
 | `reco/eval/cards.py` | card notes for `semantic_ids`, serving note for family `generative` |
 | `tests/unit/test_semantic_ids.py`, `tests/unit/test_coldstart.py` | tests for all of the above (26 pass: `uv run --no-sync pytest -q tests/unit/test_semantic_ids.py tests/unit/test_coldstart.py`) |
 | `docs/hstu.md` | sections 4 (results) and 5 (limits), final |
-| `docs/semantic-ids.md` (**uncommitted**) | section 4 rewritten with test rows; **still contains the literal token `NEWITEM_BLOCK`** (step 2); section 5 limits |
-| `docs/report.md` (**uncommitted**) | rows for `hstu` and `semantic_ids` in section 4, HSTU bullet, section 17 line; **section 12 still has the interim text** ("still being computed") |
+| `docs/semantic-ids.md` (**uncommitted**) | complete: test rows, the new-item block, the search among a part of the catalog, limits |
+| `docs/report.md` (**uncommitted**) | rows for `hstu` and `semantic_ids` in section 4, summary point 4, the cold-start table of section 5, section 12 rewritten, section 17 line |
 | `README.md` | two rows in the results table, "All 23 models" |
 | `docs/model-cards.md` | regenerated, 23 models |
 | `docs/architecture.md` | link to the report, HSTU in the models row |
@@ -106,79 +106,61 @@ beams, same items). Through the engine: p50 35 ms, p95 45 ms, 324 MB. New users,
 
 **The new-item finding, which is why the evaluator was changed.** Under the first evaluation
 (`score()` columns of the new items) the semantic-ID model sat at the random level: recall@10
-0.0056, recall@50 0.0140 (the tie order of every blind model gives 0.0028 and 0.0112; the nominal
-random level is 0.0030 and 0.0152). A diagnostic on 100 users showed why: of its 100 beams over the
-whole catalog, 0.03% were new items (new items are 6.9% of the catalog), so `score()` gave almost
-every new item minus infinity. A beam search allowed to write only the new items' tuples gave
-recall@10 0.107 [0.055, 0.167] and recall@50 0.187 on those 100 users, against 0.0776 and 0.157 for
-the two-tower model on 20,000. **The 100-user figure is a small-sample estimate; the 20,000-user
-figure comes from the rerun of step 1 and is the one to write.** The reading to write: the model
-orders new items well when asked for new items, and almost never offers one unasked, because every
-tuple it was trained to write belongs to an item with sales. Both facts go into the write-up.
+0.0056. Its 100 beams over the whole catalog hold almost no new item, so `score()` gave nearly
+every new item minus infinity. Searched among the new items only it is the second best model of
+the store on them (numbers below). Both facts are in the write-ups.
 
-Other models, `share_of_top@50` from the first pass of the rerun (computed under the rule before
-the median fix, so the sparse models' figures are wrong and are being recomputed): dense
-interaction-only models 0.00%; `category_affinity` 8.4%; `ltr` 0.93%; `random` 6.86%.
+### Steps left, in order (state at 09:30)
 
-### Steps left, in order
+Done since the first version of this file: the cold-start rerun finished at 09:24 with the
+semantic-ID model searched among the new items (**recall@10 0.0706, recall@50 0.137, NDCG@10
+0.0419 on 20,000 users; 0.0089% of its own top 50 are new items**; saved copy
+`artifacts/eval/coldstart.pass2.json`). `docs/semantic-ids.md` (new-item block, sections 2, 3, 5),
+`docs/report.md` (summary point 4, section 5 cold-start table, section 12), the card note in
+`reco/eval/cards.py` and the Stage 11 note in `PROGRESS.md` are written with those numbers and are
+**uncommitted**.
 
-1. **Cold-start rerun.** Started 08:36 as
-   `uv run --no-sync python -m reco eval cold-start > artifacts/logs/coldstart-all-2.log 2>&1`.
-   At 09:00 it was on `semantic_ids` (about 30 minutes), with `text_emb`, `trending`, `twotower`
-   after it. Finished when the log's last line is the `twotower` row and
-   `artifacts/eval/coldstart.json` has `"complete": true`. If it died: run
-   `uv run --no-sync python -m reco eval cold-start --resume` (it keeps finished models).
-   The file before this rerun is `artifacts/eval/coldstart.before-top-share.json`.
-
-   **Then recompute every model except `semantic_ids`**, because `share_of_top@50` changed rule
-   after they were scored (the semantic-ID row is the same under both rules: its unscored items sit
-   at the median). Remove the other models from the file and resume:
+1. **Recomputation of every model except `semantic_ids`** under the median rule of
+   `share_of_top@50`. Started 09:25:
+   `uv run --no-sync python -m reco eval cold-start --resume > artifacts/logs/coldstart-all-3.log 2>&1`
+   (about 25 minutes; `ltr` takes 13). Finished when the log's last model line is `twotower` and
+   `artifacts/eval/coldstart.json` has `"complete": true` and 25 models. If it died, run the same
+   command again; it keeps what is finished.
+2. **Check three sentences against the recomputed file** (they were written from the pass before
+   the rule change): in `docs/report.md` section 5 and `docs/semantic-ids.md` section 4 the column
+   "in its own top 50" says `twotower` 1.4%, `ltr` 0.9%, `text_emb` 8.1%, `category_affinity` 8.4%,
+   interaction-only models 0.00% to 0.05%, `random` 6.9%; and the report says "only the two models
+   that use no interactions at all show new items at about their share of the catalog". Read the
+   values with:
 
    ```bash
    uv run --no-sync python -c "
-   import json; p='artifacts/eval/coldstart.json'; d=json.load(open(p))
-   d['models']={k:v for k,v in d['models'].items() if k=='semantic_ids'}; d['complete']=False
-   json.dump(d,open(p,'w'),indent=2)"
-   uv run --no-sync python -m reco eval cold-start --resume > artifacts/logs/coldstart-all-3.log 2>&1
+   import json; d=json.load(open('artifacts/eval/coldstart.json'))
+   for n,m in d['models'].items(): i=m['new_items']; print(n, round(i['recall@10'],4), round(i['recall@50'],4), f\"{i['share_of_top@50']:.3%}\")"
    ```
 
-   About 25 minutes (`ltr` takes 13 of them). Check afterwards that sparse models (`copurchase`,
-   `ease`, `itemknn`) show a share of 0 or close to it and `random` about 6.9%.
-2. **`docs/semantic-ids.md`**: replace `NEWITEM_BLOCK` with the cold-start results: the new-user
-   row next to `sasrec` (0.0164, 0.0213, 0.0239, 0.0309) and `rp3beta` (0.0121, 0.0163, 0.0213,
-   0.0327); the new-item recall among new items next to `twotower`, `ltr`, `text_emb`,
-   `category_affinity`; the share of its own top 50; the reading above; and in section 5 that the
-   restricted search is an evaluation and a method of the model (`score_among`), not a rail the
-   store serves today.
-3. **`docs/report.md`**: rewrite section 12's "Result so far" paragraph with the test row, the
-   new-item result and the 4.7 times figure on the final model; in section 5 ("Cold start") add the
-   semantic-ID row and the top-50 column where it helps; adjust summary point 4 ("Only models that
-   read product content reach a new item") so that it stays true with the semantic-ID result.
-   Also `reco/eval/cards.py` NOTES for `semantic_ids` (new-item sentence), then
-   `uv run --no-sync python -m reco eval cards` and
+   Correct the documents where they differ.
+3. Regenerate the cards: `uv run --no-sync python -m reco eval cards`, then
    `uv run --no-sync python -m reco eval export-markdown model_cards --out docs/model-cards.md`.
-4. **`PROGRESS.md`**: replace the Stage 11 paragraph "Semantic IDs and generative retrieval" (it
-   says the run was still going) with a dated note: what was built, the results above, the
-   new-item finding and the evaluator change, deviations (residual k-means in place of RQ-VAE, one
-   trial, one-hour budget, written from the papers because Snap's GRID is licensed for
-   non-commercial research only, verified 2026-12-26), what is open. Update the Stage 5 cold-start
-   table if its numbers changed. Rewrite "Resume here" (it still lists both training runs as
-   running).
-5. **`PLAN.md` section 16**: tick "Semantic IDs and generative retrieval (TIGER)" (resolve its
-   `[U]` licence note as above; "HSTU" is already ticked), "A technical report or blog series"
-   (`docs/report.md`), and in Stage 12 "README in your established style ..." and "Architecture
-   document, component map, decision log, model and data cards" (all exist: README sections,
-   `docs/architecture.md` sections 3 and 5, `docs/model-cards.md`, `docs/data-card.md`).
+4. `PROGRESS.md`: under the Stage 5 cold-start table add one line pointing to the Stage 11 note
+   (two models and one column were added later that day). Rewrite "Resume here" once the semantic
+   item is committed.
+5. **`PLAN.md` section 16**: tick "Semantic IDs and generative retrieval (TIGER)" (its `[U]`
+   licence note is resolved: GRID is licensed for non-commercial research only, nothing copied),
+   "A technical report or blog series" (`docs/report.md`), and in Stage 12 "README in your
+   established style ..." and "Architecture document, component map, decision log, model and data
+   cards" (all exist: README sections, `docs/architecture.md` sections 3 and 5,
+   `docs/model-cards.md`, `docs/data-card.md`). "HSTU" is already ticked.
 6. **Checks, commit, push**: `uv run --no-sync ruff check . && uv run --no-sync ruff format --check .`;
-   `uv run --no-sync pytest -q -m "not train" tests/unit` (the notebook tests fail if a notebook was
-   not rebuilt after a library edit: `uv run --no-sync python scripts/build_train_notebooks.py` and
-   `scripts/build_rl_notebooks.py`); commit the two documents, the regenerated cards, `PROGRESS.md`, `PLAN.md` and `PICKUP.md`; push; check CI
-   with `gh run list --limit 3`.
+   `uv run --no-sync pytest -q -m "not train" tests/unit -k "notebook or card or coldstart or semantic"`;
+   commit `docs/semantic-ids.md`, `docs/report.md`, `docs/model-cards.md`, `reco/eval/cards.py`,
+   `PROGRESS.md`, `PLAN.md`, `PICKUP.md`; push; check CI with `gh run list --limit 3`.
 7. **Browser check of the Lab's cold-start page** (`/lab/docs/cold_start`): start
    `uv run --no-sync python -m reco serve api --port 8000` and `npm run dev -- --port 3000` in
-   `apps/web`, look at the new column, stop both and make sure nothing listens on 3000 or 8000.
-   Already checked in a browser at 08:41: the three-seed constrained section of `/lab/docs/rl`, and
-   the policies `hstu` and `semantic_ids` on `/lab/compare` (both serve a full list).
+   `apps/web`, look at the new column and the paragraph about searching models, stop both and make
+   sure nothing listens on 3000 or 8000. Already checked in a browser at 08:41: the three-seed
+   constrained section of `/lab/docs/rl`, and the policies `hstu` and `semantic_ids` on
+   `/lab/compare` (both serve a full list).
 
 ## 6. After that, in this order
 
