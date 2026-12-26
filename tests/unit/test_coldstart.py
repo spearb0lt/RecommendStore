@@ -180,7 +180,32 @@ def test_a_run_that_stops_keeps_its_finished_models_and_resume_scores_only_the_r
     assert result["models"]["itemknn"] == saved["models"]["itemknn"]
     assert list(result["models"]) == ["itemknn", "popular"]
 
+    # A model added by name joins the file: the other rows and the left-out list stay.
+    _fit(tiny_ds, "popular").save(models / "sim_ranker")
+    _relabel(models / "sim_ranker", name="sim_ranker", meta={"trained_on": "simulated"})
+    _fit(tiny_ds, "itemknn").save(models / "later")
+    _relabel(models / "later", name="later")
+    whole = coldstart.run(tiny_ds, shots=(0, 1, 2), max_users=200, resume=True)
+    assert set(whole["models"]) == {"itemknn", "later", "popular"} and set(whole["skipped"]) == {"sim_ranker"}
+    (models / "added").mkdir()
+    for f in (models / "itemknn").iterdir():
+        (models / "added" / f.name).write_bytes(f.read_bytes())
+    _relabel(models / "added", name="added")
+    scored.clear()
+    added = coldstart.run(tiny_ds, names=["added"], shots=(0, 1, 2), max_users=200, resume=True)
+    assert scored == ["added"] and added["complete"] is True
+    assert list(added["models"]) == ["added", "itemknn", "later", "popular"]
+    assert added["models"]["popular"] == whole["models"]["popular"] and added["skipped"] == whole["skipped"]
+    # naming a model that was left out scores it and takes it off the left-out list
+    scored.clear()
+    named = coldstart.run(tiny_ds, names=["sim_ranker"], shots=(0, 1, 2), max_users=200, resume=True)
+    assert scored == ["sim_ranker"] and named["skipped"] == {}
+    assert set(named["models"]) == {"added", "itemknn", "later", "popular", "sim_ranker"}
+    # without resume, the named models replace the file
+    alone = coldstart.run(tiny_ds, names=["added"], shots=(0, 1, 2), max_users=200)
+    assert set(alone["models"]) == {"added"}
+
     # A file from a run with other settings is not reused.
     scored.clear()
     coldstart.run(tiny_ds, shots=(0, 1), max_users=200, resume=True)
-    assert scored == ["itemknn", "popular"]
+    assert scored == ["added", "itemknn", "later", "popular"]

@@ -214,7 +214,10 @@ def run(
 ) -> dict[str, Any]:
     """Score every served model. The file is rewritten after each model, so a run that stops keeps
     what it finished; `resume` then takes those models from the file when it describes the same run
-    (dataset, history lengths, user sample, seed) and scores only the rest."""
+    (dataset, history lengths, user sample, seed) and scores only the rest.
+
+    With `resume` and `names`, the named models are added to the file: the rows of the other models
+    and the list of models left out stay as they were. Without `resume` the file is replaced."""
     from reco.models import load_model
 
     users, first, targets = new_user_sets(ds, TEST, n_first=max(shots), max_users=max_users, seed=seed)
@@ -236,12 +239,18 @@ def run(
     path = runner.EVAL_DIR / "coldstart.json"
     path.parent.mkdir(parents=True, exist_ok=True)
     results: dict[str, Any] = {}
+    others: dict[str, Any] = {}  # rows of models this call was not asked for; kept when adding to a file
     if resume and path.is_file():
         saved = json.loads(path.read_text(encoding="utf-8"))
         if _same_run(saved, header):
             results = {n: r for n, r in saved.get("models", {}).items() if n in todo}
             if results:
                 runner._log(f"cold start: {len(results)} models taken from {path.name}: {', '.join(results)}")
+            if names is not None:
+                others = {n: r for n, r in saved.get("models", {}).items() if n not in todo}
+                skipped = {n: why for n, why in (saved.get("skipped") or {}).items() if n not in todo}
+                if others:
+                    runner._log(f"cold start: {len(others)} other models stay in {path.name}")
         else:
             runner._log(f"cold start: {path.name} describes another run; starting again")
 
@@ -251,7 +260,7 @@ def run(
             "generated_at": datetime.now(UTC).isoformat(timespec="seconds"),
             "complete": complete,
             "skipped": skipped,
-            "models": {n: results[n] for n in todo if n in results},
+            "models": dict(sorted({**others, **{n: results[n] for n in todo if n in results}}.items())),
         }
         tmp = path.with_suffix(".json.tmp")
         tmp.write_text(json.dumps(out, indent=2, default=float), encoding="utf-8")
@@ -259,7 +268,8 @@ def run(
         return out
 
     for name, why in skipped.items():
-        runner._log(f"cold start {name}: left out ({why})")
+        if names is None:
+            runner._log(f"cold start {name}: left out ({why})")
     for name in todo:
         if name in results:
             continue

@@ -138,7 +138,8 @@ Gotchas measured on this machine:
   free space first, never build under 5 GB free, and never while a heavy Python job runs with
   less than 10 GB free. Never "Reset to factory defaults": it wipes the owner's other projects.
 - `reco eval cold-start` saves after every model; continue a stopped run with `--resume`. It
-  leaves out models trained on simulated logs and precomputed neighbour tables.
+  leaves out models trained on simulated logs and precomputed neighbour tables. To add one model to
+  the saved file pass `--models X --resume`; `--models X` alone replaces the file with that model.
 - A small host must not load models under concurrent requests: `ModelStore` loads each model once
   (a lock), and the live profile preloads at start (`RECO_PRELOAD_MODELS`). Keep both.
 - Registry commands and pipeline steps read `RECO_PROFILE` and `RECO_ROLLOUT_FILE` like the

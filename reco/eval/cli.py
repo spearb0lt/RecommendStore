@@ -129,7 +129,8 @@ def cold_start(models: str = "", max_users: int = 20_000, seed: int = 0, resume:
     """New users after 0 to 5 events, and recall among new items, for every served model.
 
     Models trained on simulated logs and precomputed neighbour tables are left out and listed on the
-    page. Results are saved after each model; --resume continues a run that stopped."""
+    page. Results are saved after each model; --resume continues a run that stopped, and with --models
+    it adds the named models to the saved file (without --resume, --models replaces the file)."""
     from reco.data.store import Dataset
     from reco.eval import coldstart
 

@@ -6,15 +6,34 @@ what was measured, where the build deviated from the plan, and what is still ope
 ## Resume here
 
 Kept current so that a new session can continue without re-reading everything. Last update:
-2026-12-26, about 04:20 local.
+2026-12-26, about 06:25 local.
 
 Running in the background when this was written (a new session must check, they may have died):
 
 | Job | How to check | If it died |
 |---|---|---|
-| Semantic-ID retriever (Stage 11), first training run on the GPU: `reco train run --models semantic_ids --trials 1 --max-minutes 60` | `artifacts/logs/semantic-ids.log` ends with `SEMANTIC_DONE` and `exit 0`; `artifacts/models/semantic_ids/` exists | run the same command again alone (about 3 hours: training, refit, and two beam-search evaluations on the CPU) |
+| Semantic-ID retriever (Stage 11), first training run on the GPU: `reco train run --models semantic_ids --trials 1 --max-minutes 60` | `artifacts/logs/semantic-ids.log` ends with `SEMANTIC_DONE` and `exit 0`; `artifacts/models/semantic_ids/` exists | run the same command again alone (about 4.5 hours: training, a 93-minute validation evaluation by beam search on the CPU, a 58-minute refit, and the test evaluation) |
+| Constrained policy learning (Stage 11), the three-seed study on the CPU: `reco rl constrained --seeds 0,1,2` | `artifacts/logs/constrained.log` ends with `CONSTRAINED_DONE` and `exit 0`; `artifacts/rl/constrained.json` lists seeds 0, 1, 2 | run the same command again, alone (`uv run --no-sync python -m reco rl constrained --seeds 0,1,2`): it continues from the saved seeds when the settings match; a seed takes 43 minutes and the file is saved after each |
 
-State of that run at 04:13: training stopped at the 60-minute budget after 7 epochs (validation NDCG@10 0.0073 on 15,000 users, still rising; SASRec has 0.0131), and the refit on TRAIN+VAL followed by the validation and test evaluation is in progress. When it has finished: record the validation and test rows against SASRec in the Stage 11 note, measure new-item recall with `reco eval cold-start --models semantic_ids`, replace section 4 of `docs/semantic-ids.md`, put the measured time in `notebooks/README.md`, check the policy in the Lab, and commit `configs/models/semantic_ids.yaml`.
+State of the semantic-ID run at 06:22: the trial stopped at the 60-minute budget after 7 epochs; the
+validation row on 50,000 users with the served scorer is NDCG@10 0.0077, Recall@10 0.0126 (SASRec:
+0.0131 NDCG@10); the refit on TRAIN+VAL is in its last epoch (7) and the test evaluation follows (about 90
+minutes of CPU beam search). When it has finished: record the validation and test rows against SASRec
+in the Stage 11 note, measure new-item recall (`reco eval cold-start --models semantic_ids --resume`
+costs hours of beam search; a stated smaller sample is acceptable), replace section 4 of
+`docs/semantic-ids.md`, put the measured time in `notebooks/README.md`, check the policy in the Lab,
+and commit `configs/models/semantic_ids.yaml`.
+
+State of the constrained study at 06:22: code, tests and CLI are committed (`7271e69`); seed 0 is
+saved and seed 1 is running. The evaluation check (`reco rl constrained-check`) is finished and saved.
+Uncommitted and to go in with the results: the Lab section's table changes and the error-aware floor
+count in `reco/rl/constrained.py` (`FLOOR_Z`, `shortfall`, `load` recomputes the summary), its test,
+and `reco/rl/report.py`. When the study has finished: `reco rl report` (or
+`constrained.update_lab_document(constrained.load())`), the section "Constrained policy learning" in
+`docs/rl.md` (a draft without the study's numbers was written in the session's scratchpad and may be
+gone: the content is the problem, the method, the tabular check, the departures from the paper, the
+evaluation check, the study table, limits and commands), rebuild notebook 06
+(`uv run --no-sync python scripts/build_rl_notebooks.py`), tick the PLAN item, dated note below.
 
 The evaluation queue finished at 02:03 (`EVAL_QUEUE_DONE`): ablation, FAISS and top-K exports,
 tracking sync, leaderboard, cards and gate report exited 0. **Its cold-start step failed after 77
@@ -88,7 +107,8 @@ Next steps, in order:
 6. Serving image: built, checked and measured locally (`docs/deploy.md`). What is left needs the
    owner's accounts ("Needs the user" item 21).
 7. Stage 11 (done: learned position-bias model, off-policy evaluation at catalog scale; running:
-   the semantic-ID retriever; not started: constrained RL, HSTU, the technical report), Stage 12,
+   the semantic-ID retriever and the constrained-RL study, both described above; not started: HSTU,
+   the technical report), Stage 12,
    and the leftovers listed as "Open" under each stage (RecTools cross-check,
    image embeddings, Lighthouse on a quiet machine, deployment, the scheduled refresh job, which
    needs a live deployment).
