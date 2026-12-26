@@ -2,7 +2,7 @@
 
 Written for a new session (any model) that has none of the previous conversation. Read this file
 top to bottom, then `CLAUDE.md` (rules, commands, machine limits), then the "Resume here" section
-of `PROGRESS.md`. `PLAN.md` section 16 is the checklist. Last update: 2026-12-26, 09:55 local.
+of `PROGRESS.md`. `PLAN.md` section 16 is the checklist. Last update: 2026-12-26, 10:01 local.
 
 This file is rewritten whenever the state changes. If it disagrees with the working tree, trust
 `git status`, the logs it names and the files on disk, and correct this file.
@@ -55,7 +55,7 @@ that created it. A new session creates it again (tool `CronCreate`, loaded throu
   described below; run `git status --short` and `git log --oneline -5` to confirm that the tree is
   clean and `gh run list --limit 3` for CI.
 - Servers: none running. Docker Desktop runs the `core` profile only (Postgres, Valkey).
-- Background jobs: none.
+- Background jobs at 10:01: the non-training test suite (section 6, step 1).
 
 ## 5. What was just finished (2026-12-26, 09:55)
 
@@ -77,26 +77,32 @@ Two Stage 11 items, both ticked in `PLAN.md` with their real scope and noted und
 Also ticked: the technical report (`docs/report.md`) and, in Stage 12, the README and the
 architecture, decision-log, model-card and data-card documents.
 
-**One check is still owed for this work:** look at the Lab's cold-start page in a browser
-(`/lab/docs/cold_start`): start `uv run --no-sync python -m reco serve api --port 8000` and
-`npm run dev -- --port 3000` in `apps/web`, read the new-item table (new last column, the paragraph
-naming `semantic_ids` as a searching model), stop both and make sure nothing listens on 3000 or
-8000. Checked in a browser at 08:41 already: the three-seed constrained section of `/lab/docs/rl`,
-and the policies `hstu` and `semantic_ids` on `/lab/compare`.
+Checked in a browser on 2026-12-26: the three-seed constrained section of `/lab/docs/rl` and the
+policies `hstu` and `semantic_ids` on `/lab/compare` (08:41); the cold-start page with the new
+column and the paragraph naming `semantic_ids` as a searching model (09:58). The share of 0.009%
+shows there as "0.0%" (the table has one decimal). Nothing is owed for this work.
 
-## 6. After that, in this order
+## 6. What is running now and what comes next, in this order
 
-1. Dependency sync with no Python job running
-   (`export TMP="$(pwd -W)/.uvtmp" TEMP="$(pwd -W)/.uvtmp"; uv sync --group train --group mlops`),
-   then the full suites: `-m "not train"`, `-m train`, and the integration tests on Postgres with
-   `TEST_DATABASE_URL`; rerun `tests/unit/test_feature_store.py`.
+1. **Full test suites.** The dependency sync was done at 10:00 with no Python job running
+   (`uv sync --group train --group mlops`, exit 0). Started 10:01:
+   `uv run --no-sync pytest -q -m "not train" -x -p no:cacheprovider > artifacts/logs/tests-not-train.log 2>&1`.
+   Read the end of that log. Then, one at a time:
+   `uv run --no-sync pytest -q -m train > artifacts/logs/tests-train.log 2>&1` (torch, about 4 GB of
+   commit) and the integration tests on Postgres: `TEST_DATABASE_URL` pointing at the `reco_test`
+   database of the Compose `core` profile (its value is built from `infra/compose` settings; do not
+   print it), `uv run --no-sync pytest -q tests/integration`. Fix what fails, note the counts in
+   `PROGRESS.md` ("Resume here", step 3 of its list), commit.
 2. The official GRU4Rec check, alone on the GPU (hours):
-   `uv run --no-sync python -m reco train check-gru4rec --repo artifacts/external/GRU4Rec_PyTorch_Official`.
-   The clone stays in the gitignored `artifacts/external/`; nothing of it is vendored.
+   `uv run --no-sync python -m reco train check-gru4rec --repo artifacts/external/GRU4Rec_PyTorch_Official > artifacts/logs/gru4rec-official.log 2>&1`.
+   The clone stays in the gitignored `artifacts/external/`; nothing of it is vendored. An earlier
+   attempt was stopped for memory: check committed memory first and run nothing else heavy.
+   Result goes into `PROGRESS.md` Stage 5, `docs/model-cards.md` notes and `docs/report.md`
+   section 4 (which says the row "should not be quoted as GRU4Rec" until this exists).
 3. Stage 7 leftovers on the GPU: full-catalog RL runs, `reco rl export-presets`, the full
    RetailRocket benchmark.
 4. Stage 4 image-embedding neighbours and same-budget tuning (Colab, notebook 05); Stage 2 RecTools
-   cross-check (`uv add --no-sync`, then the sync of step 1).
+   cross-check (`uv add --no-sync`, then the sync as in `CLAUDE.md`).
 5. Stage 12: demo video and preview GIF, Lighthouse on a quiet machine, screen-reader pass, the
    clean-clone run, portfolio entry.
 6. Waiting for the owner ("Needs the user" in `PROGRESS.md`): deployment accounts, gate thresholds,
