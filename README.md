@@ -5,9 +5,41 @@ recommender policies: classical, neural, sequential, bandit, reinforcement-learn
 It ships with a Lab view that shows why each item was recommended, offline and off-policy
 evaluation, a shopper simulator, and an MLOps stack that runs locally with Docker Compose.
 
-> **Status: under construction.** [PLAN.md](PLAN.md) is the full design. Section 16 of the plan is
-> the roadmap with a checkbox per task; a box is ticked only when the task is built and verified.
-> [PROGRESS.md](PROGRESS.md) is the dated build log with measured results.
+**Headline result.** Ranking the whole catalog of 48,000 products for 50,000 held-out users in a
+later period than anything the models saw, the full pipeline's ranker scores NDCG@10 0.0159 (95%
+interval 0.0152 to 0.0166): four times the popularity baseline (0.0040) and 25% above the best
+single model (SASRec, 0.0127). A ranker over classical retrievers alone reaches 0.0134 and serves
+from a 512 MiB container. Reinforcement learning, tested in a simulator, added one clear result
+and several negative ones, and they are all written up.
+
+> **Status: under construction, not deployed.** No real visitor has used the store, so nothing here
+> is a measurement of people. [PLAN.md](PLAN.md) is the full design; section 16 is the roadmap with
+> a checkbox per task, ticked only when the task is built and verified.
+> [PROGRESS.md](PROGRESS.md) is the dated build log.
+
+## Where to start
+
+| If you want to | Start here |
+| --- | --- |
+| See the store | `uv run python -m reco serve demo` runs it on a made-up catalog with no dataset, Docker or keys ([docs/demo.md](docs/demo.md)). There is no live URL yet |
+| Judge the machine learning | [docs/report.md](docs/report.md): what was measured, what it means and what did not work. Then the Lab (`/lab`), which shows why each item was recommended |
+| Judge the engineering | [docs/architecture.md](docs/architecture.md), [docs/mlops.md](docs/mlops.md) with a recorded closed-loop run, and [docs/deploy.md](docs/deploy.md) with the serving image measured against a 512 MiB limit |
+
+## A typical project and this one
+
+| | A typical recommender project | This one |
+| --- | --- | --- |
+| Split | Random, or the last item of each user | One cut in time for all users; the test period is read once per model |
+| Candidates | The true item among 100 sampled negatives | The whole catalog, seen items excluded |
+| Baselines | Untuned | Tuned by the same procedure, with popularity and trending rows that are hard to beat (budgets are not yet equal) |
+| Uncertainty | One number | A 95% bootstrap interval on every row |
+| What is scored | A notebook copy of the model | The `score()` the store serves, and the saved file is the one that was scored |
+| Serving | None, or the training framework | NumPy, ONNX Runtime and LightGBM with no PyTorch, measured in a 512 MiB container |
+| Policy | Deterministic top K | Exploration always on, propensities logged at decision time |
+| Off-policy evaluation | An IPS number | Estimators checked against a known truth first, and a written account of where they fail |
+| Reinforcement learning | A reward curve | Compared with supervised and rule-based baselines over three seeds, in nine variants of the simulator |
+| Simulated results | Presented as results | Labelled as simulated in code, in the UI and in every document |
+| What did not work | Left out | Reported next to what did |
 
 ## What it demonstrates
 
@@ -56,7 +88,9 @@ through the same `score()`.
 
 All 21 models with their settings, validation and test scores and known limits:
 [docs/model-cards.md](docs/model-cards.md). The dataset: [docs/data-card.md](docs/data-card.md).
-What was built and measured stage by stage: [PROGRESS.md](PROGRESS.md).
+Everything else that was measured (cold start, off-policy evaluation, experiments, reinforcement
+learning, operations) is summarised in the technical report: [docs/report.md](docs/report.md).
+What was built stage by stage: [PROGRESS.md](PROGRESS.md).
 
 ## Principles the code holds to
 
@@ -115,7 +149,8 @@ configs/         policy and model configuration
 infra/           Docker Compose, dashboards
 notebooks/       Colab notebooks for GPU jobs
 tests/           unit and integration tests
-docs/            architecture, API contract, data card, experiments, LLM layer
+docs/            the technical report, architecture, API contract, data and model cards, one
+                 write-up per topic
 ```
 
 How the parts fit together, the rules the code holds to and the reasons for the main decisions:

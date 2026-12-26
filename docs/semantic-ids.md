@@ -42,7 +42,7 @@ of it is in this repository. The implementation here was written from the two pa
 |---|---|---|---|
 | Semantic IDs | `reco/models/semantic.py` | no | k-means with k-means++ seeding, residual k-means, the collision code, and `CodeIndex`: the table of valid tuples as sorted keys, so "may this code follow this prefix" is one binary search |
 | Search | `reco/models/semantic.py` | no | `beam_search`: one decoder call per code position for all beams of a batch, restricted to valid tuples; `SemanticIDModel`, the served class |
-| Model and training | `reco/train/semantic.py` | yes | The encoder-decoder with explicit masks, the training loop, validation through the served search, export to two ONNX graphs, the parity check |
+| Model and training | `reco/train/semantic.py` | yes | The encoder-decoder with explicit masks, the training loop, validation through the served search, export to two ONNX graphs, the parity check; `upgrade_decoder` (`reco train upgrade-semantic`) converts a model exported before the decoder took the beams of a history together |
 | Protocol | `reco/train/runner.py` | yes | `semantic_ids` is an entry like every neural model: tune on validation, refit on train plus validation, score test once, save that model |
 | Notebook | `notebooks/05_train_neural_models.ipynb` | yes | The same code for Colab; `semantic_ids` is in its model list and needs the text vectors of notebook 04 |
 
@@ -61,6 +61,15 @@ log-probabilities; `score()` gives those items their log-probability and every o
 infinity, which is how the learned ranker treats items outside its candidates. With no history the
 model returns nothing and the pipeline falls back, like the other sequence models.
 
+**The beams of a history share its memory.** The decoder takes the prefixes of all beams of a
+history together (`prefix [B, A, P]`: A beams, the P positions written so far). Self-attention runs
+with each prefix as a row; cross-attention runs with the A x P positions of a history as one
+sequence of queries, so the memory's keys and values are projected once per history and layer. The
+first export gave every beam a row with its own copy of the memory and projected it again for each:
+with 100 beams, 80 memory tokens and four layers that projection was about three quarters of the
+decoder's arithmetic (counted from the layer sizes), and the search cost 0.11 s per history in
+batches on 16 CPU threads. The measured effect of the change is in section 4.
+
 No PyTorch on the serving path: NumPy and ONNX Runtime.
 
 ## 3. What was checked
@@ -78,11 +87,46 @@ No PyTorch on the serving path: NumPy and ONNX Runtime.
 
 ## 4. Results
 
-**None yet.** The first training run on the store's data was started on 2026-12-26 on the laptop
-GPU (`reco train run --models semantic_ids --trials 1 --max-minutes 60`; log in
-`artifacts/logs/semantic-ids.log`). The IDs it trains on: 37,867 distinct tuples for 48,000 items
-after three levels, 15,622 items sharing a tuple with at least one other, the largest group 31, so
-the collision code has 31 values and the vocabulary 801 tokens; three levels leave 48% of the
-variance of the text vectors unexplained. With four levels there would be 44,545 distinct tuples
-and a largest group of 14. This section is replaced by the validation and test rows, the comparison
-with SASRec on the same users, and the new-item recall when the run has finished.
+**Incomplete: the validation row and the decoder's speed are measured; the test row and the
+new-item recall are not yet.** First training run on the store's data, 2026-12-26, laptop GPU:
+`reco train run --models semantic_ids --trials 1 --max-minutes 60` (one trial at the default
+settings; the 60-minute budget stopped it after 7 epochs).
+
+**The IDs it trains on.** 37,867 distinct tuples for 48,000 items after three levels, 15,622 items
+sharing a tuple with at least one other, the largest group 31, so the collision code has 31 values
+and the vocabulary 801 tokens. Three levels leave 48% of the variance of the text vectors
+unexplained. With four levels there would be 44,545 distinct tuples and a largest group of 14.
+
+**Validation period** (50,000 users, the served beam search with 100 beams, the same users as
+every other model):
+
+| Model | NDCG@10 | Recall@10 |
+|---|---|---|
+| `semantic_ids` | 0.0077 | 0.0126 |
+| `sasrec` | 0.0131 | 0.0210 |
+| `rp3beta` | 0.0085 | 0.0130 |
+| `text_emb` (the same text vectors, nearest neighbours) | 0.0045 | 0.0075 |
+| `popular` | 0.0032 | 0.0060 |
+
+After 7 epochs the generative model is well below SASRec and a little below the best classical
+retriever. It is well above the nearest-neighbour use of the same text vectors, so the sequence
+model adds a good deal to the content codes. Both models had one trial. This one stopped on its
+time limit while it was still improving (on the 15,000 tuning users, NDCG@10 0.0069 after epoch 6
+and 0.0073 after epoch 7; an epoch takes 9 minutes), so its row is a lower bound for a longer run;
+SASRec's validation score had peaked (at epoch 6 of the 9 it ran).
+
+**The search after the decoder change** (section 2). On 200 validation histories with 100 beams,
+on the laptop's CPU while two other jobs were running:
+
+| Decoder | Per history, batches of 64 | One history at a time, median | p95 |
+|---|---|---|---|
+| One row per beam (first export) | 162 ms | 166 ms | 214 ms |
+| Beams of a history share its memory | 36 ms | 37 ms | 45 ms |
+
+4.5 times faster. The two return the same item at the same rank in 100% of the 20,000 slots, with
+scores that differ by at most 1.4e-6. `reco train upgrade-semantic` converts a saved model and
+refuses to finish unless the new graph reproduces the old one on real prefixes.
+
+**Still to come from this run:** the refit on train plus validation and the test row (the
+evaluation of 50,000 users was started with the first decoder and takes about 90 minutes), and the
+recall on items first seen in the test period, which is the reason to build this model at all.

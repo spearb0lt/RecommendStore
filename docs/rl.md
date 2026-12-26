@@ -12,7 +12,8 @@ intervals over the three seeds, so they are wide and say so. The studies that we
 (R3 in the remaining simulator variants, the presets in all nine, the ratio sweep, SQN against SAC, and a
 reduced RetailRocket run) were finished on 2026-12-26; their results are under "Finished on 2026-12-26".
 The full-catalog runs and the full RetailRocket benchmark need the GPU and have not been run; the commands
-are at the end.
+are at the end. Constrained policy learning (Stage 11) was added on 2026-12-26 at the same scale
+and has its own section.
 
 ## What was built
 
@@ -25,9 +26,10 @@ are at the end.
 | R2 benchmark | `reco/rl/benchmark.py` | training only | RetailRocket (real data) under the protocol of Xin et al.: GRU, GRU-SQN, GRU-SAC and a tuned GRU4Rec |
 | R3 | `reco/rl/offline.py`, `qmodels.py` | no | Behaviour cloning, double DQN, discrete CQL, discrete BCQ and fitted Q evaluation on a small MLP with hand-written gradients |
 | R3 estimators | `reco/rl/seq_ope.py` | no | Per-decision importance sampling, its weighted form, the sequential doubly robust estimator, with effective sample size per step |
+| Constrained | `reco/rl/constrained.py` | no | Policy learning under constraints from a log: the game of Le, Voloshin and Yue (2019) between a price per constraint and a best-response learner, its duality gap, the mixture policy, and a check of how well the log evaluates a constrained signal (added 2026-12-26, see "Constrained policy learning") |
 | Runs | `reco/rl/experiments.py`, `worlds.py` | no | One cell per simulator variant and seed; intervals over seeds; the check for rankings that flip between variants; resumable |
 | Lab | `reco/rl/report.py` | no | The Lab documents `presets` and `rl` |
-| CLI | `reco/rl/cli.py` | no | `reco rl r1 / presets / ratio / modes / r3 / merge / benchmark / report / export-presets` |
+| CLI | `reco/rl/cli.py` | no | `reco rl r1 / presets / ratio / modes / r3 / constrained / constrained-check / merge / benchmark / report / export-presets` |
 | Notebook | `scripts/build_rl_notebooks.py`, `notebooks/06_rl_reward_presets.ipynb` | yes | The GPU jobs (presets at full catalog, RetailRocket benchmark), self-contained |
 
 No library for offline RL, off-policy evaluation or simulation was used (no d3rlpy, Open Bandit Pipeline,
@@ -230,10 +232,11 @@ tenth of the catalog, popularity rank, price) as a change from the supervised mo
 launch needs and the simulator cannot stand in for are return and refund rate, repeat visits and the share
 of exposure going to new sellers.
 
-**Not run.** The same study in the misspecified simulators, the sweep of the purchase to click ratio
-(`reco rl ratio`) and the comparison of the SQN and SAC training rules (`reco rl modes`). The code and the
-tests exist; the runs were cut for memory. Until they are run, nothing above is known to survive a change of
-assumption about shoppers.
+**Run later.** The same study in the misspecified simulators, the sweep of the purchase to click ratio
+(`reco rl ratio`) and the comparison of the SQN and SAC training rules (`reco rl modes`) were cut for memory
+in this first pass and run on 2026-12-26. Their results are under "Finished on 2026-12-26": the order of the
+presets does not survive a change of assumption about shoppers, and the one stable row is the model trained
+with no reward.
 
 ## RetailRocket benchmark (real data)
 
@@ -339,8 +342,8 @@ What this says:
 **Robustness.** Under noisy taste (clicks are less tied to taste; all values roughly halve) the order is the
 same: CQL at alpha 0.1 0.162 [0.147, 0.176] and BCQ 0.160 [0.144, 0.176] first, double DQN 0.153 and greedy
 cloning 0.152 behind, logging 0.138 [0.127, 0.149]. The gaps are smaller and the intervals of the top four
-overlap. Drifting appeal, the other variant that differs from the base for a one-slot click policy, was not
-run.
+overlap. Drifting appeal, the other variant that differs from the base for a one-slot click policy, was run
+on 2026-12-26 (see "Finished on 2026-12-26"): there BCQ is first and CQL second, intervals overlapping.
 
 **The failure case: a narrow log** (simulated, base variant, 3 seeds). The same ranker logged almost
 greedily (rank temperature 0.5, uniform floor 0.02), so most candidates are almost never shown.
@@ -432,6 +435,164 @@ drops (NDCG@10 0.100 against 0.124 under SQN, intervals overlapping). Neither ru
 of the lists for the revenue preset (38.3 under SQN, 37.8 under SAC, engagement 39.3 and 38.9). So the
 stronger rule changes the lists more and not in the direction of the reward.
 
+## Constrained policy learning (Stage 11, 2026-12-26)
+
+**Simulated data.** One-slot sessions in the simulator, the 3,000 most popular items, three seeds, CPU.
+Code: `reco/rl/constrained.py`; tests: `tests/unit/test_rl_constrained.py`; Lab page Reinforcement
+learning, section "Constrained policy learning: clicks subject to floors".
+
+**Why.** The constrained preset of R2 did not reach its floor (above: diversity 0.53 against a floor of
+0.6 after 12 passes). Its multiplier only shaped the reward of a Q-head that regularises a supervised
+model, so it had a weak grip on the lists. This section takes the problem on directly: a policy chosen
+for its value under constraints, learned from a log, with a statement of how far it is from the optimum,
+and a check in the simulator of whether the constraints hold.
+
+**The problem.** Maximise clicks per session subject to two floors:
+
+- at least 40% of a session's requests show a long-tail item (outside the most popular 20% of the catalog);
+- at least 65% of a session's requests show a category that is new to the session.
+
+A floor on a share is linear in the policy: with g = 1[the request has the property] - floor, the
+constraint is E[sum of g over the session] >= 0. The two floors are illustrative ("Needs the user" item
+20). Both bind: the logging policy sits at 16% and 52%, and the policy learned for clicks alone at 10%
+and 50% (table below).
+
+**The method** is Algorithm 2 of Le, Voloshin and Yue, "Batch Policy Learning under Constraints" (ICML
+2019), read from the paper on 2026-12-26 (the arXiv and the proceedings PDF). It is a game. One player
+holds a price for each floor. The other answers a price vector with the best policy for clicks plus the
+priced signals, which is an ordinary offline RL problem. Each answer is evaluated from the log, for clicks
+and for each signal, and the price of a floor rises when the answer breaks it (exponentiated gradient,
+prices bounded by B in total). The result is the uniform mixture of the answers: every session is served
+by one of them, drawn when the session starts. The game keeps two numbers: the value of the best answer
+to the mean prices, which is an upper bound on the constrained optimum when both steps are exact, and the
+mixture's value less B times its worst violation. When they are within omega, the mixture is within omega
+of the optimum.
+
+A mixture is needed because the best policy under constraints is in general not deterministic: no single
+answer sits exactly on a floor; a mixture of one that overshoots and one that undershoots does.
+
+**Checked against a known optimum first.** A finite-horizon constrained MDP is a linear programme over
+occupancy measures. On random tabular problems with exact steps (backward induction and exact evaluation)
+the game's mixture meets both floors and is within 0.02 of the programme's optimum; its upper bound never
+falls below the optimum; no single answer does as well without breaking a floor; and with the step size
+and number of rounds of the paper's Theorem 4.1 the gap is below the omega the theorem promises. With a
+price bound below the true multipliers a violation remains, within the size the paper's Lemma C.2 gives,
+and doubling the bound cuts it to under a quarter.
+
+**Where the implementation departs from the paper.**
+
+| | Paper | Here | Why |
+|---|---|---|---|
+| Sign of the price update | Algorithm 2 (line 17 in the proceedings, 16 on arXiv) prints `exp(-eta z)` with `z = G - tau` for costs that must stay below `tau` | The opposite sign: the price of a broken constraint rises | Section 3.1 has the price player maximise, and the proof of Theorem 4.1 uses a maximiser's regret bound. With the sign as printed, on the tabular problem the price of the broken floor falls below 1e-6, the floor stays broken by more than 0.1 and the gap stays above 1; with the other sign the gap closes below 0.05 (a test) |
+| Best response | Fitted Q iteration | Discrete CQL on double DQN, alpha 0.1, served epsilon-greedy with 5% uniform | The learner that worked from this kind of log in R3; nothing here serves a deterministic policy |
+| Evaluation | One fitted-Q-evaluation run per signal | One network with an output per signal (clicks, each constraint, session length), each with its own Bellman target, signals scaled to unit variance | A third of the cost. Tested against the exact Q-functions of two signals on a small MDP |
+| Gap | Every round | Every 5 rounds | It costs a second best response and evaluation; the answers are unchanged |
+| Step size and rounds | `omega / (4 G^2 B)`, about `16 B^2 G^2 log(m+1) / omega^2` rounds | Step 1.0 and B = 0.5 chosen by hand, 20 rounds | The theorem's values need thousands of rounds at these sizes and a round is two network fits. So the theorem's guarantee is not claimed for the study below; the measured gap is reported instead |
+| What the networks see | Not specified | Each candidate's features plus the state of the pool (next paragraph) | Measured: it cuts the evaluation error of the new-category share to about a third and that of the long-tail share by about a third |
+
+**How well the log evaluates a constrained signal.** The game certifies a floor only as well as fitted Q
+evaluation can estimate the signal for a policy that is not the logging policy. That was measured before
+the study (`reco rl constrained-check`: one log of 20,000 sessions, seed 0; each policy is the best
+response for clicks plus a payment per request with each property; truth from 20,000 simulated sessions).
+Error is the estimated share minus the true share, in percentage points.
+
+| Policy | Long-tail share, true | Error, candidate features | Error, plus pool state | New-category share, true | Error, candidate features | Error, plus pool state |
+|---|---|---|---|---|---|---|
+| Logging policy | 16.4% | +0.2 | -0.1 | 52.3% | +0.5 | +0.3 |
+| Paid 0 | 9.3% | -0.1 | +0.4 | 49.7% | +3.0 | +1.2 |
+| Paid 0.05 clicks per request | 20.5% | +5.4 | +3.8 | 54.2% | +5.3 | +1.6 |
+| Paid 0.1 | 33.8% | +9.9 | +6.3 | 57.8% | +7.5 | +2.6 |
+| Paid 0.167 | 46.4% | +12.8 | +8.7 | 64.4% | +7.2 | +2.1 |
+
+(The true shares are those of the policies learned with the pool-state features; the policies learned
+with candidate features alone differ by up to 3 points.)
+
+The estimate is right for the logging policy and too high for every policy that is paid for a signal,
+more so the more it is paid. The reason shows by request number. For the policy paid 0.1, the true
+share of new categories falls from 100% at the first request to 41% at the fourth and 24% at the tenth;
+the same policy applied to the states the logging policy reached would show 54% at the fourth and 30% at
+the tenth. A policy that is paid for new categories uses them up: after it has shown them there are fewer
+left, so its own sessions reach states with less of the signal on offer than the logged sessions did. The
+long-tail share shows the same gap (22% at the tenth request against 31% on logged states); its mechanism
+was not isolated. Evaluation from a log has to extrapolate to those states from transitions the logging
+policy rarely made. Features that describe each candidate cannot express it at all; adding the state of
+the pool (the share of candidates with each property, how many categories the session has seen) lets the
+network represent it and removes part of the error. What is left is a property of the log, not of the
+features: the study below works with it instead of hiding it.
+
+**The study.** Three seeds; per seed a log of 20,000 sessions of the broad logging policy (about 92,000
+requests), 20 candidates per request, sessions of up to 10 requests. Three versions of the game:
+
+- **from the log** (Algorithm 2 as described above): best responses and evaluation both from the log;
+- **floors corrected once**: the same game played again with each floor raised by the amount the log
+  overstated that share for the first mixture (estimated minus true share, measured once in the
+  simulator). This stands in for what a store would do: run the first policy, measure the shares, and
+  tighten the floors by the shortfall;
+- **simulator as evaluator**: the evaluation step replaced by 2,000 simulated sessions per policy. A store
+  does not have this; it shows what the game does when its evaluation is right.
+
+True values: 4,000 simulated sessions per round policy (a mixture is the mean over its policies, 20,000 to
+80,000 sessions) and 20,000 for a policy reported on its own. A floor counts as met when the measured
+slack is not below zero by more than two of its standard errors (about 0.2 points of share for a mixture).
+
+**Measured (simulated, 3 seeds; mean and 95% Student-t interval over seeds).** "The log said" is the fitted
+Q evaluation of the same policy from the log it was learned from. The largest shortfall is the most any
+true share is under its floor in any seed, in points of share.
+
+| Policy | Clicks per session | Long-tail share (floor 40%) | The log said | New-category share (floor 65%) | The log said | Largest shortfall | Floors met |
+|---|---|---|---|---|---|---|---|
+| Logging policy | 0.292 [0.285, 0.298] | 16.1% [15.6%, 16.6%] | | 52.2% [52.2%, 52.3%] | | 24.1 | 0 of 3 |
+| Clicks only, no constraints | 0.353 [0.341, 0.365] | 9.9% [8.0%, 11.9%] | 11.4% | 50.3% [49.5%, 51.2%] | 51.1% | 30.7 | 0 of 3 |
+| From the log: the mixture | 0.351 [0.349, 0.354] | 34.3% [32.2%, 36.5%] | 40.9% | 63.0% [62.3%, 63.8%] | 65.7% | 6.4 | 0 of 3 |
+| From the log: one policy at the mean prices | 0.352 [0.343, 0.360] | 34.6% [32.1%, 37.1%] | 41.2% | 62.9% [62.6%, 63.2%] | 65.7% | 6.0 | 0 of 3 |
+| From the log: the single round policy the log ranks best | 0.346 [0.322, 0.371] | 38.0% [19.4%, 56.5%] | 45.2% | 63.1% [60.3%, 65.9%] | 65.5% | 7.2 | 0 of 3 |
+| Floors corrected once: the mixture | 0.344 [0.342, 0.346] | 40.2% [39.8%, 40.7%] | 46.6% | 65.0% [64.3%, 65.7%] | 68.1% | 0.3 | 2 of 3 |
+| Simulator as evaluator: the mixture | 0.343 [0.331, 0.354] | 40.9% [39.2%, 42.7%] | 40.7% | 65.4% [64.6%, 66.2%] | 65.3% | 0.0 | 3 of 3 |
+
+The game from the log had not closed its gap after 20 rounds in any seed (0.013, 0.011 and 0.010 against
+an omega of 0.005), nor had the corrected game (0.008, 0.009, 0.009). With the simulator as evaluator it
+closed in all three (after 15, 5 and 20 rounds). A seed takes 43 minutes on the CPU and 104 to 122 network
+fits.
+
+**Reading.**
+
+- **The log certifies a policy that misses both floors.** The game returned a mixture that the log calls
+  feasible in all three seeds (estimated shares 40.9% and 65.7%). Played in the simulator it shows a
+  long-tail item in 34.3% of requests and a new category in 63.0%: 5.7 and 2.0 points under the floors on
+  average, in every seed. This is the evaluation error measured before the study (here +6.5 and +2.7
+  points for the mixture) and not a failure of the game: with the simulator as its evaluator the same game
+  meets both floors in 3 of 3 seeds.
+- **The direction is right and most of the distance is free.** Against the policy learned for clicks
+  alone, the mixture moves the long-tail share from 9.9% to 34.3% and the new-category share from 50.3% to
+  63.0% at no measurable cost in clicks (0.351 against 0.353 per session; by seed the difference is
+  +0.002, -0.002 and -0.006).
+- **One measured correction closes the rest.** Raising each floor by the amount the log overstated it for
+  the first mixture (to about 46.5% and 67.7%) and playing again gives 40.2% and 65.0%. Both floors hold
+  within the error of their measurement in 2 of 3 seeds; in the third the new-category share is 64.7%,
+  0.3 points short. One correction is enough because the log's error on the second mixture is the size it
+  was on the first (+6.4 and +3.1 points): it is stable across nearby policies, so it can be measured once
+  and subtracted.
+- **What the floors cost.** Meeting both costs about 0.010 clicks per session, 3% (0.344 against 0.353;
+  by seed -0.005, -0.010 and -0.014, a paired interval of -0.020 to +0.001 with three seeds). The first
+  24 points of long-tail share cost nothing measurable; the last 6 cost the 3%.
+- **The mixture is not what matters here; picking one round by the log is what fails.** The single best
+  response to the mean prices does as well as the mixture (0.352 clicks, 34.6% and 62.9%). The single
+  round policy that the log ranks best does not: its long-tail share is 46.5% in one seed and 32.8% in
+  another.
+- **Against the constrained preset of R2.** That multiplier moved diversity from 0.43 (the revenue preset it is
+  built on) to 0.53 against a floor of 0.6 and was still rising after 12 passes. Here the constrained shares move by 24 and 13 points
+  in 20 rounds and sit on their floors after one correction. The difference is what the multiplier acts
+  on: there, the reward of a head that only regularises a supervised model; here, the objective the policy
+  is chosen by.
+
+**Limits.** One simulated world and one logging policy; floors chosen to bind, not taken from a business.
+The step size and the price bound were set by hand after a pilot, and the gap had not closed to omega
+after 20 rounds in the runs from the log, so the result is a measured one, not the theorem's. The
+correction uses a measurement in the simulator where a store would need an online test of the first
+policy. The store's engine does not serve a per-session mixture of policies today, so nothing here is on
+the serving path. RCPO (Tessler et al., 2019), the usual online alternative, was read and not built: it
+needs to interact with the environment while it learns.
+
 ## What RL did and did not buy us
 
 All of this is in the simulator, at 3,000 items, over three seeds. It is evidence about the methods on
@@ -447,6 +608,9 @@ modelled shoppers, not about the store.
   12% more than greedy behaviour cloning, and the order holds under noisy taste.
 - A working diversity constraint in direction. The Lagrangian preset is the only preset whose intended
   effect showed up in the lists.
+- A policy that holds two exposure floors, learned from a log (added 2026-12-26, "Constrained policy
+  learning"). It moves the long-tail share of what is shown from 10% to 40% and the share of new
+  categories from 50% to 65% for about 3% of the clicks, after one measured correction of the floors.
 - A measured answer to "can we trust the number": no, unless it comes with its effective sample size. That
   is worth more to the store than any of the policies.
 
@@ -468,6 +632,9 @@ modelled shoppers, not about the store.
   sampling had a fraction of a percent of effective sample for every policy worth deploying and was
   confidently wrong in the narrow log. Fitted Q evaluation was closest and was biased toward the policy
   furthest from the data. A Q-function's opinion of its own policy was off by 0.07 to 3.2 clicks per session.
+- A constraint that can be certified from the log. The policy that the log called feasible missed its
+  long-tail floor by 6 points in the simulator in every seed. The floors held only after the shares had
+  been measured once outside the log.
 - Nothing here is served. The one check against real data, RetailRocket, was run on a 15,000-sequence sample
   with one seed only; there the tuned GRU4Rec is far ahead of the GRU with either RL loss.
 
@@ -475,7 +642,9 @@ modelled shoppers, not about the store.
 the trained ones have not earned their place. If one learned policy is taken further, it is the Top-K
 policy gradient as a slate ranker, and the next step for it is the full catalog. Any policy learned from
 logs ships only through an online experiment, with exploration wide enough in the logging policy that the
-log can say something about it.
+log can say something about it. A floor on what is shown (long-tail items, new categories) can be
+learned from logs, but it has to be checked on live traffic and tightened by the measured shortfall
+before it is relied on; the floors themselves are the owner's to set ("Needs the user" item 20).
 
 ## What the tests prove
 
@@ -505,6 +674,17 @@ log can say something about it.
   registry; a reward steers the SAC model and leaves the supervised one unchanged; the Lagrange multiplier
   rises by exactly the expected amounts while the constraint is violated and stays at zero when it is met;
   the worker process returns the same kind of result as an in-process fit.
+- **Constrained policy learning** (`test_rl_constrained.py`): on random tabular problems whose constrained
+  optimum is computed by a linear programme, the game with exact steps reaches that optimum, its upper
+  bound never falls below it and no single round policy does as well without breaking a floor; with the
+  step size and number of rounds of Theorem 4.1 the gap is below the promised omega; a price bound below
+  the true multipliers leaves a violation of the size the paper's Lemma C.2 gives; the update with the
+  sign as printed in Algorithm 2 lowers the price of a broken constraint and never closes the gap; a floor
+  on a share equals a linear constraint on session totals; the rollout records every request; the mixture
+  keeps one policy for a whole session; a best response paid for a signal moves toward it; a floor counts
+  as missed only beyond the error of its measurement; a toy study runs, saves, resumes and builds its Lab
+  section. The evaluation network with one output per signal is held to the exact Q-functions of two
+  signals in `test_rl_offline.py`.
 - **Studies and documents** (`test_rl_report.py`, `test_rl_notebook.py`): the interval over seeds matches the
   textbook value; a ranking flip is reported only when intervals do not overlap and never from one seed;
   small studies run end to end and the Lab documents built from them carry the "Simulated data" badge, have
@@ -609,6 +789,14 @@ uv run --no-sync python -m reco rl benchmark --max-sequences 15000 --epochs 12 -
 Every study command saves each finished cell under `artifacts/rl/cells/` and continues from there when run
 again with the same settings.
 
+Constrained policy learning (CPU; the study saves after every seed and continues when run again):
+
+```bash
+uv run --no-sync python -m reco rl constrained-check                            # one log, about 9 min
+uv run --no-sync python -m reco rl constrained --seeds 0,1,2                    # about 43 min per seed
+uv run --no-sync python -m reco rl report
+```
+
 Full scale, GPU (not yet run; also notebook `06_rl_reward_presets.ipynb`):
 
 ```bash
@@ -632,8 +820,11 @@ Identifiers and the formulas taken from each paper were checked against the sour
   arXiv 2006.04779.
 - Fujimoto et al. Benchmarking Batch Deep Reinforcement Learning Algorithms. 2019.
   arXiv 1910.01708 (discrete BCQ).
-- Le, Voloshin, Yue. Batch Policy Learning under Constraints. ICML 2019. arXiv 1903.08738 (fitted Q
-  evaluation).
+- Le, Voloshin, Yue. Batch Policy Learning under Constraints. ICML 2019, PMLR 97:3703-3712. arXiv
+  1903.08738 (fitted Q evaluation; Algorithm 2 and Theorem 4.1 for the constrained game, read on
+  2026-12-26).
+- Tessler, Mankowitz, Mannor. Reward Constrained Policy Optimization. ICLR 2019. arXiv 1805.11074 (read on
+  2026-12-26, not built).
 - Precup, Sutton, Singh. Eligibility Traces for Off-Policy Policy Evaluation. ICML 2000 (per-decision
   importance sampling).
 - Jiang, Li. Doubly Robust Off-policy Value Evaluation for Reinforcement Learning. ICML 2016. arXiv

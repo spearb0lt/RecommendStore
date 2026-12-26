@@ -6,34 +6,33 @@ what was measured, where the build deviated from the plan, and what is still ope
 ## Resume here
 
 Kept current so that a new session can continue without re-reading everything. Last update:
-2026-12-26, about 06:25 local.
+2026-12-26, about 07:40 local.
 
 Running in the background when this was written (a new session must check, they may have died):
 
 | Job | How to check | If it died |
 |---|---|---|
-| Semantic-ID retriever (Stage 11), first training run on the GPU: `reco train run --models semantic_ids --trials 1 --max-minutes 60` | `artifacts/logs/semantic-ids.log` ends with `SEMANTIC_DONE` and `exit 0`; `artifacts/models/semantic_ids/` exists | run the same command again alone (about 4.5 hours: training, a 93-minute validation evaluation by beam search on the CPU, a 58-minute refit, and the test evaluation) |
-| Constrained policy learning (Stage 11), the three-seed study on the CPU: `reco rl constrained --seeds 0,1,2` | `artifacts/logs/constrained.log` ends with `CONSTRAINED_DONE` and `exit 0`; `artifacts/rl/constrained.json` lists seeds 0, 1, 2 | run the same command again, alone (`uv run --no-sync python -m reco rl constrained --seeds 0,1,2`): it continues from the saved seeds when the settings match; a seed takes 43 minutes and the file is saved after each |
+| Semantic-ID retriever (Stage 11), first training run on the GPU: `reco train run --models semantic_ids --trials 1 --max-minutes 60` | `artifacts/logs/semantic-ids.log` ends with `SEMANTIC_DONE` and `exit 0`; `artifacts/models/semantic_ids/` exists | run the same command again alone (about 4.5 hours: training, a 93-minute validation evaluation by beam search on the CPU, a 58-minute refit, and the test evaluation). The model in `artifacts/models_train/semantic_ids` (training period only) survives a failure |
+| HSTU (Stage 11) on the GPU, started 07:33: `reco train run --models hstu --trials 1 --max-minutes 60` | `artifacts/logs/hstu.log` ends with `HSTU_DONE` and `exit 0`; `artifacts/models/hstu/` exists | run the same command again, alone on the GPU (`uv run --no-sync python -m reco train run --models hstu --trials 1 --max-minutes 60`; about 1.5 hours) |
 
-State of the semantic-ID run at 06:22: the trial stopped at the 60-minute budget after 7 epochs; the
-validation row on 50,000 users with the served scorer is NDCG@10 0.0077, Recall@10 0.0126 (SASRec:
-0.0131 NDCG@10); the refit on TRAIN+VAL is in its last epoch (7) and the test evaluation follows (about 90
-minutes of CPU beam search). When it has finished: record the validation and test rows against SASRec
-in the Stage 11 note, measure new-item recall (`reco eval cold-start --models semantic_ids --resume`
-costs hours of beam search; a stated smaller sample is acceptable), replace section 4 of
-`docs/semantic-ids.md`, put the measured time in `notebooks/README.md`, check the policy in the Lab,
-and commit `configs/models/semantic_ids.yaml`.
+State of the semantic-ID run at 07:40: validation row on 50,000 users NDCG@10 0.0077, Recall@10
+0.0126 (SASRec 0.0131); the refit on TRAIN+VAL finished at 06:27 and the test evaluation is
+running with the first decoder (about 90 minutes of CPU beam search, silent in the log). When it
+has finished: `uv run --no-sync python -m reco train upgrade-semantic` (converts the saved decoder,
+4.5 times faster, backup in `artifacts/models/_replaced/`), then
+`reco eval cold-start --models semantic_ids --resume` for the new-item recall, then finish section
+4 of `docs/semantic-ids.md` and section 12 of `docs/report.md` (both say what is still missing),
+regenerate the leaderboard and cards, put the measured time in `notebooks/README.md`, check the
+policy in the Lab, commit `configs/models/semantic_ids.yaml`, tick the PLAN item.
 
-State of the constrained study at 06:22: code, tests and CLI are committed (`7271e69`); seed 0 is
-saved and seed 1 is running. The evaluation check (`reco rl constrained-check`) is finished and saved.
-Uncommitted and to go in with the results: the Lab section's table changes and the error-aware floor
-count in `reco/rl/constrained.py` (`FLOOR_Z`, `shortfall`, `load` recomputes the summary), its test,
-and `reco/rl/report.py`. When the study has finished: `reco rl report` (or
-`constrained.update_lab_document(constrained.load())`), the section "Constrained policy learning" in
-`docs/rl.md` (a draft without the study's numbers was written in the session's scratchpad and may be
-gone: the content is the problem, the method, the tabular check, the departures from the paper, the
-evaluation check, the study table, limits and commands), rebuild notebook 06
-(`uv run --no-sync python scripts/build_rl_notebooks.py`), tick the PLAN item, dated note below.
+HSTU: code, tests, Lab policy and `docs/hstu.md` are committed (`febc6fc`). When the run has
+finished: section 4 of `docs/hstu.md` (validation and test rows next to SASRec's, both one trial
+at the same sizes), a line in `docs/report.md` sections 4 and 17, cards and leaderboard, commit
+`configs/models/hstu.yaml`, a dated note under Stage 11, tick the PLAN item.
+
+Constrained policy learning (Stage 11) is finished, written up and ticked (note under Stage 11).
+The technical report is `docs/report.md`; its PLAN line is ticked when the semantic-ID and HSTU
+rows are in it.
 
 The evaluation queue finished at 02:03 (`EVAL_QUEUE_DONE`): ablation, FAISS and top-K exports,
 tracking sync, leaderboard, cards and gate report exited 0. **Its cold-start step failed after 77
@@ -106,9 +105,9 @@ Next steps, in order:
    (hours; the clone is in the gitignored `artifacts/external/`). No result yet.
 6. Serving image: built, checked and measured locally (`docs/deploy.md`). What is left needs the
    owner's accounts ("Needs the user" item 21).
-7. Stage 11 (done: learned position-bias model, off-policy evaluation at catalog scale; running:
-   the semantic-ID retriever and the constrained-RL study, both described above; not started: HSTU,
-   the technical report), Stage 12,
+7. Stage 11 (done: learned position-bias model, off-policy evaluation at catalog scale,
+   constrained policy learning; running: the semantic-ID retriever and HSTU, both described
+   above; written and waiting for those two rows: the technical report), Stage 12,
    and the leftovers listed as "Open" under each stage (RecTools cross-check,
    image embeddings, Lighthouse on a quiet machine, deployment, the scheduled refresh job, which
    needs a live deployment).
@@ -136,7 +135,7 @@ Next steps, in order:
 | 17 | Simulator and bandit choices | Whether the simulated world should leave out the test period; which shop the funnel rates are calibrated on (now a REES46 sample); the live policy-selection bandit's surface (now the home feed), arms (now including plain popularity, which at the 5% floor serves a weaker feed to one visit in twenty), floor and half-life, all in `configs/bandits.yaml`; set `status: off` to switch it off | Before the public launch |
 | 18 | Rollout and monitoring choices | Yours to set: the promotion-gate thresholds and what counts as the champion (with `rp3beta` as champion and a 20% coverage allowance, coverage alone fails 11 of 16 models); whether a per-model gate suits merged pipelines; which surface shadows which policy (shipped: `pdp_similar` shadows `rp3beta`; a canary on `home_because_viewed` is defined but off); the monitor thresholds in `configs/monitors.yaml` | Any time |
 | 19 | Multi-task ranker: recalibrate before its probabilities are used as numbers? | The served model under-predicts cart by 27% and purchase by 29% on the simulator's test rows (ranking is unaffected). A fix is a retrain with a decaying learning rate or a recalibration step, about 20 minutes of CPU; it changes the published numbers, so it is your call. Also yours: whether a policy trained on simulated logs (`addons_multitask`) may be offered in the Lab of the public demo at all | Before the public launch |
-| 20 | RL choices | The diversity floor of the constrained preset (lowered from 0.9 to 0.6 after measuring 0.48 for the unconstrained revenue preset; 0.6 was still not reached), the balanced preset's weights and the novelty weight 2.0, and whether preset models trained on simulated data are served in the store once they are trained on the full catalog. RetailRocket is CC BY-NC-SA 4.0 (see item 11) | Stage 7 full-scale runs |
+| 20 | RL choices | The diversity floor of the constrained preset (lowered from 0.9 to 0.6 after measuring 0.48 for the unconstrained revenue preset; 0.6 was still not reached), the balanced preset's weights and the novelty weight 2.0, and whether preset models trained on simulated data are served in the store once they are trained on the full catalog. Also yours: the two exposure floors of the constrained-learning study (40% long-tail items, with the head defined as the most popular 20% of the catalog, and 65% categories new to the session). They were chosen to bind, not taken from a business; and serving such a policy would need the engine to keep one policy per session, which it does not do today. RetailRocket is CC BY-NC-SA 4.0 (see item 11) | Stage 7 full-scale runs |
 | 21 | How the serving pack reaches the live host | The API container was measured under a 512 MiB limit: peak 371 MiB, no error, after the fixes of 2026-12-26 (`docs/deploy.md`); before them it was killed for memory. So a 512 MB host fits. What is yours to decide is where the pack (catalog and models, 119 MB, derived from the dataset) lives: a private image in a private registry, or a private bucket the host pulls from. A public Hugging Face repository, as the plan first named, would publish files derived from a dataset without a stated licence | Deployment |
 | 22 | Experiments and bandit arms under the `live` profile | `configs/experiments.yaml` and `configs/bandits.yaml` are written for the full model set. Under the `live` profile the gateway now drops every definition that would send traffic to a policy whose models the profile withholds, and logs why. With the shipped files that removes the home-feed bandit (its arms are the full pipelines) and the draft MMR experiment; the A/A test, the position-bias swaps and the `pdp_similar` shadow stay. If you want a bandit or an experiment on the live site, it needs arms from the published models (for example `for_you_compact`, `rp3beta`, `popular`): which ones is your choice | Before the public launch |
 | 23 | The "similar items" rail is short of neighbours | On a third to a half of product pages the policy `similar` has fewer than twelve same-category neighbours and the fallback fills in (measured on simulated visitors, 2026-12-26). Options: a larger candidate list, or adding the text-embedding neighbours as a source. It changes what the rail shows, so it is a model decision | Any time |
@@ -1199,7 +1198,7 @@ Measured (simulated traffic with known truth, seed 20261225):
 | A/A, 4,000 experiments of 2,000 visitors per arm | False-positive rate 4.9% (two-sample), 5.2% (CUPED), 5.2% (delta-method CTR); 11.9% when impressions are wrongly treated as independent |
 | Power at 2,000 per arm, 20% lift | 0.73 two-sample, 0.83 CUPED |
 | CUPED variance ratio at correlation 0.45 | 0.772 measured, 0.797 predicted (1 - rho squared) |
-| Peeking, 100 looks | Naive stop-at-first-significant 38.3% false positives; always-valid 1.8%; one final look 5.1% |
+| Peeking, 100 looks | Naive stop-at-first-significant 38.3% false positives; always-valid 1.85% (74 of 4,000; the Lab card shows 1.8%); one final look 5.1% |
 | Price of the always-valid test under a real effect | Power 69% against 91% for the fixed-horizon test at the same size |
 | Interleaving against A/B, true lift 14.2% | 80% power at 758 visitors against 4,471 (5.9 times fewer; 2.3 to 8.9 across simulated worlds) |
 | Sample-ratio check | A 52 / 48 split is flagged 98.7% of the time at 20,000 visitors; false alarms under 0.1% |
@@ -1298,8 +1297,8 @@ over eight positions (`reco experiments demo`, seed 20261225):
   Lab's Experiments page has the new section and an overview tile; the document takes 164 s to
   build instead of about 40.
 - Open: not fitted to the live log (too few impressions); no interval; nothing reads the learned
-  curve yet (no debiased training or evaluation step). Ticked as a sub-item; marginalised IPS with
-  the whole catalog as the action space and constrained RL are not started.
+  curve yet (no debiased training or evaluation step). Ticked as a sub-item. (Marginalised IPS with
+  the whole catalog as the action space and constrained RL followed on the same day; see below.)
 
 **Off-policy evaluation with the catalog as the action space (2026-12-26, simulated data).**
 `reco/ope/catalog_scale.py`, `reco ope catalog-scale` (539 s), `docs/ope-catalog-scale.md`, a new
@@ -1327,7 +1326,56 @@ form, SNIPS from 200 sampled logs.
   by 1/j (a helper that reads columns as slate positions). The control world exposed it; all
   numbers above are from the corrected run, and a test pins the reward model.
 - Open: marginal weights estimated from data (the paper's section 3.3), a doubly robust estimator
-  at this scale, more than one seed. Ticked as a sub-item. Constrained RL is not started.
+  at this scale, more than one seed. Ticked as a sub-item.
+
+**Constrained policy learning from a log (2026-12-26, simulated data).** The third sub-item.
+The constrained preset of Stage 7 did not reach its floor, so this takes the problem on directly:
+the most clicks per session subject to two floors on what is shown (at least 40% long-tail items,
+at least 65% categories new to the session), learned from 20,000 logged sessions.
+
+- Built: `reco/rl/constrained.py` (Algorithm 2 of Le, Voloshin and Yue, ICML 2019, read from the
+  paper: a game between a price per floor and a best-response learner, the duality gap, the
+  mixture policy; CQL best responses; one evaluation network with an output per signal), the
+  commands `reco rl constrained` and `reco rl constrained-check`, a section on the Lab's
+  Reinforcement learning page, the section "Constrained policy learning" in `docs/rl.md`, and
+  section 10 of `docs/report.md`.
+- Checked against a known optimum: on random tabular problems the game with exact steps reaches
+  the optimum of the linear programme, and with the step size of Theorem 4.1 the gap is below the
+  omega the theorem promises (`tests/unit/test_rl_constrained.py`, 14 tests).
+- **A sign error in the paper's printed algorithm.** The update as printed lowers the price of a
+  broken constraint: on the tabular problem that price falls below 1e-6 and the gap stays above 1.
+  The paper's own text and proof have the price player maximise, which is the other sign. The
+  implementation uses the other sign; `as_printed=True` reproduces the printed one in a test.
+- **How well the log evaluates a constrained signal** (`reco rl constrained-check`, about 9
+  minutes): right for the logging policy, too high for every policy that is paid for a signal
+  (up to +8.7 points on the long-tail share and +2.6 on the new-category share with the features
+  used; +12.8 and +7.5 with candidate features alone). A policy paid to show new categories uses
+  them up, so its own sessions reach states the logged sessions rarely did.
+- Measured, three seeds (mean, 95% Student-t interval; true values from the simulator):
+
+  | Policy | Clicks per session | Long-tail share | New-category share | Floors met |
+  |---|---|---|---|---|
+  | Logging policy | 0.292 | 16.1% | 52.2% | 0 of 3 |
+  | Clicks only | 0.353 [0.341, 0.365] | 9.9% | 50.3% | 0 of 3 |
+  | Mixture learned from the log | 0.351 [0.349, 0.354] | 34.3% (the log said 40.9%) | 63.0% (65.7%) | 0 of 3 |
+  | Floors corrected once | 0.344 [0.342, 0.346] | 40.2% | 65.0% | 2 of 3 |
+  | Simulator as evaluator | 0.343 [0.331, 0.354] | 40.9% | 65.4% | 3 of 3 |
+
+  The log calls the first mixture feasible in all three seeds and it misses the long-tail floor
+  by 5 to 6 points in every one. One correction of the floors by the measured overstatement lands
+  on them (within measurement error in 2 of 3 seeds, 0.3 points short in the third). The first 24
+  points of long-tail share cost no measurable clicks; meeting both floors costs about 3%.
+- A floor counts as met when its measured slack is not more than two standard errors below zero
+  (`FLOOR_Z`); the strict count is kept in the result file.
+- Deviations: step size 1.0 and price bound 0.5 set by hand and 20 rounds, not the theorem's
+  values (thousands of rounds), so the gap had not closed to omega in the runs from the log
+  (0.010 to 0.013 against 0.005) and the theorem's guarantee is not claimed; CQL in place of
+  fitted Q iteration; the gap is computed every 5 rounds. RCPO (Tessler et al., ICLR 2019) was
+  read and not built: it learns online.
+- Cost: 43 minutes a seed on the CPU, 104 to 122 network fits each.
+- Open: one simulated world and one logging policy; the correction uses the simulator where a
+  store would need an online test; the engine does not serve a per-session mixture, so nothing
+  here is served. The floors are illustrative ("Needs the user" item 20).
 
 ### Stage 12: Polish and launch (started 2026-12-25)
 

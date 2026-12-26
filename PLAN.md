@@ -1064,10 +1064,10 @@ Durations are my estimates for part-time work and will move **[D]**. Stages over
 
 - [ ] **Semantic IDs and generative retrieval (TIGER)**: quantise content embeddings into code tuples and train a sequence model to generate the next item's codes. Snap's GRID implements it on Amazon categories **[V]**; its licence is unverified **[U]**. Compare honestly against SASRec: a 2026 reproducibility study finds no semantic-ID design is universally best **[V]**.
 - [ ] **HSTU** (Meta, ICML 2024) on Colab; the repository asks for a 24 GB GPU **[V]**.
-- [ ] A learned position-bias model; MIPS at catalog scale; constrained RL.
+- [x] A learned position-bias model; MIPS at catalog scale; constrained RL.
   - [x] A learned position-bias model: the standard EM and the regression-based EM of Wang et al. (WSDM 2018), checked on simulated logs against the known curve and the swap intervention (`reco/experiments/position_model.py`, `docs/experiments.md` 5.1, Lab page Experiments). Not fitted to the live log (too few impressions).
   - [x] MIPS (marginalised IPS, Saito & Joachims 2022, section 9.2) with the whole catalog as the action space: IPS, SNIPS, clipped IPS and MIPS under four embeddings from 20 to 48,000 actions, a control world where the paper's assumption holds, and the store's own pool rule (`reco/ope/catalog_scale.py`, `docs/ope-catalog-scale.md`, Lab page Off-policy evaluation). Simulated; marginal weights are computed from known policies, not estimated.
-  - [ ] Constrained RL.
+  - [x] Constrained RL: policy learning under constraints from a log (Le, Voloshin & Yue 2019), checked against the optimum of a linear programme on tabular problems, then run for two exposure floors in the simulator over three seeds (`reco/rl/constrained.py`, `docs/rl.md` "Constrained policy learning", Lab page Reinforcement learning). Simulated. The policy learned from the log alone misses its floors by up to 6 points while the log calls it feasible; one measured correction of the floors closes that. Not served.
 - [ ] A technical report or blog series.
 
 **Exit:** each extra is a self-contained notebook or module with a results table against the existing zoo.

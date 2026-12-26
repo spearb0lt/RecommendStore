@@ -84,9 +84,9 @@ anchor's price, with a demo discount that is labelled as such.
 | Package | Responsibility |
 |---|---|
 | `data` | Streams Amazon Reviews 2023 (eight departments), filters to the catalog, builds the processed tables and the global temporal split; loaders for the benchmark datasets; the data card and audit. |
-| `models` | Serving-side scorers, all behind one `Recommender` interface with one `score()`: popularity baselines, co-purchase, ItemKNN, RP3beta, EASE, ALS, the complement model, and NumPy / ONNX Runtime wrappers for the trained neural models (two-tower, BPR, GRU4Rec, SASRec, Mult-VAE, LightGCN). |
+| `models` | Serving-side scorers, all behind one `Recommender` interface with one `score()`: popularity baselines, co-purchase, ItemKNN, RP3beta, EASE, ALS, the complement model, and NumPy / ONNX Runtime wrappers for the trained neural models (two-tower, BPR, GRU4Rec, SASRec, Mult-VAE, LightGCN), and generative retrieval over semantic IDs: the code table and the beam search (`docs/semantic-ids.md`). |
 | `train` | PyTorch training for the neural models, text and image embeddings, ONNX export with a parity check. Imported lazily; never on the serving path. |
-| `rank` | Candidate generation and features for the learned ranker, LightGBM LambdaMART training. The multi-task ranker (click, cart, purchase heads) is **in progress**. |
+| `rank` | Candidate generation and features for the learned ranker, LightGBM LambdaMART training. The multi-task ranker (click, cart, purchase heads; trained on a real benchmark table and on simulated logs, `docs/multitask-ranker.md`). |
 | `rerank` | Diversity re-rankers (MMR, DPP, calibration, exposure cap) and rule-based ones (reward presets, price and availability rules). |
 | `explore` | The slate sampler and its exact per-position propensities. |
 | `serving` | The engine, policy and surface definitions, the catalog view used at request time, bundles, exports (FAISS index, top-K tables). |
@@ -95,7 +95,7 @@ anchor's price, with a demo discount that is labelled as such.
 | `ope` | Off-policy estimators (IPS, SNIPS, DR, Switch-DR, MIPS, slate and position-based estimators, Cascade-DR), each tested against exact truth in the simulator; a study of what is left of them when the action space is the catalog (`docs/ope-catalog-scale.md`). |
 | `bandits` | Item-arm, linear contextual, policy-selection and bundle-discount bandits; the pure functions the live bandit runs on. |
 | `experiments` | Assignment, exposure, A/B analysis (CUPED, delta method, sample-ratio check, always-valid tests), team-draft interleaving, the position-bias swap intervention and a position model learned from ordinary clicks (`docs/experiments.md`). |
-| `rl` | Off-policy policy gradient, SQN-style sequential models with reward presets, offline RL. **In progress.** |
+| `rl` | Off-policy policy gradient, SQN-style sequential models with reward presets, offline RL (behaviour cloning, double DQN, CQL, BCQ, fitted Q evaluation), constrained policy learning from a log. Measured in the simulator at laptop scale; the full-catalog runs are open (`docs/rl.md`). |
 | `llm` | One interface over fifteen providers, the `off` / `light` / `full` modes, budgets, a persistent cache, the assistant's bounded tool loop, the LLM re-ranker, defences against instructions hidden in product text. |
 
 ### API (`apps/api/recoapi/`)
@@ -167,6 +167,7 @@ feature store (`reco features refresh --online valkey`).
 ## 7. Not built yet
 
 The local MLOps stack of PLAN section 12 is built and was run end to end once, on simulated
-visitors (`docs/mlops.md`, section 12). Open there: the model refresh pipeline on the real dataset,
-Alertmanager, the scheduled refresh job. Deployment waits for hosting accounts. Both are listed
+visitors (`docs/mlops.md`, section 12). The model refresh pipeline ran on the real dataset on
+2026-12-26 (`docs/mlops.md`, section 10). Open there: Alertmanager and the scheduled refresh job,
+which needs a live deployment. Deployment waits for hosting accounts. Both are listed
 with their reasons under "Needs the user" and "Resume here" in `PROGRESS.md`.

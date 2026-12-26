@@ -181,7 +181,7 @@ What is ours rather than the paper's, each validated by simulation and not by a 
   `min(1, 1 / Lambda_n)` for the current data instead of the running minimum. That is never smaller
   than the paper's p-value, so it is valid and slightly conservative.
 
-Measured on simulated traffic (4,000 experiments, 100 looks): false-positive rate 1.9% against the
+Measured on simulated traffic (4,000 experiments, 100 looks): false-positive rate 1.85% (74 of 4,000) against the
 naive 38.3%, interval coverage 98.2%. The price is power: at the planned size the sequential test
 detected a real 10% lift 69% of the time against 91% for a single fixed-horizon look, and its
 interval was about 1.4 times as wide. In exchange it may stop early (median 10,600 visitors per arm
@@ -360,7 +360,7 @@ is simulated. Headline numbers of the shipped seed:
 | A/A, 4,000 experiments of 2,000 visitors per arm | false-positive rate: Welch 4.9%, CUPED 5.2%, delta method 5.2%, naive per-impression test 11.9% |
 | Power at 2,000 per arm, +15% lift | Welch 51%, CUPED 60%, delta-method CTR 59% |
 | CUPED | measured variance ratio tracks `1 - rho^2` (0.77 measured, 0.80 predicted at rho 0.45) |
-| Peeking, 100 looks | naive 38.3% false positives, mixture SPRT 1.9%, one final look 5.1% |
+| Peeking, 100 looks | naive 38.3% false positives, mixture SPRT 1.85%, one final look 5.1% |
 | Interleaving against A/B | 80% power at about 760 against 4,470 visitors (5.9 times) |
 | Sample-ratio alarm | false alarms 0.02% to 0.08% on a fair split; a 52/48 split is caught 69% of the time at 10,000 visitors and always at 50,000 |
 | Position bias | examination curve recovered within 0.018; naive curve off by 0.137 |
