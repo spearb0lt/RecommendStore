@@ -171,6 +171,65 @@ def fqe(data: Transitions, pi: np.ndarray, cfg: OfflineConfig | None = None) -> 
     return net, {"td_error": float(np.mean(td_hist[-200:])), "steps": cfg.steps}
 
 
+def fqe_vector(
+    data: Transitions, rewards: np.ndarray, pi: np.ndarray, cfg: OfflineConfig | None = None
+) -> tuple[MLP, np.ndarray, dict[str, Any]]:
+    """Fitted Q evaluation of one policy for several reward signals at once.
+
+    `rewards` is [n, k]: one column per signal. One network with k outputs per candidate is fitted, each
+    output with its own Bellman target, so the cost is that of one evaluation instead of k. Every
+    signal is divided by its standard deviation over the log before fitting, so that a signal with a
+    large range does not dominate the shared layers. Returns the network, the k scales (multiply the
+    network's outputs by them to get values in the signals' own units) and the training summary.
+    """
+    cfg = cfg or OfflineConfig()
+    rewards = np.asarray(rewards, dtype=np.float64)
+    if rewards.ndim != 2 or len(rewards) != len(data):
+        raise ValueError(f"rewards must be [{len(data)}, k]; got {rewards.shape}")
+    k = rewards.shape[1]
+    std = rewards.std(axis=0)
+    scale = np.where(std > 1e-9, std, 1.0)
+    scaled = rewards / scale
+    rng = np.random.default_rng(cfg.seed)
+    net = MLP(data.feats.shape[2], cfg.hidden, cfg.seed, n_out=k).fit_scaler(data.feats)
+    target = net.copy()
+    opt = Adam(net.params(), cfg.lr)
+    n = len(data)
+    td_hist: list[float] = []
+    for step in range(cfg.steps):
+        if step % cfg.target_every == 0:
+            target = net.copy()
+        opt.lr = _lr(cfg, step)
+        idx = rng.integers(0, n, cfg.batch)
+        rows = np.arange(len(idx))
+        a = data.action[idx]
+        nxt = data.next_index[idx]
+        alive = (nxt >= 0) & ~data.done[idx]
+        nxt = np.maximum(nxt, 0)
+        q_next = target(data.feats[nxt]).reshape(len(idx), -1, k)
+        v_next = (pi[nxt][:, :, None] * q_next).sum(axis=1)
+        y = scaled[idx] + cfg.gamma * alive[:, None] * v_next
+        q, acts = net.forward(data.feats[idx], cache=True)
+        q = q.reshape(len(idx), -1, k)
+        err = q[rows, a] - y
+        dout = np.zeros_like(q)
+        dout[rows, a] = err
+        opt.step(net.backward(acts, dout / len(idx)))
+        td_hist.append(float(np.abs(err).mean()))
+    return net, scale, {"td_error": float(np.mean(td_hist[-200:])), "steps": cfg.steps, "signals": k}
+
+
+def start_values(
+    q: MLP, scale: np.ndarray, data: Transitions, pi: np.ndarray
+) -> tuple[np.ndarray, np.ndarray]:
+    """For a network of `fqe_vector`: the mean over logged session starts of sum_a pi(a|s0) Q_j(s0, a)
+    for every signal j, in the signal's own units, and its standard error over sessions."""
+    start = np.flatnonzero(data.start)
+    qs = q(data.feats[start]).reshape(len(start), -1, len(scale))
+    v = (pi[start][:, :, None] * qs).sum(axis=1) * scale
+    return v.mean(axis=0), v.std(axis=0, ddof=1) / np.sqrt(len(v))
+
+
 def start_value(q: MLP, data: Transitions, pi: np.ndarray | None = None) -> tuple[float, float]:
     """Mean over logged session starts of sum_a pi(a|s0) Q(s0, a), or of max_a Q(s0, a) when `pi` is
     None, with its standard error over sessions."""

@@ -8,6 +8,8 @@ most popular items. `--items 0` uses the whole catalog; the sequence models then
     reco rl ratio                  the conversion preset with the purchase : click ratio swept
     reco rl modes                  SQN against SAC: which of the two lets the reward change the lists
     reco rl r3                     offline RL (behaviour cloning, double DQN, CQL, BCQ) on session logs
+    reco rl constrained            the most clicks subject to floors, learned from a session log
+    reco rl constrained-check      how well that log evaluates the constrained shares
     reco rl benchmark              RetailRocket: SQN and SAC against a tuned GRU4Rec (real data)
     reco rl report                 write the Lab documents `presets` and `rl` from the saved results
     reco rl export-presets         train the presets on the full catalog and save them for serving
@@ -214,6 +216,84 @@ def benchmark(
             f"  {name:8s} purchase HR@10 {row['purchase_hr10']['value']:.4f} NDCG@10 {row['purchase_ndcg10']['value']:.4f}  "
             f"click HR@10 {row['click_hr10']['value']:.4f} NDCG@10 {row['click_ndcg10']['value']:.4f}"
         )
+
+
+@app.command()
+def constrained(
+    items: int = 3000,
+    seeds: str = "0,1,2",
+    tail: float = 0.40,
+    new_category: float = 0.65,
+    rounds: int = 20,
+    bound: float = 0.5,
+    eta: float = 1.0,
+    episodes: int = 20_000,
+    steps: int = 2000,
+    arms: str = "fqe,corrected,simulator",
+    features: str = "context",
+) -> None:
+    """Constrained policy learning from a session log: the most clicks subject to floors on the share
+    of long-tail items and of categories new to the session (Le, Voloshin, Yue 2019). SIMULATED DATA.
+
+    A floor of 0 leaves that constraint out. Results go to artifacts/rl/constrained.json and into the
+    Lab's reinforcement-learning page."""
+    from reco.rl import constrained as crl
+    from reco.rl import experiments as ex
+
+    floors = [("tail", tail), ("new_category", new_category)]
+    cons = tuple(crl.Constraint(name, floor) for name, floor in floors if floor > 0)
+    if not cons:
+        typer.echo("set at least one floor above 0")
+        raise typer.Exit(1)
+    study = crl.study(
+        _world(items),
+        _ints(seeds),
+        constraints=cons,
+        game=crl.GameConfig(bound=bound, eta=eta, rounds=rounds),
+        resume=True,
+        log=ex.log,
+        n_episodes=episodes,
+        steps=steps,
+        arms=tuple(a.strip() for a in arms.split(",") if a.strip()),
+        features=features,
+    )
+    typer.echo("SIMULATED DATA")
+    for key, label in crl.POLICY_ROWS:
+        row = study["summary"].get(key)
+        if row:
+            shares = "  ".join(
+                f"{c.signal} {s['value']:.3f}" for c, s in zip(cons, row["shares"], strict=True)
+            )
+            typer.echo(
+                f"  {label:44s} clicks {row['objective']['value']:.4f}  {shares}  "
+                f"floors met in {row['feasible']} of {row['n_seeds']}"
+            )
+    typer.echo(f"saved {ex.RESULTS_DIR / (crl.RESULT_NAME + '.json')}")
+    path = crl.update_lab_document(study)
+    if path:
+        typer.echo(f"updated {path}")
+
+
+@app.command("constrained-check")
+def constrained_check(items: int = 3000, seed: int = 0, episodes: int = 20_000, steps: int = 2000) -> None:
+    """How far the log's evaluation of the constrained shares is from the simulator, for policies
+    paid increasing amounts for them, with and without the context features. SIMULATED DATA."""
+    from reco.rl import constrained as crl
+    from reco.rl import experiments as ex
+
+    check = crl.evaluation_check(_world(items), seed=seed, n_episodes=episodes, steps=steps, log=ex.log)
+    typer.echo("SIMULATED DATA")
+    for fs, block in check["feature_sets"].items():
+        for row in block["rows"]:
+            err = [e - t for e, t in zip(row["estimate"]["shares"], row["true"]["shares"], strict=True)]
+            typer.echo(
+                f"  {fs:8s} {row['policy']:14s} {row['multipliers'] or ''!s:16} "
+                f"estimated minus true share: {'  '.join(f'{x * 100:+.1f}' for x in err)} points"
+            )
+    typer.echo(f"saved {ex.RESULTS_DIR / (crl.CHECK_NAME + '.json')}")
+    study = crl.load()
+    if study and study.get("summary") and crl.update_lab_document(study):
+        typer.echo("updated the Lab page")
 
 
 @app.command()

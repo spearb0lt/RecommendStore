@@ -1065,6 +1065,19 @@ def build_rl(out_dir: Path | None = None, results_dir: Path | None = None) -> Pa
             f"R3: from a broad log the best offline policy is {_r3_label(best)} at {t[best]['true']['value']:.4f} clicks per session "
             f"against {t['logging']['true']['value']:.4f} for the logging policy ({_scale(r3)})."
         )
+    from reco.rl import constrained
+
+    constrained_study = ex.load_result(constrained.RESULT_NAME, results_dir)
+    if constrained_study is not None and constrained_study.get("summary"):
+        sections.append(
+            constrained.lab_section(constrained_study, ex.load_result(constrained.CHECK_NAME, results_dir))
+        )
+        mix = constrained_study["summary"].get("fqe:mixture")
+        if mix:
+            bits.append(
+                f"Constrained: a policy learned from the log for clicks subject to floors met every floor in the "
+                f"simulator in {mix['feasible']} of {mix['n_seeds']} seeds."
+            )
     sections.append(
         ld.section(
             "r4",

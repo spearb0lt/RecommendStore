@@ -140,6 +140,50 @@ def test_fitted_q_evaluation_recovers_the_known_value():
     assert abs(mdp.start_value(target) - mdp.start_value(behaviour)) > 0.03
 
 
+def test_vector_fqe_recovers_every_signal_at_once():
+    """One network with an output per signal, each with its own Bellman target, against the exact
+    Q^pi of both signals. The second signal is five times larger, which the per-signal scaling absorbs."""
+    mdp = TinyMDP(seed=0)
+    behaviour, target = _policy(1), _policy(2)
+    data, states = mdp.log(30_000, behaviour, seed=3)
+    other = TinyMDP(seed=0)  # the same dynamics with another reward table
+    other.reward = 5.0 * np.random.default_rng(9).uniform(size=(N_STATE, N_ACT))
+    second = other.reward[states, data.action]
+    net, scale, info = off.fqe_vector(data, np.column_stack([data.reward, second]), target[states], LINEAR)
+    assert info["signals"] == 2 and scale.shape == (2,) and scale[1] > 2 * scale[0]
+    table = _table(net) * scale
+    assert table.shape == (N_STATE, N_ACT, 2)
+    assert np.abs(table[..., 0] - mdp.q_of(target)).max() < 0.08
+    assert np.abs(table[..., 1] - other.q_of(target)).max() < 0.4
+    value, se = off.start_values(net, scale, data, target[states])
+    assert value[0] == pytest.approx(mdp.start_value(target), abs=0.03)
+    assert value[1] == pytest.approx(other.start_value(target), abs=0.15)
+    assert (se > 0).all() and abs(other.start_value(target) - other.start_value(behaviour)) > 0.05
+    with pytest.raises(ValueError):
+        off.fqe_vector(data, data.reward, target[states], LINEAR)
+
+
+def test_a_network_with_several_outputs_has_the_right_gradient():
+    rng = np.random.default_rng(0)
+    net = MLP(4, (5,), seed=1, n_out=3)
+    net.w[-1] = rng.normal(size=net.w[-1].shape)
+    x = rng.normal(size=(6, 2, 4))
+    weight = rng.normal(size=(6, 2, 3))
+    out, acts = net.forward(x, cache=True)
+    assert out.shape == (6, 2, 3)
+    grads = net.backward(acts, weight)
+    for p, g in zip(net.params(), grads, strict=True):
+        i = np.unravel_index(int(np.argmax(np.abs(g))), g.shape)
+        keep = p[i]
+        p[i] = keep + 1e-6
+        up = float((net(x) * weight).sum())
+        p[i] = keep - 1e-6
+        down = float((net(x) * weight).sum())
+        p[i] = keep
+        assert (up - down) / 2e-6 == pytest.approx(g[i], rel=1e-5)
+    assert MLP(4, (5,), seed=1)(x).shape == (6, 2)  # one output: the shape it always had
+
+
 def test_double_dqn_recovers_the_optimal_q_function_from_uniform_logs():
     mdp = TinyMDP(seed=0)
     data, _ = mdp.log(30_000, np.full((N_STATE, N_ACT), 1.0 / N_ACT), seed=4)

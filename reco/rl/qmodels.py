@@ -23,11 +23,14 @@ MIN_EPSILON = 0.005
 
 
 class MLP:
-    """x [..., F] -> y [...]. Inputs are standardised with the stored mean and scale."""
+    """x [..., F] -> y [...]. Inputs are standardised with the stored mean and scale.
 
-    def __init__(self, n_in: int, hidden: tuple[int, ...] = (64, 64), seed: int = 0) -> None:
+    With `n_out` above 1 the network has that many outputs per candidate and y is [..., n_out]
+    (used to evaluate several reward signals of one policy at once)."""
+
+    def __init__(self, n_in: int, hidden: tuple[int, ...] = (64, 64), seed: int = 0, n_out: int = 1) -> None:
         rng = np.random.default_rng(seed)
-        sizes = (n_in, *hidden, 1)
+        sizes = (n_in, *hidden, n_out)
         self.w = [rng.normal(0.0, np.sqrt(2.0 / a), size=(a, b)) for a, b in itertools.pairwise(sizes)]
         self.w[-1] *= 0.1 if hidden else 0.0  # start near zero: Q-values begin small and equal
         self.b = [np.zeros(b) for b in sizes[1:]]
@@ -55,14 +58,14 @@ class MLP:
             if i < len(self.w) - 1:
                 h = np.maximum(h, 0.0)
             acts.append(h)
-        out = h[:, 0].reshape(shape)
+        out = h[:, 0].reshape(shape) if h.shape[1] == 1 else h.reshape(*shape, h.shape[1])
         return (out, acts) if cache else out
 
     __call__ = forward
 
     def backward(self, acts: list[np.ndarray], dout: np.ndarray) -> list[np.ndarray]:
         """Gradients of a scalar loss given d loss / d output, in the order w0, b0, w1, b1, ..."""
-        delta = np.asarray(dout, dtype=np.float64).reshape(-1, 1)
+        delta = np.asarray(dout, dtype=np.float64).reshape(-1, self.w[-1].shape[1])
         grads: list[np.ndarray] = []
         for i in range(len(self.w) - 1, -1, -1):
             grads[:0] = [acts[i].T @ delta, delta.sum(axis=0)]
