@@ -163,6 +163,62 @@ def test_sasrec_is_causal_and_ignores_padding():
     assert torch.isfinite(base).all()  # padded rows do not produce NaN
 
 
+def test_hstu_is_causal_and_ignores_padding():
+    torch.manual_seed(0)
+    enc = sequential.HSTUEncoder(n_items=30, d=16, n_layers=2, n_heads=2, max_len=8, dropout=0.0).eval()
+    with torch.no_grad():
+        for block in enc.blocks:  # zero at the start; the test must see the bias at work
+            block.rab.copy_(torch.randn(8))
+    seq = torch.tensor([[0, 0, 3, 7, 9, 2, 5, 4]])
+    with torch.no_grad():
+        base = enc.hidden(seq)
+        later = seq.clone()
+        later[0, -1] = 11  # change the last item only
+        changed = enc.hidden(later)
+        trimmed = enc.hidden(seq[:, 2:])  # the same sequence without its padding columns
+    assert torch.allclose(base[0, :-1], changed[0, :-1], atol=1e-6)  # earlier positions cannot see it
+    assert not torch.allclose(base[0, -1], changed[0, -1])
+    assert torch.allclose(base[0, 2:], trimmed[0], atol=1e-5)
+    assert torch.isfinite(base).all()  # a padded row reads nothing and still produces no NaN
+
+
+def test_hstu_layer_is_the_three_equations_of_the_paper():
+    """Zhai et al. (ICML 2024), equations 1 to 3, written out with loops: silu weights that are
+    not normalised over the sequence, a bias per distance, and the gate U in place of a
+    feed-forward layer. Scaling and the input norm follow the authors' code (see `_HSTUBlock`)."""
+    torch.manual_seed(0)
+    d, heads, max_len, t = 8, 2, 6, 4
+    dh = d // heads
+    block = sequential._HSTUBlock(d, heads, dropout=0.0, max_len=max_len).eval()
+    with torch.no_grad():
+        block.rab.copy_(torch.randn(max_len))
+    x = torch.randn(1, t, d)
+    steps = torch.arange(t)
+    allow = torch.ones(t, t, dtype=torch.bool).tril().unsqueeze(0)
+    distance = (steps.unsqueeze(1) - steps.unsqueeze(0)).clamp(min=0)
+
+    def silu(z):
+        return z * torch.sigmoid(z)
+
+    with torch.no_grad():
+        got = block(x, allow, distance)[0]
+        u, v, q, k = silu(block.uvqk(block.ln_in(x[0]))).split(d, dim=-1)  # (1)
+        av = torch.zeros(t, d)
+        weights = torch.zeros(heads, t, t)
+        for h in range(heads):
+            cols = slice(h * dh, (h + 1) * dh)
+            for i in range(t):
+                for j in range(i + 1):  # (2): position i reads positions up to i
+                    w = silu(q[i, cols] @ k[j, cols] / dh**0.5 + block.rab[i - j]) / max_len
+                    weights[h, i, j] = w
+                    av[i, cols] += w * v[j, cols]
+        want = x[0] + block.out(block.ln_av(av) * u)  # (3) and the residual
+    assert torch.allclose(got, want, atol=1e-5)
+    # no softmax: the weights of a row do not sum to one, and some are negative (silu dips below zero)
+    assert not torch.allclose(weights.sum(-1), torch.ones(heads, t), atol=0.1)
+    assert (weights < 0).any()
+
+
 def test_gru_does_not_run_over_padding():
     torch.manual_seed(0)
     enc = sequential.GRUEncoder(n_items=30, d=16, hidden=24, max_len=8, dropout=0.0).eval()
@@ -247,6 +303,8 @@ def _roundtrip(model, ds, tmp_path):
         # plateau, so here it is checked for correctness, not for accuracy
         ("sasrec", "gbce", False),
         ("gru4rec", "full_ce", True),
+        ("hstu", "full_ce", True),
+        ("hstu", "sampled_softmax", True),
     ],
 )
 def test_sequence_models_train_export_and_reload(tiny_ds, tmp_path, random_floor, arch, loss, learns_fast):

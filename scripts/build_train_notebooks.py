@@ -392,6 +392,7 @@ arrays or ONNX), with a parity check between the exported model and the PyTorch 
 | `sasrec` | Causal Transformer, cross-entropy over the catalog | ONNX encoder + item embeddings |
 | `sasrec_sampled` | SASRec with a sampled softmax | same |
 | `sasrec_gbce` | SASRec with the gBCE loss (gSASRec) | same |
+| `hstu` | HSTU layers (pointwise attention gated by the input) in place of SASRec's, same inputs and loss | same |
 | `twotower` | User and item towers, logQ-corrected in-batch softmax, content features | ONNX user tower + item embeddings |
 | `semantic_ids` | Generative retrieval: an encoder-decoder writes the next item's semantic ID (needs the text vectors of notebook 04) | two ONNX graphs + the code table, beam search |
 
@@ -430,7 +431,7 @@ under Resources; unverified here), so one pass costs about 3 to 6 units.
             code(
                 f"""
 USE_DRIVE = True          # False: upload the dataset as a zip and download the results as a zip
-MODELS = ["twotower", "bpr", "sasrec", "gru4rec", "multvae", "lightgcn", "sasrec_sampled", "sasrec_gbce", "semantic_ids"]
+MODELS = ["twotower", "bpr", "sasrec", "gru4rec", "multvae", "lightgcn", "sasrec_sampled", "sasrec_gbce", "hstu", "semantic_ids"]
 TRIALS = 1                # tuning trials per model; trial 0 is always the default settings
 MAX_MINUTES = 90          # time limit for one tuning fit
 EVAL_USERS = 50_000       # users per split for the reported scores (a fixed-seed sample)

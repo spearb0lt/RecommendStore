@@ -584,6 +584,7 @@ def upgrade_decoder(path: Path, backup: Path | None = None) -> float:
         "prefix": prefix.reshape(16 * 5, width),
     }
     before = old.run(["logits"], feed)[0].reshape(16, 5, width, -1)
+    assert np.isfinite(before).all() and float(before.std()) > 0.0, "the old graph gives no usable logits"
     with tempfile.TemporaryDirectory() as tmp:
         new_bytes = export_decoder(net, Path(tmp) / "d.onnx", src_len, d, width).read_bytes()
     new = ort.InferenceSession(new_bytes, providers=["CPUExecutionProvider"])

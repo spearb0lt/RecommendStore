@@ -105,6 +105,11 @@ policies:
     family: sequential
     description: The same Transformer trained with generalised binary cross-entropy, which corrects the overconfidence that negative sampling causes. Petrov & Macdonald, 2023.
     retrievers: [sasrec_gbce]
+  hstu:
+    name: HSTU
+    family: sequential
+    description: The SASRec setup with HSTU layers in place of the Transformer's. Earlier items are weighted one by one with no softmax over the history, and a gate computed from the input replaces the feed-forward layer. Zhai et al., 2024.
+    retrievers: [hstu]
   twotower:
     name: Two-tower
     family: two-tower

@@ -1,8 +1,13 @@
-"""SASRec and GRU4Rec.
+"""SASRec, GRU4Rec and HSTU.
 
-Both read a right-aligned sequence of item ids (0 = padding, item i stored as i + 1) and produce one
+All read a right-aligned sequence of item ids (0 = padding, item i stored as i + 1) and produce one
 vector per position; the vector at the last position is the user vector, and scores are dot products
 with the (shared) item embedding table. That is exactly what `SequenceEncoderModel` serves.
+
+HSTU here is the encoder layer of Zhai et al. (ICML 2024, arXiv 2402.17152, equations 1 to 3) inside
+this project's sequence harness: the same input embeddings, losses, batches and output as SASRec, so
+the two differ in the layer only. `_HSTUBlock` says what is taken from the paper, what from the
+authors' code and what is left out.
 
 Losses (per position that has a target):
 
@@ -76,6 +81,25 @@ GRU4REC_DEFAULTS: dict[str, Any] = {
     "max_targets": 4096,
     "epochs": 30,
 }
+
+
+HSTU_DEFAULTS: dict[str, Any] = {
+    "d": 96,
+    "n_layers": 2,
+    "n_heads": 2,
+    "dropout": 0.2,
+    "max_len": 50,
+    "loss": "full_ce",
+    "n_neg": 256,
+    "gbce_t": 0.75,
+    "lr": 1e-3,
+    "weight_decay": 0.0,
+    "batch_size": 512,
+    "max_targets": 4096,
+    "epochs": 30,
+}
+
+DEFAULTS = {"sasrec": SASREC_DEFAULTS, "gru4rec": GRU4REC_DEFAULTS, "hstu": HSTU_DEFAULTS}
 
 
 # --------------------------------------------------------------------------------------
@@ -154,6 +178,105 @@ class SASRecEncoder(nn.Module):
         return self.ln(x)
 
 
+class _HSTUBlock(nn.Module):
+    """One HSTU layer (Zhai et al., ICML 2024, section 3; checked on arXiv v3 on 2026-12-26).
+
+        U, V, Q, K = Split(silu(f1(X)))                      (1) pointwise projection
+        A V        = silu(Q K^T + rab) V                     (2) spatial aggregation
+        Y          = f2(Norm(A V) * U)                       (3) pointwise transformation
+
+    f1 and f2 are one linear layer each, Norm is layer norm, and layers are joined by residual
+    connections. There is no softmax: the attention weight of an earlier item is silu of its score,
+    whatever the other items score ("pointwise aggregated attention"), and there is no feed-forward
+    sub-layer: the gate U takes its place.
+
+    From the authors' code, not the paper (generative-recommenders, `modules/stu.py` and
+    `ops/pytorch/pt_hstu_attention.py`, read on 2026-12-26; no code was copied): a layer norm on the
+    layer's input, the score scaled by 1 / sqrt(d_qk), the weights divided by the padded sequence
+    length, masked positions set to zero after silu, d_qk = d_v = d / heads.
+
+    Departures: `rab` is one learned bias per distance between two positions, shared by the heads,
+    with no bucketing (histories here are at most 50 items) and no time term (a history in this
+    project is a list of items; the paper drops the bias where there are no timestamps). f2 reads
+    Norm(A V) * U as in equation 3; the authors' code appears to concatenate U and X to it, which
+    was not verified and is not done here. Stochastic length is for sequences of thousands of
+    items and is not implemented.
+    """
+
+    def __init__(self, d: int, heads: int, dropout: float, max_len: int) -> None:
+        super().__init__()
+        assert d % heads == 0, "d must be divisible by n_heads"
+        self.heads = heads
+        self.max_len = max_len
+        self.ln_in = nn.LayerNorm(d, eps=1e-6)
+        self.uvqk = nn.Linear(d, 4 * d)  # f1
+        self.ln_av = nn.LayerNorm(d, eps=1e-6)
+        self.out = nn.Linear(d, d)  # f2
+        self.rab = nn.Parameter(torch.zeros(max_len))
+        self.drop = nn.Dropout(dropout)
+
+    def forward(self, x: torch.Tensor, allow: torch.Tensor, distance: torch.Tensor) -> torch.Tensor:
+        """x [B, T, d]; allow [B, T, T] bool, true where row i may read column j; distance [T, T]
+        holds i - j (0 above the diagonal, where `allow` is false)."""
+        b, t, d = x.shape
+        dh = d // self.heads
+        u, v, q, k = F.silu(self.uvqk(self.ln_in(x))).chunk(4, dim=-1)
+        q = q.reshape(b, t, self.heads, dh).transpose(1, 2)  # [B, H, T, dh]
+        k = k.reshape(b, t, self.heads, dh).transpose(1, 2)
+        v = v.reshape(b, t, self.heads, dh).transpose(1, 2)
+        score = torch.matmul(q, k.transpose(-1, -2)) / math.sqrt(dh) + self.rab[distance]
+        att = F.silu(score) * allow.unsqueeze(1).to(score.dtype) / self.max_len
+        av = torch.matmul(att, v).transpose(1, 2).reshape(b, t, d)
+        return x + self.drop(self.out(self.ln_av(av) * u))
+
+
+class HSTUEncoder(nn.Module):
+    """SASRecEncoder with HSTU layers: the same item and position embeddings in, the same layer
+    norm out, so a difference between the two models is a difference between the layers."""
+
+    def __init__(
+        self,
+        n_items: int,
+        d: int = 96,
+        n_layers: int = 2,
+        n_heads: int = 2,
+        max_len: int = 50,
+        dropout: float = 0.2,
+    ) -> None:
+        super().__init__()
+        self.max_len = max_len
+        self.scale = math.sqrt(d)
+        self.item_emb = nn.Embedding(n_items + 1, d, padding_idx=0)
+        self.pos_emb = nn.Embedding(max_len, d)
+        self.drop = nn.Dropout(dropout)
+        self.blocks = nn.ModuleList(_HSTUBlock(d, n_heads, dropout, max_len) for _ in range(n_layers))
+        self.ln = nn.LayerNorm(d)
+        steps = torch.arange(max_len)
+        self.register_buffer(
+            "causal", torch.ones(max_len, max_len, dtype=torch.bool).tril(), persistent=False
+        )
+        self.register_buffer(
+            "distance", (steps.unsqueeze(1) - steps.unsqueeze(0)).clamp(min=0), persistent=False
+        )
+        nn.init.normal_(self.item_emb.weight, std=0.02)
+        nn.init.normal_(self.pos_emb.weight, std=0.02)
+        with torch.no_grad():
+            self.item_emb.weight[0].zero_()
+
+    def hidden(self, seq: torch.Tensor) -> torch.Tensor:
+        """[B, T] ids -> [B, T, d], T at most max_len, right-aligned like SASRecEncoder.hidden."""
+        t = seq.shape[1]
+        real = seq.ne(0)
+        x = self.item_emb(seq) * self.scale + self.pos_emb.weight[self.max_len - t :]
+        x = self.drop(x) * real.unsqueeze(-1)
+        # a position reads real items at or before it; a padded row reads nothing and stays zero
+        allow = self.causal[:t, :t].unsqueeze(0) & real.unsqueeze(1)
+        distance = self.distance[:t, :t]
+        for block in self.blocks:
+            x = block(x, allow, distance) * real.unsqueeze(-1)
+        return self.ln(x)
+
+
 class GRUEncoder(nn.Module):
     def __init__(
         self,
@@ -206,6 +329,8 @@ def build_encoder(arch: str, n_items: int, p: dict[str, Any]) -> nn.Module:
         )
     if arch == "gru4rec":
         return GRUEncoder(n_items, p["d"], p["hidden"], p["n_layers"], p["max_len"], p["dropout"])
+    if arch == "hstu":
+        return HSTUEncoder(n_items, p["d"], p["n_layers"], p["n_heads"], p["max_len"], p["dropout"])
     raise ValueError(f"unknown sequence architecture: {arch}")
 
 
@@ -335,13 +460,13 @@ def fit_sequential(
     val_users: int = 5000,
     max_seconds: float | None = None,
 ) -> tuple[SequenceEncoderModel, FitReport]:
-    """Train SASRec or GRU4Rec on interactions with split <= upto and return the serving model.
+    """Train SASRec, GRU4Rec or HSTU on interactions with split <= upto and return the serving model.
 
     validate=True (only with upto=TRAIN) stops on the validation period and keeps the best epoch.
     validate=False runs exactly params["epochs"] epochs: pass the epoch count found on validation.
     """
-    defaults = SASREC_DEFAULTS if arch == "sasrec" else GRU4REC_DEFAULTS
-    p = {**defaults, **(params or {})}
+    assert arch in DEFAULTS, f"unknown sequence architecture: {arch}"
+    p = {**DEFAULTS[arch], **(params or {})}
     label = label or arch
     assert p["loss"] in LOSSES, f"loss must be one of {LOSSES}"
     seed_everything(seed)

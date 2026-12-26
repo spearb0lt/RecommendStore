@@ -37,7 +37,7 @@ from reco.train.common import FitReport, log
 from reco.train.multvae import MULTVAE_DEFAULTS, fit_multvae
 from reco.train.pooled import BPR_DEFAULTS, LIGHTGCN_DEFAULTS, fit_bpr, fit_lightgcn
 from reco.train.semantic import SEMANTIC_DEFAULTS, fit_semantic
-from reco.train.sequential import GRU4REC_DEFAULTS, SASREC_DEFAULTS, fit_sequential
+from reco.train.sequential import GRU4REC_DEFAULTS, HSTU_DEFAULTS, SASREC_DEFAULTS, fit_sequential
 from reco.train.twotower import TWOTOWER_DEFAULTS, fit_twotower
 
 Fit = Callable[..., tuple[Recommender, FitReport]]
@@ -117,6 +117,15 @@ NEURAL: dict[str, NeuralEntry] = {
             {**_SEQ_SPACE, "gbce_t": _uniform(0.5, 0.95), "n_neg": _choice(128, 256)},
             "SASRec with generalised binary cross-entropy (gSASRec).",
             "Petrov & Macdonald, RecSys 2023",
+        ),
+        NeuralEntry(
+            "hstu",
+            partial(fit_sequential, "hstu"),
+            {**HSTU_DEFAULTS, "loss": "full_ce"},
+            {**_SEQ_SPACE, "n_layers": _choice(2, 4)},
+            "HSTU layers (pointwise attention gated by the input, no softmax, no feed-forward) in "
+            "place of SASRec's, with the same inputs and loss.",
+            "Zhai et al., ICML 2024",
         ),
         NeuralEntry(
             "twotower",

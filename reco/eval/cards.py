@@ -91,6 +91,11 @@ NOTES: dict[str, tuple[str, str]] = {
         "SASRec with the gBCE loss of gSASRec, the calibrated alternative to sampled softmax.",
         "Converges slowly with many negatives; with a short training budget it trails full cross-entropy.",
     ),
+    "hstu": (
+        "The comparison with SASRec at equal size: the same inputs, loss and budget, HSTU layers.",
+        "The layer only: no time-aware attention bias (histories here carry no timestamps), no "
+        "action tokens and none of the paper's scale; it says nothing about HSTU at industrial size.",
+    ),
     "twotower": (
         "Retrieval with content features in the item tower, so new items get a usable vector.",
         "In-batch negatives need the logQ correction to avoid punishing popular items; the "
