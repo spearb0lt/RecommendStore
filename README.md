@@ -64,6 +64,7 @@ through the same `score()`.
 | `ltr` | ranker | 0.0159 | 0.0152 to 0.0166 | 0.0262 | 23.5% |
 | `ltr_lite` | ranker | 0.0134 | 0.0128 to 0.0141 | 0.0216 | 21.1% |
 | `sasrec` | sequential | 0.0127 | 0.0121 to 0.0133 | 0.0207 | 17.6% |
+| `hstu` | sequential | 0.0124 | 0.0118 to 0.0131 | 0.0196 | 16.7% |
 | `gru4rec` | sequential | 0.0112 | 0.0106 to 0.0118 | 0.0177 | 10.0% |
 | `twotower` | two-tower | 0.0104 | 0.0098 to 0.0109 | 0.0170 | 13.1% |
 | `rp3beta` | item-item | 0.0081 | 0.0076 to 0.0086 | 0.0130 | 68.7% |
@@ -72,6 +73,7 @@ through the same `score()`.
 | `ease` | item-item | 0.0075 | 0.0070 to 0.0079 | 0.0119 | 24.2% |
 | `trending` | baseline | 0.0073 | 0.0069 to 0.0078 | 0.0132 | 0.0% |
 | `lightgcn` | graph | 0.0072 | 0.0068 to 0.0077 | 0.0116 | 2.1% |
+| `semantic_ids` | generative | 0.0072 | 0.0068 to 0.0077 | 0.0125 | 3.8% |
 | `itemknn` | item-item | 0.0065 | 0.0061 to 0.0070 | 0.0104 | 69.5% |
 | `als` | latent | 0.0062 | 0.0058 to 0.0066 | 0.0102 | 6.7% |
 | `text_emb` | content | 0.0043 | 0.0040 to 0.0047 | 0.0070 | 68.2% |
@@ -86,7 +88,7 @@ through the same `score()`.
 - **Not yet equal:** tuning budgets differ between models (1 to 10 trials; each card says how many),
   so the order of close neighbours in this table is not settled.
 
-All 21 models with their settings, validation and test scores and known limits:
+All 23 models with their settings, validation and test scores and known limits:
 [docs/model-cards.md](docs/model-cards.md). The dataset: [docs/data-card.md](docs/data-card.md).
 Everything else that was measured (cold start, off-policy evaluation, experiments, reinforcement
 learning, operations) is summarised in the technical report: [docs/report.md](docs/report.md).

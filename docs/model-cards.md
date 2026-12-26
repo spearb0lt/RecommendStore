@@ -1,8 +1,8 @@
 # Model cards
 
-<!-- Written on 2026-12-25 by `reco eval export-markdown model_cards`. Do not edit by hand: regenerate it. -->
+<!-- Written on 2026-12-26 by `reco eval export-markdown model_cards`. Do not edit by hand: regenerate it. -->
 
-21 models, each with its data, settings, scores and known limits.
+23 models, each with its data, settings, scores and known limits.
 
 *dataset 41a308703b3f*
 
@@ -15,6 +15,7 @@ Every model is evaluated the same way: tuned on the validation period, refitted 
 | ltr | ranker | 0.0159 [0.0152, 0.0166] | 23.5% |
 | ltr_lite | ranker | 0.0134 [0.0128, 0.0141] | 21.1% |
 | sasrec | sequential | 0.0127 [0.0121, 0.0133] | 17.6% |
+| hstu | sequential | 0.0124 [0.0118, 0.0131] | 16.7% |
 | sasrec_sampled | sequential | 0.0124 [0.0118, 0.0130] | 19.6% |
 | sasrec_gbce | sequential | 0.0121 [0.0115, 0.0127] | 13.1% |
 | gru4rec | sequential | 0.0112 [0.0106, 0.0118] | 10.0% |
@@ -26,6 +27,7 @@ Every model is evaluated the same way: tuned on the validation period, refitted 
 | ease | item-item | 0.0075 [0.0070, 0.0079] | 24.2% |
 | trending | baseline | 0.0073 [0.0069, 0.0078] | 0.0% |
 | lightgcn | graph | 0.0072 [0.0068, 0.0077] | 2.1% |
+| semantic_ids | generative | 0.0072 [0.0068, 0.0077] | 3.8% |
 | itemknn | item-item | 0.0065 [0.0061, 0.0070] | 69.5% |
 | als | latent | 0.0062 [0.0058, 0.0066] | 6.7% |
 | category_popular | baseline | 0.0055 [0.0051, 0.0060] | 0.2% |
@@ -150,6 +152,45 @@ Every model is evaluated the same way: tuned on the validation period, refitted 
 > **Note.** Use it for: The main sequential retriever: next-item prediction with a causal Transformer.
 
 > **Caution.** Watch out for: Cross-entropy over the whole catalog is the memory limit on a 4 GB GPU; cold items cannot be scored.
+
+## hstu
+
+|  |  |
+|---|---|
+| Family | sequential |
+| What it is | HSTU layers (pointwise attention gated by the input, no softmax, no feed-forward) in place of SASRec's, with the same inputs and loss. |
+| Reference | Zhai et al., ICML 2024 |
+| Trained on | amazon_reviews, train + validation periods (the test row) |
+| Tuning | 1 trial(s), selected by ndcg@10 on validation |
+| Settings | d=96, n_layers=2, n_heads=2, dropout=0.2, max_len=50, loss=full_ce, n_neg=256, gbce_t=0.75, lr=0.001, weight_decay=0, batch_size=512, max_targets=4096, epochs=4 |
+| Serving cost | One ONNX Runtime forward pass on CPU, then a matrix product. |
+| Artifact size | 37.3 MB |
+| Scored on | 50,000 test users, 50,000 validation users |
+| Run notes | 1 tuning trial(s); 4 epochs chosen on validation; trained on cuda |
+
+| Metric | Validation | Test |
+|---|---:|---:|
+| NDCG@10 | 0.0133 [0.0127, 0.0140] | 0.0124 [0.0118, 0.0131] |
+| Recall@10 | 0.0208 [0.0199, 0.0218] | 0.0196 [0.0186, 0.0207] |
+| HitRate@10 | 0.0405 [0.0389, 0.0424] | 0.0405 [0.0389, 0.0425] |
+| Recall@50 | 0.0577 [0.0562, 0.0594] | 0.0579 [0.0564, 0.0598] |
+| Coverage@10 | 0.171 | 0.167 |
+| Novelty@10 | 9.382 [9.370, 9.394] | 9.480 [9.468, 9.493] |
+| Diversity@10 | 0.622 [0.619, 0.624] | 0.632 [0.629, 0.634] |
+
+*Full-catalog ranking, seen items excluded. Brackets are 95% bootstrap intervals over users.*
+
+**By history length (test)**
+
+| History | NDCG@10 | Users |
+|---|---:|---:|
+| 1 to 4 items | 0.0158 [0.0148, 0.0169] | 15,616 |
+| 5 to 19 items | 0.0111 [0.0104, 0.0119] | 30,752 |
+| 20 or more | 0.0093 [0.0077, 0.0110] | 3,632 |
+
+> **Note.** Use it for: The comparison with SASRec at equal size: the same inputs, loss and budget, HSTU layers.
+
+> **Caution.** Watch out for: The layer only: no time-aware attention bias (histories here carry no timestamps), no action tokens and none of the paper's scale; it says nothing about HSTU at industrial size.
 
 ## sasrec_sampled
 
@@ -575,6 +616,45 @@ Every model is evaluated the same way: tuned on the validation period, refitted 
 > **Note.** Use it for: Graph-smoothed item embeddings that work for any history (no user-id embeddings).
 
 > **Caution.** Watch out for: Propagation is expensive to train and the gain over simpler embeddings is small here.
+
+## semantic_ids
+
+|  |  |
+|---|---|
+| Family | generative |
+| What it is | Generative retrieval: an encoder-decoder writes the next item's semantic ID (residual k-means codes of its text embedding), beam search over real items. |
+| Reference | Rajput et al., NeurIPS 2023 (TIGER); residual k-means as in arXiv 2507.22224 (GRID) |
+| Trained on | amazon_reviews, train + validation periods (the test row) |
+| Tuning | 1 trial(s), selected by ndcg@10 on validation |
+| Settings | levels=3, codebook=256, kmeans_iters=25, d=128, n_heads=4, enc_layers=4, dec_layers=4, ff_mult=4, dropout=0.1, max_len=20, beam=100, val_beam=30, lr=0.001, weight_decay=0.01, batch_size=512, epoch_examples=2000000, epochs=7 |
+| Serving cost | One ONNX Runtime encoder pass and four decoder passes of a beam search on CPU. |
+| Artifact size | 9.0 MB |
+| Scored on | 50,000 test users, 50,000 validation users |
+| Run notes | 1 tuning trial(s); 7 epochs chosen on validation; trained on cuda |
+
+| Metric | Validation | Test |
+|---|---:|---:|
+| NDCG@10 | 0.0077 [0.0072, 0.0082] | 0.0072 [0.0068, 0.0077] |
+| Recall@10 | 0.0126 [0.0119, 0.0134] | 0.0125 [0.0118, 0.0133] |
+| HitRate@10 | 0.0254 [0.0241, 0.0268] | 0.0260 [0.0247, 0.0273] |
+| Recall@50 | 0.0376 [0.0364, 0.0391] | 0.0358 [0.0346, 0.0373] |
+| Coverage@10 | 0.0375 | 0.0379 |
+| Novelty@10 | 8.407 [8.397, 8.419] | 8.466 [8.456, 8.476] |
+| Diversity@10 | 0.639 [0.636, 0.641] | 0.600 [0.597, 0.602] |
+
+*Full-catalog ranking, seen items excluded. Brackets are 95% bootstrap intervals over users.*
+
+**By history length (test)**
+
+| History | NDCG@10 | Users |
+|---|---:|---:|
+| 1 to 4 items | 0.0085 [0.0077, 0.0093] | 15,616 |
+| 5 to 19 items | 0.0068 [0.0062, 0.0073] | 30,752 |
+| 20 or more | 0.0055 [0.0043, 0.0068] | 3,632 |
+
+> **Note.** Use it for: Generative retrieval: a retriever that writes the next item's content codes, so an item nobody has bought can still be generated.
+
+> **Caution.** Watch out for: Returns only the 100 items its beam search reached, so most of the catalog has no score; a search costs tens of milliseconds on a CPU against one for the other sequence models; one trial stopped on its time budget, so the row is a lower bound for a longer run.
 
 ## itemknn
 

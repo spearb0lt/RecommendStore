@@ -133,8 +133,17 @@ def new_item_recall(
     batch_size: int = 1024,
     seed: int = 0,
 ) -> dict[str, Any]:
-    """Recall of new items when only new items are ranked, against the level of a random order."""
+    """Recall of new items when only new items are ranked, against the level of a random order.
+
+    Also `share_of_top@k`: how much of the model's own top k over the whole catalog is new items,
+    next to their share of the catalog. A model can order the new items well and still never show
+    one, when everything it has seen sold outranks them. Items the model has no opinion on (a score
+    at or below the row's median) do not count as listed.
+    """
     cold = np.flatnonzero(ds.item_counts(split - 1) == 0)
+    is_cold = np.zeros(ds.n_items, dtype=bool)
+    is_cold[cold] = True
+    searches = type(model).score_among is not Recommender.score_among
     hist = ds.histories(split - 1)
     targets = ds.targets(split)[:, cold].tocsr()
     n_rel_all = np.asarray(targets.sum(axis=1)).ravel().astype(np.int64)
@@ -148,11 +157,20 @@ def new_item_recall(
     tie = rng.permutation(len(cold))
     kmax = min(max(ks), len(cold))
     hits = np.zeros((len(users), kmax), dtype=bool)
+    new_in_top = np.zeros(len(users), dtype=np.int64)
     now_ms = ds.cut_ts(split - 1)
     for start in range(0, len(users), batch_size):
         chunk = users[start : start + batch_size]
         batch = HistoryBatch.from_histories(hist, chunk, max_len=max_history, now_ms=now_ms)
-        scores = np.asarray(model.score(batch), dtype=np.float32)[:, cold]
+        full = np.asarray(model.score(batch), dtype=np.float32)
+        full = np.where(np.isfinite(full), full, -1e30)
+        own = np.argpartition(-full, kmax - 1, axis=1)[:, :kmax]
+        # A model that scores a few hundred items and leaves the rest at one value has no 50th
+        # item: the cut then falls among equals, and what fills the list is not a recommendation.
+        # Counted are the items scored above the row's median, the value of "no opinion" there.
+        listed = np.take_along_axis(full, own, axis=1) > np.median(full, axis=1, keepdims=True)
+        new_in_top[start : start + len(chunk)] = (is_cold[own] & listed).sum(axis=1)
+        scores = np.asarray(model.score_among(batch, cold), dtype=np.float32) if searches else full[:, cold]
         scores = np.where(np.isfinite(scores), scores, -1e30)
         top = _top_k_random_ties(scores, kmax, tie)
         rows = np.repeat(np.arange(len(chunk)), kmax)
@@ -165,6 +183,9 @@ def new_item_recall(
         out[f"recall@{k}"] = float(M.recall_at_k(hits, n_rel, kk).mean())
         out[f"random_recall@{k}"] = float(np.minimum(kk / len(cold), 1.0))
     out[f"ndcg@{ks[0]}"] = float(M.ndcg_at_k(hits, n_rel, min(ks[0], kmax)).mean())
+    out[f"share_of_top@{kmax}"] = float(new_in_top.mean() / kmax)
+    out["share_of_catalog"] = float(len(cold) / ds.n_items)
+    out["searched_among_new_items"] = bool(searches)
     return out
 
 
@@ -318,6 +339,9 @@ def lab_doc(result: dict[str, Any]) -> dict[str, Any]:
                 "recall10": m["new_items"].get("recall@10"),
                 "recall50": m["new_items"].get("recall@50"),
                 "ndcg10": m["new_items"].get("ndcg@10"),
+                "own_top": next(
+                    (v for k, v in m["new_items"].items() if k.startswith("share_of_top@")), None
+                ),
             }
             for n, m in models.items()
         ),
@@ -325,6 +349,9 @@ def lab_doc(result: dict[str, Any]) -> dict[str, Any]:
     )
     any_items = next(iter(models.values()))["new_items"] if models else {}
     random10 = any_items.get("random_recall@10")
+    catalog_share = any_items.get("share_of_catalog")
+    top_k = next((k.split("@")[1] for k in any_items if k.startswith("share_of_top@")), "50")
+    searching = sorted(n for n, m in models.items() if m["new_items"].get("searched_among_new_items"))
     best_user = by_last[0] if by_last else "n/a"
     best_item = item_rows[0]["model"] if item_rows else "n/a"
     skipped = result.get("skipped") or {}
@@ -392,7 +419,16 @@ def lab_doc(result: dict[str, Any]) -> dict[str, Any]:
                         f"{any_items.get('n_new_items', 0):,} items have no interaction before the test period. "
                         f"For {any_items.get('n_users', 0):,} existing shoppers who picked at least one of them, "
                         "each model ranks the new items only. A model that knows nothing about them lands on the "
-                        "random level, because ties are broken at random."
+                        "random level, because ties are broken at random.\n\nThe last column asks a second "
+                        f"question: of the {top_k} items the model puts first over the whole catalog, how many "
+                        "are new? A model can order the new items well and still never show one."
+                        + (
+                            f"\n\n{', '.join(searching)}: a model that searches for its best items instead of "
+                            "scoring all of them is searched among the new items only for the recall columns, "
+                            "and over the whole catalog for the last one."
+                            if searching
+                            else ""
+                        )
                     ),
                     "blocks": [
                         {
@@ -423,13 +459,26 @@ def lab_doc(result: dict[str, Any]) -> dict[str, Any]:
                                     "align": "right",
                                 },
                                 {"key": "ndcg10", "label": "NDCG@10", "format": "number", "align": "right"},
+                                {
+                                    "key": "own_top",
+                                    "label": f"New items in its own top {top_k}",
+                                    "format": "percent",
+                                    "align": "right",
+                                },
                             ],
                             "rows": item_rows,
                             "caption": (
-                                f"Random order gives recall@10 of {random10:.4f}."
-                                if random10 is not None
-                                else ""
-                            ),
+                                (
+                                    f"Random order gives recall@10 of {random10:.4f}."
+                                    if random10 is not None
+                                    else ""
+                                )
+                                + (
+                                    f" New items are {catalog_share:.1%} of the catalog."
+                                    if catalog_share is not None
+                                    else ""
+                                )
+                            ).strip(),
                         },
                     ],
                 },

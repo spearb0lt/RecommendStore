@@ -110,6 +110,14 @@ class Recommender(ABC):
     def score(self, batch: HistoryBatch) -> np.ndarray:
         """Return float32 scores [len(batch), n_items]. Higher is better."""
 
+    def score_among(self, batch: HistoryBatch, items: np.ndarray) -> np.ndarray:
+        """Scores [len(batch), len(items)] when only `items` may be recommended.
+
+        For a model that scores every item these are columns of `score`. A model that searches
+        for its best items instead (semantic IDs) searches among `items` only, and overrides this.
+        """
+        return np.asarray(self.score(batch))[:, items]
+
     def similar_items(self, item: int, k: int = 50) -> tuple[np.ndarray, np.ndarray]:
         """Item-to-item neighbours. Default: score a one-item history."""
         scores = self.score(HistoryBatch(items=[np.array([item], dtype=np.int32)]))[0].copy()

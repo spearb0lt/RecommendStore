@@ -186,6 +186,17 @@ class CodeIndex:
         tokens = FIRST + offsets[None, :] + codes.astype(np.int64)
         return cls(codes, sizes, offsets, keys, item_of_leaf, tokens)
 
+    def restricted_to(self, items: np.ndarray) -> CodeIndex:
+        """The same codebooks with only the tuples of `items` valid: a search over it returns these
+        items (by their index in the full catalog) and nothing else. Histories are still written
+        with every item's tokens."""
+        items = np.asarray(items, dtype=np.int64)
+        assert items.ndim == 1 and len(items) and len(np.unique(items)) == len(items)
+        part = CodeIndex.build(self.codes[items], self.sizes)
+        return CodeIndex(
+            self.codes, self.sizes, self.offsets, part.keys, items[part.item_of_leaf], self.tokens
+        )
+
     def history_tokens(self, batch: HistoryBatch, max_len: int) -> np.ndarray:
         """[B, max_len * L] int64, right-aligned, 0 = padding: the codes of the last `max_len` items."""
         width = self.length
@@ -318,16 +329,35 @@ class SemanticIDModel(Recommender):
         feed = {"memory": memory, "src": src, "prefix": prefix}
         return self._sessions()[1].run(["logits"], feed)[0]
 
-    def generate(self, batch: HistoryBatch, beam: int | None = None) -> tuple[np.ndarray, np.ndarray]:
-        """Items and log-probabilities of the beam for every history; an empty history gets none."""
+    def generate(
+        self, batch: HistoryBatch, beam: int | None = None, among: np.ndarray | None = None
+    ) -> tuple[np.ndarray, np.ndarray]:
+        """Items and log-probabilities of the beam for every history; an empty history gets none.
+        With `among`, the search may only write the tuples of those items."""
         assert self.index is not None, "model is not loaded"
-        return generate(self.encode, self.decode, self.index, batch, self.params, beam)
+        search = None if among is None else self.index.restricted_to(among)
+        return generate(self.encode, self.decode, self.index, batch, self.params, beam, search=search)
 
     def score(self, batch: HistoryBatch) -> np.ndarray:
         items, scores = self.generate(batch)
         out = scores_from_beams(items, scores, self.n_items)
         empty = np.fromiter((len(x) == 0 for x in batch.items), dtype=bool, count=len(batch))
         out[empty] = 0.0  # no history: no signal, like the other sequence models
+        return out
+
+    def score_among(self, batch: HistoryBatch, items: np.ndarray) -> np.ndarray:
+        """A beam search among `items` only: the model's own order of a part of the catalog (new
+        items, one department). `score` cannot give it, because the unrestricted beams may hold
+        none of these items. Columns follow `items`; what the beam did not reach is minus infinity."""
+        items = np.asarray(items, dtype=np.int64)
+        found, scores = self.generate(batch, among=items)
+        column = np.full(self.n_items, -1, dtype=np.int64)
+        column[items] = np.arange(len(items))
+        out = np.full((len(batch), len(items)), -np.inf, dtype=np.float32)
+        rows, cols = np.nonzero(found >= 0)
+        out[rows, column[found[rows, cols]]] = scores[rows, cols]
+        empty = np.fromiter((len(x) == 0 for x in batch.items), dtype=bool, count=len(batch))
+        out[empty] = 0.0
         return out
 
     def _save(self, path: Path) -> None:
@@ -352,10 +382,12 @@ def generate(
     params: dict[str, Any],
     beam: int | None = None,
     rows_per_call: int = 2048,
+    search: CodeIndex | None = None,
 ) -> tuple[np.ndarray, np.ndarray]:
     """Beam search for a batch of histories, `rows_per_call` beams (users times beam width) at a
     time so the decoder's output stays small. Shared by the served model and by training-time
-    validation, which passes the PyTorch model's encode and decode."""
+    validation, which passes the PyTorch model's encode and decode. `search` is the index whose
+    tuples may be written (`CodeIndex.restricted_to`); histories always use `index`."""
     width = int(beam or params.get("beam", 100))
     src = index.history_tokens(batch, int(params["max_len"]))
     has_history = np.flatnonzero((src != PAD).any(axis=1))
@@ -364,5 +396,5 @@ def generate(
     step = max(1, rows_per_call // width)
     for start in range(0, len(has_history), step):
         rows = has_history[start : start + step]
-        items[rows], scores[rows] = beam_search(encode, decode, index, src[rows], width)
+        items[rows], scores[rows] = beam_search(encode, decode, search or index, src[rows], width)
     return items, scores

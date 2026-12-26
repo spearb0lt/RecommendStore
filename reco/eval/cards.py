@@ -101,6 +101,13 @@ NOTES: dict[str, tuple[str, str]] = {
         "In-batch negatives need the logQ correction to avoid punishing popular items; the "
         "temperature matters a lot.",
     ),
+    "semantic_ids": (
+        "Generative retrieval: a retriever that writes the next item's content codes, so an item "
+        "nobody has bought can still be generated.",
+        "Returns only the 100 items its beam search reached, so most of the catalog has no score; a "
+        "search costs tens of milliseconds on a CPU against one for the other sequence models; one "
+        "trial stopped on its time budget, so the row is a lower bound for a longer run.",
+    ),
     "text_emb": (
         "Content-only similarity: works for items with no interactions at all.",
         "Uses no behaviour, so it finds look-alikes, not what people actually buy next.",
@@ -133,6 +140,7 @@ SERVING = {
     "autoencoder": "One ONNX Runtime forward pass on CPU.",
     "two-tower": "One ONNX Runtime forward pass on CPU, then a matrix product.",
     "ranker": "The retrievers' lists, then one LightGBM prediction over a few hundred rows.",
+    "generative": "One ONNX Runtime encoder pass and four decoder passes of a beam search on CPU.",
 }
 
 _SHOWN = (

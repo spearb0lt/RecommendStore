@@ -70,7 +70,59 @@ for most datasets; the model here is small enough for the laptop's 4 GB.
 
 ## 4. Results
 
-**None yet.** The model has passed its tests on a small synthetic dataset and has not been trained on
-the store's data. The run is `reco train run --models hstu --trials 1 --max-minutes 60`, the same
-budget SASRec had; this section is replaced by its validation and test rows next to SASRec's when
-it has finished.
+Run on 2026-12-26 on the laptop GPU: `reco train run --models hstu --trials 1 --max-minutes 60`,
+the command and budget SASRec had. Both models: one trial at the same settings (width 96, 2 layers,
+2 heads, 50 items, dropout 0.2, learning rate 0.001, full cross-entropy over the catalog), stopped
+on the validation period, refitted on train plus validation, scored once on the test period
+through the exported ONNX model. 50,000 users per period, the same users for both; brackets are 95%
+bootstrap intervals.
+
+| | `hstu` | `sasrec` |
+|---|---|---|
+| Validation NDCG@10 | 0.0133 [0.0127, 0.0140] | 0.0131 [0.0124, 0.0137] |
+| Validation Recall@10 | 0.0208 [0.0199, 0.0218] | 0.0210 [0.0200, 0.0222] |
+| Test NDCG@10 | 0.0124 [0.0118, 0.0131] | 0.0127 [0.0121, 0.0133] |
+| Test Recall@10 | 0.0196 [0.0186, 0.0207] | 0.0207 [0.0197, 0.0218] |
+| Test Recall@50 | 0.0579 [0.0564, 0.0598] | 0.0596 [0.0579, 0.0613] |
+| Test Coverage@10 | 0.167 | 0.176 |
+| Test Diversity@10 | 0.632 | 0.639 |
+| Epochs chosen on validation | 4 (of 7 run) | 6 (of 9 run) |
+| Seconds per training epoch, refit | 244 to 249 | 227 to 232 |
+| Parameters in one layer | 46,994 | 74,784 |
+| Exported model against PyTorch, largest difference | 9.5e-6 | 9.5e-6 |
+
+- **The two are not separated.** HSTU is ahead by 0.0002 on validation and behind by 0.0003 on
+  test, and every pair of intervals overlaps almost entirely. At this size, on this dataset, the
+  layer makes no measurable difference to accuracy.
+- **It gets there with less.** An HSTU layer has 37% fewer parameters than the SASRec layer it
+  replaces (no feed-forward sub-layer), and its best validation score came after 4 epochs where
+  SASRec's came after 6. On the 15,000 tuning users its validation score was ahead of SASRec's
+  after each of the first four epochs (0.0110, 0.0129, 0.0129, 0.0134 against 0.0105, 0.0119,
+  0.0124, 0.0128), by amounts that are each inside the noise of 15,000 users. One seed each, so
+  the earlier peak is an observation, not a result.
+- **It is not faster per epoch here.** 244 to 249 seconds an epoch against 227 to 232. The two were
+  trained on different days with different other jobs on the machine, so the 7% is not a
+  measurement of the layers; it does say that dropping the feed-forward sub-layer bought no speed
+  that shows at this size, where the cross-entropy over 48,000 items dominates a step.
+- **Cold start is the same story.** For shoppers who first appear in the test period, NDCG@10
+  after 1, 2, 3 and 5 events is 0.0172, 0.0205, 0.0234 and 0.0310, against SASRec's 0.0164, 0.0213,
+  0.0239 and 0.0309 (7,540 users). On items first seen in the test period both sit at the random
+  level: an item is a row of the embedding table, and a row no purchase has touched says nothing.
+- The paper reports HSTU ahead of SASRec at equal configuration on three public datasets (for
+  example NDCG@10 0.1720 against 0.1603 on MovieLens-1M, its Table 4). The authors' public
+  configuration for that dataset uses histories of up to 200 items, a cosine output with a
+  temperature, sampled softmax and about 100 epochs. This run neither contradicts nor reproduces
+  that: the setting differs in each of those respects, and the histories here have a median of 7
+  items.
+
+## 5. Limits
+
+- One trial and one seed for each model, so "not separated" is the whole finding.
+- No time-aware bias. The dataset has timestamps, but a history in this project is a list of
+  items; giving every model the times as well is a change to the serving interface that was not
+  made for one model.
+- The larger configuration of the paper (four times the layers, twice the heads) was not run. It
+  fits the notebook (`hstu` with `n_layers` 8 and `n_heads` 4 in
+  `notebooks/05_train_neural_models.ipynb`) and has not been timed.
+- `hstu` is not one of the learned ranker's sources, so it changes nothing the store serves by
+  default. It is a policy of its own in the Lab.

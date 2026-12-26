@@ -3,7 +3,8 @@
 How RecommendStore is put together: what runs where, what each part is responsible for, the rules
 the code holds to, and why the main decisions were made. `PLAN.md` is the design this was built
 from; `PROGRESS.md` is the dated record of what was built and measured. Parts that are still being
-built are marked **in progress** here and tracked there.
+built are marked **in progress** here and tracked there. What the measurements say is summarised in
+[report.md](report.md).
 
 ## 1. The shape of the system
 
@@ -84,7 +85,7 @@ anchor's price, with a demo discount that is labelled as such.
 | Package | Responsibility |
 |---|---|
 | `data` | Streams Amazon Reviews 2023 (eight departments), filters to the catalog, builds the processed tables and the global temporal split; loaders for the benchmark datasets; the data card and audit. |
-| `models` | Serving-side scorers, all behind one `Recommender` interface with one `score()`: popularity baselines, co-purchase, ItemKNN, RP3beta, EASE, ALS, the complement model, and NumPy / ONNX Runtime wrappers for the trained neural models (two-tower, BPR, GRU4Rec, SASRec, Mult-VAE, LightGCN), and generative retrieval over semantic IDs: the code table and the beam search (`docs/semantic-ids.md`). |
+| `models` | Serving-side scorers, all behind one `Recommender` interface with one `score()`: popularity baselines, co-purchase, ItemKNN, RP3beta, EASE, ALS, the complement model, and NumPy / ONNX Runtime wrappers for the trained neural models (two-tower, BPR, GRU4Rec, SASRec, HSTU, Mult-VAE, LightGCN), and generative retrieval over semantic IDs: the code table and the beam search (`docs/semantic-ids.md`). |
 | `train` | PyTorch training for the neural models, text and image embeddings, ONNX export with a parity check. Imported lazily; never on the serving path. |
 | `rank` | Candidate generation and features for the learned ranker, LightGBM LambdaMART training. The multi-task ranker (click, cart, purchase heads; trained on a real benchmark table and on simulated logs, `docs/multitask-ranker.md`). |
 | `rerank` | Diversity re-rankers (MMR, DPP, calibration, exposure cap) and rule-based ones (reward presets, price and availability rules). |

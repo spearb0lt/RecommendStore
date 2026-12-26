@@ -75,6 +75,74 @@ def test_new_items_need_content_and_everything_else_sits_at_random(tiny_ds):
     assert content["recall@50"] >= content["recall@10"]
 
 
+def test_a_model_that_searches_is_searched_among_the_new_items(tiny_ds):
+    from reco.models.base import Recommender
+
+    new = np.arange(0, tiny_ds.n_items, 5)
+    keep = ~(np.isin(tiny_ds.item, new) & (tiny_ds.split < TEST))
+    ds = dataclasses.replace(
+        tiny_ds,
+        **{f: getattr(tiny_ds, f)[keep] for f in ("user", "item", "ts", "rating", "split", "basket")},
+    )
+    content = _fit(ds, "category_affinity")
+    old_items = np.setdiff1d(np.arange(ds.n_items), new)
+
+    class Searcher(Recommender):
+        """Its list over the whole catalog holds old items only; asked for a part, it knows more."""
+
+        calls = 0
+
+        def fit(self, ds, upto=0):
+            return self
+
+        def score(self, batch):
+            out = np.full((len(batch), ds.n_items), -np.inf, dtype=np.float32)
+            out[:, old_items[:60]] = 1.0
+            return out
+
+        def score_among(self, batch, items):
+            Searcher.calls += 1
+            assert (np.asarray(items) == new).all()
+            return content.score(batch)[:, items]
+
+        def _save(self, path): ...
+
+        def _load(self, path): ...
+
+    class Lister(Searcher):
+        score_among = Recommender.score_among
+
+    model = Searcher()
+    model.n_items = ds.n_items
+    found = coldstart.new_item_recall(model, ds, max_users=None)
+    reference = coldstart.new_item_recall(content, ds, max_users=None)
+    assert Searcher.calls > 0 and found["searched_among_new_items"] is True
+    assert found["recall@10"] == reference["recall@10"] > 2 * found["random_recall@10"]
+    key = next(k for k in found if k.startswith("share_of_top@"))
+    assert found[key] == 0.0 and reference[key] > 0.0, "it never lists a new item; the content model does"
+    assert found["share_of_catalog"] == len(new) / ds.n_items
+    assert reference["searched_among_new_items"] is False
+
+    class Sparse(Lister):
+        """Scores ten old items and leaves everything else at zero, as a neighbour model does."""
+
+        def score(self, batch):
+            out = np.zeros((len(batch), ds.n_items), dtype=np.float32)
+            out[:, old_items[:10]] = 1.0
+            return out
+
+    sparse = Sparse()
+    sparse.n_items = ds.n_items
+    filled = coldstart.new_item_recall(sparse, ds, max_users=None)
+    assert filled[key] == 0.0, "the unscored items that fill a list of 50 are not listed"
+
+    plain = Lister()
+    plain.n_items = ds.n_items
+    blind = coldstart.new_item_recall(plain, ds, max_users=None)
+    assert blind["searched_among_new_items"] is False and blind[key] == 0.0
+    assert blind["recall@10"] < 2 * blind["random_recall@10"]  # every new item unscored: random order
+
+
 def test_random_tie_break_does_not_favour_low_item_indices():
     scores = np.zeros((200, 30), dtype=np.float32)
     scores[:, 7] = 1.0

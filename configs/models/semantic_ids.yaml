@@ -1,0 +1,23 @@
+model: semantic_ids
+params:
+  levels: 3
+  codebook: 256
+  kmeans_iters: 25
+  d: 128
+  n_heads: 4
+  enc_layers: 4
+  dec_layers: 4
+  ff_mult: 4
+  dropout: 0.1
+  max_len: 20
+  beam: 100
+  val_beam: 30
+  lr: 0.001
+  weight_decay: 0.01
+  batch_size: 512
+  epoch_examples: 2000000
+  epochs: 7
+selected_by: ndcg@10 on validation
+validation_score: 0.007274273429028802
+trials: 1
+dataset_version: 41a308703b3f

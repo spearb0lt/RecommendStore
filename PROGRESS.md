@@ -6,29 +6,21 @@ what was measured, where the build deviated from the plan, and what is still ope
 ## Resume here
 
 Kept current so that a new session can continue without re-reading everything. Last update:
-2026-12-26, about 07:40 local.
+2026-12-26, about 09:10 local. **`PICKUP.md` in the project root is the detailed handover** (work in
+flight, uncommitted files, exact commands); this section is the summary.
 
-Running in the background when this was written (a new session must check, they may have died):
+Both Stage 11 training runs finished on 2026-12-26: the semantic-ID retriever at 08:08
+(`artifacts/logs/semantic-ids.log`, exit 0) and HSTU at 08:25 (`artifacts/logs/hstu.log`, exit 0).
+Both models are saved under `artifacts/models/` and serve as Lab policies (checked in a browser on
+`/lab/compare` at 08:41).
 
-| Job | How to check | If it died |
-|---|---|---|
-| Semantic-ID retriever (Stage 11), first training run on the GPU: `reco train run --models semantic_ids --trials 1 --max-minutes 60` | `artifacts/logs/semantic-ids.log` ends with `SEMANTIC_DONE` and `exit 0`; `artifacts/models/semantic_ids/` exists | run the same command again alone (about 4.5 hours: training, a 93-minute validation evaluation by beam search on the CPU, a 58-minute refit, and the test evaluation). The model in `artifacts/models_train/semantic_ids` (training period only) survives a failure |
-| HSTU (Stage 11) on the GPU, started 07:33: `reco train run --models hstu --trials 1 --max-minutes 60` | `artifacts/logs/hstu.log` ends with `HSTU_DONE` and `exit 0`; `artifacts/models/hstu/` exists | run the same command again, alone on the GPU (`uv run --no-sync python -m reco train run --models hstu --trials 1 --max-minutes 60`; about 1.5 hours) |
+HSTU is finished, written up (`docs/hstu.md`, note under Stage 11) and ticked.
 
-State of the semantic-ID run at 07:40: validation row on 50,000 users NDCG@10 0.0077, Recall@10
-0.0126 (SASRec 0.0131); the refit on TRAIN+VAL finished at 06:27 and the test evaluation is
-running with the first decoder (about 90 minutes of CPU beam search, silent in the log). When it
-has finished: `uv run --no-sync python -m reco train upgrade-semantic` (converts the saved decoder,
-4.5 times faster, backup in `artifacts/models/_replaced/`), then
-`reco eval cold-start --models semantic_ids --resume` for the new-item recall, then finish section
-4 of `docs/semantic-ids.md` and section 12 of `docs/report.md` (both say what is still missing),
-regenerate the leaderboard and cards, put the measured time in `notebooks/README.md`, check the
-policy in the Lab, commit `configs/models/semantic_ids.yaml`, tick the PLAN item.
-
-HSTU: code, tests, Lab policy and `docs/hstu.md` are committed (`febc6fc`). When the run has
-finished: section 4 of `docs/hstu.md` (validation and test rows next to SASRec's, both one trial
-at the same sizes), a line in `docs/report.md` sections 4 and 17, cards and leaderboard, commit
-`configs/models/hstu.yaml`, a dated note under Stage 11, tick the PLAN item.
+Semantic IDs: trained, evaluated, decoder converted (`reco train upgrade-semantic`), measured
+through the engine. Left: the cold-start rerun that searches among new items
+(`artifacts/logs/coldstart-all-2.log`, then the recomputation described in `PICKUP.md` section 5),
+the new-item block of `docs/semantic-ids.md`, section 12 of `docs/report.md`, the dated note and
+the PLAN tick.
 
 Constrained policy learning (Stage 11) is finished, written up and ticked (note under Stage 11).
 The technical report is `docs/report.md`; its PLAN line is ticked when the semantic-ID and HSTU
@@ -106,8 +98,8 @@ Next steps, in order:
 6. Serving image: built, checked and measured locally (`docs/deploy.md`). What is left needs the
    owner's accounts ("Needs the user" item 21).
 7. Stage 11 (done: learned position-bias model, off-policy evaluation at catalog scale,
-   constrained policy learning; running: the semantic-ID retriever and HSTU, both described
-   above; written and waiting for those two rows: the technical report), Stage 12,
+   constrained policy learning, HSTU; being written up: the semantic-ID retriever; the technical
+   report is ticked with it), Stage 12,
    and the leftovers listed as "Open" under each stage (RecTools cross-check,
    image embeddings, Lighthouse on a quiet machine, deployment, the scheduled refresh job, which
    needs a live deployment).
@@ -1262,6 +1254,38 @@ items 13 and 14.
 (local profile only; the Lab lists it as "Not loaded on this deployment" until the model is saved)
 are in. The first training run was still going when this was written; results go to
 `docs/semantic-ids.md` section 4 and here. Not ticked.
+
+**HSTU layers in the sequence-model harness (2026-12-26, real data).** `reco/train/sequential.py`
+has the HSTU block of Zhai et al. (ICML 2024, arXiv 2402.17152 v3, equations 1 to 3, read from the
+PDF that day): pointwise SiLU attention with a learned bias per relative distance, no softmax, no
+feed-forward sub-layer, the output gated by the input. Written from the equations and a
+plain-words description of the authors' code (Apache 2.0); nothing was copied. It takes SASRec's
+inputs, loss and export path, so the comparison isolates the layer. Model `hstu`, policy `hstu` in
+the Lab (local profile), notebook 05, `docs/hstu.md`.
+
+- Tests: the layer against the three equations written as explicit loops (weights that do not sum
+  to one, some negative); causal and blind to padding; training, export and reload for both losses.
+- Run: `reco train run --models hstu --trials 1 --max-minutes 60`, 52 minutes on the laptop GPU.
+  The trial stopped early after 7 epochs (best after 4), refit of 4 epochs at 244 to 249 s each.
+
+  | | `hstu` | `sasrec` |
+  |---|---|---|
+  | Validation NDCG@10 | 0.0133 [0.0127, 0.0140] | 0.0131 [0.0124, 0.0137] |
+  | Test NDCG@10 | 0.0124 [0.0118, 0.0131] | 0.0127 [0.0121, 0.0133] |
+  | Test Recall@10 | 0.0196 | 0.0207 |
+  | Test Coverage@10 | 0.167 | 0.176 |
+  | Parameters in one layer | 46,994 | 74,784 |
+
+  Not separated: every pair of intervals overlaps. The layer has 37% fewer parameters and peaked
+  two epochs earlier (one seed each). The exported model differs from PyTorch by 9.5e-6.
+- New shoppers (NDCG@10 after 1, 2, 3, 5 events): 0.0172, 0.0205, 0.0234, 0.0310, level with
+  SASRec's 0.0164, 0.0213, 0.0239, 0.0309. New items: at the random level, like every model that
+  knows an item only by its interactions.
+- Deviations from the plan line ("on Colab; the repository asks for a 24 GB GPU"): the layer was
+  trained at SASRec's size on the laptop, not at the paper's scale on Colab. No time-aware bias and
+  no action tokens: a history here is a list of items. The larger configuration fits notebook 05
+  and has not been run. Ticked with that scope written into the line.
+- Open: one trial and one seed; `hstu` is not a source of the learned ranker.
 
 **A learned position-bias model (2026-12-26, simulated data).** The swap intervention of Stage 9
 measures the examination curve by moving tiles. This fits the same click model to the impressions

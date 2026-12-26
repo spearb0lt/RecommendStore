@@ -134,6 +134,56 @@ def test_a_wide_beam_is_the_exhaustive_ranking_and_a_narrow_one_returns_real_ite
     assert (wide[:, :n] == items).all()
 
 
+def test_a_search_among_some_items_is_the_exhaustive_ranking_of_those_items():
+    index = _index()
+    encode, decode = _fake_model(index)
+    batch = HistoryBatch(items=[np.array([3, 7]), np.array([11]), np.array([5, 5, 9, 2])])
+    src = index.history_tokens(batch, max_len=3)
+    truth = _exhaustive(encode, decode, index, src)
+    n = len(index.codes)
+    among = np.random.default_rng(3).permutation(n)[: n // 3]  # not sorted, on purpose
+
+    part = index.restricted_to(among)
+    assert (part.history_tokens(batch, max_len=3) == src).all(), "histories still use every item"
+    items, scores = S.beam_search(encode, decode, part, src, beam=len(among))
+    assert (np.sort(items, axis=1) == np.sort(among)).all(), "these items and nothing else"
+    # the probabilities are the model's own, not rescaled to the part
+    assert np.allclose(scores, np.take_along_axis(truth, items, axis=1), atol=1e-4)
+    assert (items[:, 0] == among[truth[:, among].argmax(axis=1)]).all()
+    # the best of the part is found even where the unrestricted beam would not hold it
+    narrow, _ = S.beam_search(encode, decode, index, src, beam=3)
+    top3, _ = S.beam_search(encode, decode, part, src, beam=3)
+    assert np.isin(top3, among).all() and not np.isin(narrow, among).all()
+
+
+def test_the_model_scores_a_part_of_the_catalog_by_searching_it():
+    index = _index()
+    encode, decode = _fake_model(index)
+    n = len(index.codes)
+    model = S.SemanticIDModel(max_len=3, beam=4)
+    model.index, model.n_items = index, n
+    model.encode, model.decode = encode, decode  # in place of the two ONNX sessions
+    batch = HistoryBatch(items=[np.array([3, 7]), np.array([], dtype=np.int32), np.array([5, 9, 2])])
+    truth = _exhaustive(encode, decode, index, index.history_tokens(batch, max_len=3))
+    among = np.random.default_rng(4).permutation(n)[: n // 2]
+
+    part = model.score_among(batch, among)
+    assert part.shape == (3, len(among)) and part.dtype == np.float32
+    assert (part[1] == 0.0).all(), "no history, no signal"
+    for row in (0, 2):
+        reached = np.flatnonzero(np.isfinite(part[row]))
+        assert len(reached) == 4, "the beam width, all of it spent on the part"
+        assert np.allclose(part[row, reached], truth[row, among[reached]], atol=1e-4)
+    # a beam as wide as the part is its exact order
+    items, _ = model.generate(batch, beam=len(among), among=among)
+    for row in (0, 2):
+        assert items[row].tolist() == among[np.argsort(-truth[row, among], kind="stable")].tolist()
+    assert (items[1] == -1).all()
+    # the plain score is the same search over everything, cut to the same columns
+    whole = model.score(batch)[:, among]
+    assert np.isfinite(whole[[0, 2]]).sum() < np.isfinite(part[[0, 2]]).sum()
+
+
 def test_generate_skips_empty_histories_and_scores_only_what_the_beam_reached():
     index = _index()
     encode, decode = _fake_model(index)
