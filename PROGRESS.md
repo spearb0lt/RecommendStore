@@ -6,7 +6,7 @@ what was measured, where the build deviated from the plan, and what is still ope
 ## Resume here
 
 Kept current so that a new session can continue without re-reading everything. Last update:
-2027-01-01, 15:37 local. **`PICKUP.md` in the project root is the detailed handover** (work in
+2027-01-01, 16:06 local. **`PICKUP.md` in the project root is the detailed handover** (work in
 flight, uncommitted files, exact commands); this section is the summary.
 
 Both Stage 11 training runs finished on 2026-12-26: the semantic-ID retriever at 08:08
@@ -29,7 +29,8 @@ done** (13:24 to 14:00 on the CPU; note under Stage 4, ticked). **The review tex
 departments has been streaming since 14:15** (`artifacts/logs/reviews.log`; five departments done
 at 15:37). Also finished on 2027-01-01 and committed: the RecTools cross-check on real data (Stage
 2), the recorded tour and the screen-reader structure test (Stage 12), and the similar-items rail
-with description and photo neighbours (Stage 4, commit `9d06e84`). `PICKUP.md` section 6 has the
+with description and photo neighbours (Stage 4, commit `9d06e84`), and a rail-fill rule for
+promotions with two engine fixes for the similar rail (Stage 4, commit `91bd74f`). `PICKUP.md` section 6 has the
 order of what comes next.
 
 Constrained policy learning (Stage 11) is finished, written up and ticked (note under Stage 11).

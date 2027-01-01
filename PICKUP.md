@@ -2,7 +2,7 @@
 
 Written for a new session (any model) that has none of the previous conversation. Read this file
 top to bottom, then `CLAUDE.md` (rules, commands, machine limits), then the "Resume here" section
-of `PROGRESS.md`. `PLAN.md` section 16 is the checklist. Last update: 2027-01-01, 15:37 local. The owner stopped the session on 2026-12-26 at 10:00 ("stop
+of `PROGRESS.md`. `PLAN.md` section 16 is the checklist. Last update: 2027-01-01, 16:06 local. The owner stopped the session on 2026-12-26 at 10:00 ("stop
 now store everything") and started it again on 2027-01-01 ("continue ... keep the auto resume
 script and everything from the past session and run").
 
@@ -79,12 +79,20 @@ that created it. A new session creates it again (tool `CronCreate`, loaded throu
   product page of a department other than games, update `docs/data-card.md` (`reco data card` if
   it has the review counts), "Needs the user" item 12 in `PROGRESS.md` (the review half is then
   no longer owed), the Stage 1 note and the `PLAN.md` Stage 1 line about review text.
-- At 15:37 the review job had finished games, office, toys, phones and sports (9.5 GB of
-  27.3 GB in 82 minutes; three departments to go). The GRU4Rec check had scored both parameter
+- At 16:05 the review job had finished games, office, toys, phones, sports and beauty (12.5 GB
+  of 27.3 GB in 110 minutes; two departments to go). The GRU4Rec check had scored both parameter
   files on validation (`retailrocket_bprmax_shared_best` NDCG@10 0.0107, recall@10 0.0169;
   `rees46_xe_shared_best` 0.0097 and 0.0156, finished 15:10:53), chosen the first, and was
-  refitting it on training + validation: 10 epochs, the first two took 786 s and 547 s. Then the
+  refitting it on training + validation: 5 of 10 epochs done, 546 to 786 s each. Then the
   test period and the comparison, into `artifacts/eval/checks/gru4rec_official.json`.
+- Finished 2027-01-01, 16:05 (commit `91bd74f`; note "What counting the rails found, and a rule
+  for promotions" under Stage 4 in `PROGRESS.md`; `docs/mlops.md` section 1): a promotion now
+  also compares how often the challenger policy and the champion fill the surface
+  (`reco ops measure-fill`, stored under `artifacts/ops/gate/fill/`, which is git-ignored: a
+  clean machine measures again, and until then the rule is "not checked"). Two engine fixes for
+  the similar rail came out of it (tiny categories widen to the department; untouched products of
+  the type reach a short pool). The local serving image `recommendstore-api:local` was built
+  before these engine changes; rebuild it before measuring or deploying it (5 GB free needed).
 - Finished 2027-01-01, 15:36 (commit `9d06e84`; note "The similar-items rail" under Stage 4 in
   `PROGRESS.md`; report section 5): the product page's "Similar items" default is now
   `similar_blend` (interaction, description and photo neighbours merged), measured with the new
@@ -167,10 +175,10 @@ Motion package), `components/layout/photo-host-hint.tsx`, and `npm test`.
    needs the owner's click). Done 2027-01-01: Stage 4 image-embedding neighbours and the Stage 2
    RecTools cross-check.
 4a. **Running** (started 14:15 on 2027-01-01): the review text of all departments, see section 4.
-4b. Candidates while the two jobs run (CPU only, nothing heavy): the home and wishlist rails that
-   still default to `similar` have not been measured (`reco eval similar` reads one surface; the
-   task would need its own definition for a rail seeded by the last viewed item); the promotion
-   gate does not see a rail's fill (`docs/mlops.md`, section 2, "Shipped state").
+4b. Done 2027-01-01, 16:05: the promotion check sees a rail's fill, and the other rails that
+   default to `similar` are counted (only "Cheaper alternatives" is short often, 23.2%; it is the
+   owner's item 23). Not done: an accuracy measure for the rails seeded by a wishlist or the last
+   viewed product (`reco eval similar` defines its task for the product page only).
 5. Stage 12, what is left: the clean-clone run of the full pipeline on a second machine or
    Colab. The recorder and preview exist (publishing the video is the owner's, item 26); the
    accessibility tree is tested (a session with a screen reader is the owner's, item 27); the
