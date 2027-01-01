@@ -49,7 +49,10 @@ What the measurements say, in order of how much weight they carry:
    nothing wider.
 6. **Most of what reinforcement learning was expected to buy did not appear (simulated).** One
    result is clear and robust (a Top-K policy gradient for slates). The reward presets did not do
-   what their names say, and no preset beat the same model trained with no reward at all.
+   what their names say, and no preset beat the same model trained with no reward at all. (The
+   preset numbers are unconfirmed since 2027-01-01: a trainer fault, found that day, had switched
+   dropout off in the reward-trained fits and not in the model they are compared with; the studies
+   are owed again.)
 7. **An evaluator fitted on the log overstates what a constrained policy delivers (simulated).**
    A policy learned from logs alone to meet two exposure floors missed one of them by about six
    points while the log said both were met. One measured correction closed the gap, and meeting
@@ -104,8 +107,12 @@ are on items with no training interaction at all.
 **Is order informative?** Tested on the validation period before any sequence model was trained:
 predicting the next item from the previous one has a hit rate of 1.66%, against 0.99% from a random
 earlier item (a relative change of -40.0%, 95% interval -40.9% to -39.1%). Removing direction does
-not hurt, so the signal is recency and not the direction of a transition. The model-based version
-of this test has not been run.
+not hurt, so the signal is recency and not the direction of a transition. The test of Klenitskiy
+et al. (RecSys 2024) with the trained models says the same (100,000 validation users, the last 50
+items shuffled, five shuffles): no model is on the sequential side of the paper's lines. On the
+next item, HitRate@10 falls by 6.2% for SASRec, 9.5% for HSTU and 11.2% for GRU4Rec, with a
+Jaccard@10 of the two top-10 lists of 0.45 to 0.54; the largest loss, 16.2%, is that of EASE, a
+linear model whose only use of order is a tuned recency weight. The table is in the data card.
 
 **Photos.** All 48,000 items have a photo URL (the build rule requires one). In a live check of
 400 sampled items, 400 were available. Images are hot-linked, not copied.
@@ -198,9 +205,14 @@ What the table supports:
   no interactions and both are below the weakest collaborative model. The photo model is not a
   source of either ranker. 47,996 of the 48,000 photos could be fetched and embedded.
 
-`gru4rec` is this project's implementation trained with full cross-entropy. An adapter for the
-official implementation exists, but the comparison run was stopped for memory, so that row should
-not be quoted as GRU4Rec.
+`gru4rec` is this project's implementation trained with full cross-entropy. It was checked
+against the official implementation (`hidasib/GRU4Rec_PyTorch_Official`) on this dataset: the
+official code, with the better of two of its published parameter files chosen on validation,
+scores 0.0102 [0.0097, 0.0109] on the same 50,000 test users and the same evaluator, against
+0.0112 [0.0106, 0.0118]. The two are not separated, and the official model covers twice as much
+of the catalog (0.20 against 0.10 at ten). The official settings were tuned on other datasets
+and its tuning script was not run here, so this says the row is not a weak reimplementation; it
+does not say what a tuned official GRU4Rec would reach.
 
 All neural models are trained in PyTorch, exported to ONNX and scored by ONNX Runtime. Every
 training run asserts that the exported model matches PyTorch (relative tolerance 1e-4; the saved
@@ -551,6 +563,11 @@ paper; no offline-RL library was used. Nothing trained here is served.
 
 ### What did not
 
+The two entries on reward presets and the purchase reward below were measured with a fault in the
+trainer (found and fixed on 2027-01-01: the SQN and SAC fits ran without dropout, the supervised
+model they are compared with ran with it). They are kept as measured and are unconfirmed until the
+studies have run again; the other entries do not use that trainer.
+
 - **In one slot, no learned policy beats the hand-written category ranker** (0.095 against
   0.099).
 - **The reward presets did not do what their names say.** The revenue preset does not recommend
@@ -873,8 +890,8 @@ The first three were found by running the whole loop end to end, not by a test.
 - Real visitors. Every live mechanism (experiments, bandit, canary, monitors) is tested and has
   seen no real traffic.
 - Equal tuning budgets. The neural rows are lower bounds.
-- The comparison of GRU4Rec with the official implementation.
-- Full-catalog reinforcement-learning runs and the full RetailRocket benchmark (both need the GPU).
+- Full-catalog reinforcement-learning runs and the full RetailRocket benchmark (both need the GPU),
+  and the reward-preset studies again with the corrected trainer.
 - Review text beyond one department.
 - A Decision Transformer (a stretch goal). HSTU at the scale of its paper: the layer was trained
   at SASRec's size on the laptop only ([hstu.md](hstu.md)).

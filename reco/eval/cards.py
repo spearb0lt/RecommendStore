@@ -75,8 +75,10 @@ NOTES: dict[str, tuple[str, str]] = {
     ),
     "gru4rec": (
         "A recurrent next-item model; a retriever for 'next you might need'.",
-        "Trained here with full cross-entropy, not the BPR-max/TOP1 losses of the official code; see "
-        "the comparison notebook before quoting it as GRU4Rec.",
+        "Trained here with full cross-entropy on whole histories, not with the sampled losses and "
+        "session-parallel batches of the official code. Where the comparison with the official "
+        "implementation has been run (`reco train check-gru4rec`) its table is in this card; "
+        "without it, do not quote the row as GRU4Rec.",
     ),
     "sasrec": (
         "The main sequential retriever: next-item prediction with a causal Transformer.",

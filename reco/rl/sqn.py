@@ -149,14 +149,18 @@ def sqn_losses(
 
     `weight_actor=False` is SQN (L_s + L_q); `True` is SAC (stop_gradient(Q) * L_s + L_q).
     """
-    was_training = main.training
+    # Dropout is off for the target only. Both copies go back to the mode they came in: the copy
+    # that evaluates this batch is the one updated in another, and left in evaluation mode it would
+    # be trained without dropout from then on (a cuDNN GRU refuses the backward pass outright).
+    modes = [(net, net.training) for net in (main, other)]
     with torch.no_grad():
         main.eval()
         other.eval()
         a_star = main.qvalues(main.state(next_seq)).argmax(dim=1, keepdim=True)
         q_next = other.qvalues(other.state(next_seq)).gather(1, a_star).squeeze(1)
         target = reward + gamma * (1.0 - done) * q_next
-        main.train(was_training)
+    for net, was_training in modes:
+        net.train(was_training)
     s = main.state(seq)
     q_sa = main.qvalues(s).gather(1, item.unsqueeze(1)).squeeze(1)
     q_loss = 0.5 * (target - q_sa).pow(2).mean()

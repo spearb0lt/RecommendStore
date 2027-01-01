@@ -108,6 +108,7 @@ docker compose -f infra/compose/docker-compose.yml --profile core up -d
 uv run --no-sync python -m reco ops measure-profile --profile live   # memory and p95 of a profile's default set
 uv run --no-sync python -m reco ops measure-fill --surface pdp_similar   # rail fill of champion and challenger, read by `ops promote`
 uv run --no-sync python -m reco eval similar                         # a similar-products rail through the engine (test period; --surface)
+uv run --no-sync python -m reco eval seq-shuffle --max-users 100000  # do the train-only models use the order of a history (validation period)
 uv run --no-sync python -m reco stream worker | models | report      # lake writer, dbt build, Lab page
 uv run --no-sync python -m reco pipeline run refresh | events        # the Dagster jobs, in-process
 uv run --no-sync python -m reco ops registry status                  # champion / challenger aliases

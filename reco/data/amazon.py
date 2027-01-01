@@ -94,7 +94,9 @@ def _connect() -> duckdb.DuckDBPyConnection:
 # --------------------------------------------------------------------------------------
 
 
-def select_candidates(quota: int = 6000, oversample: float = 5.0, tail_frac: float = 0.3, seed: int = 7) -> None:
+def select_candidates(
+    quota: int = 6000, oversample: float = 5.0, tail_frac: float = 0.3, seed: int = 7
+) -> None:
     """Choose which items to look up in the metadata stream.
 
     The metadata rules reject roughly 55% to 75% of items (mostly for a missing price), so we
@@ -177,7 +179,10 @@ def _pick_images(images: Any) -> tuple[str | None, str | None, list[dict[str, st
         large = img.get("large")
         if not (isinstance(hires, str) and hires.startswith("http")):
             continue
-        entry = {"large": large if isinstance(large, str) and large.startswith("http") else hires, "hires": hires}
+        entry = {
+            "large": large if isinstance(large, str) and large.startswith("http") else hires,
+            "hires": hires,
+        }
         gallery.append(entry)
         if main is None and img.get("variant") == "MAIN":
             main = entry
@@ -269,7 +274,9 @@ def stream_meta(dept: Department, force: bool = False) -> dict[str, Any]:
         if now - last > 45:
             last = now
             pct = 100 * done / total if total else 0
-            _log(f"meta {dept.slug}: {done / 1e6:,.0f}/{total / 1e6:,.0f} MB ({pct:.0f}%), {done / 1e6 / (now - t0):.1f} MB/s")
+            _log(
+                f"meta {dept.slug}: {done / 1e6:,.0f}/{total / 1e6:,.0f} MB ({pct:.0f}%), {done / 1e6 / (now - t0):.1f} MB/s"
+            )
 
     reasons: Counter[str] = Counter()
     scanned = 0
@@ -313,7 +320,9 @@ def stream_meta(dept: Department, force: bool = False) -> dict[str, Any]:
         "finished_at": datetime.now(UTC).isoformat(timespec="seconds"),
     }
     stats_path.write_text(json.dumps(stats, indent=2))
-    _log(f"meta {dept.slug}: done, kept {reasons['ok']:,} of {len(seen):,} candidates in {stats['seconds']:.0f}s")
+    _log(
+        f"meta {dept.slug}: done, kept {reasons['ok']:,} of {len(seen):,} candidates in {stats['seconds']:.0f}s"
+    )
     return stats
 
 
@@ -335,20 +344,29 @@ def _stable_unit(key: str, seed: int) -> float:
     return int.from_bytes(digest[:8], "big") / 2**64
 
 
-def _choose_items(dept: Department, quota: int, tail_frac: float, seed: int, cand: dict[str, tuple[int, str, int]]):
+def _choose_items(
+    dept: Department, quota: int, tail_frac: float, seed: int, cand: dict[str, tuple[int, str, int]]
+):
     """Pick the final items for one department from the metadata survivors."""
     path = META_DIR / f"{dept.slug}.jsonl"
     rows = [orjson.loads(line) for line in path.read_bytes().splitlines() if line]
     for r in rows:
         r["n_ratings_5core"], r["segment"], r["pop_rank"] = cand[r["parent_asin"]]
     head = sorted((r for r in rows if r["segment"] == "head"), key=lambda r: r["pop_rank"])
-    tail = sorted((r for r in rows if r["segment"] == "tail"), key=lambda r: _stable_unit(r["parent_asin"], seed))
+    tail = sorted(
+        (r for r in rows if r["segment"] == "tail"), key=lambda r: _stable_unit(r["parent_asin"], seed)
+    )
     n_tail = min(len(tail), round(quota * tail_frac))
     n_head = min(len(head), quota - n_tail)
     if n_head + n_tail < quota:  # not enough of one kind: top up from the other
         n_tail = min(len(tail), quota - n_head)
     chosen = head[:n_head] + tail[:n_tail]
-    return chosen, {"survivors_head": len(head), "survivors_tail": len(tail), "kept_head": n_head, "kept_tail": n_tail}
+    return chosen, {
+        "survivors_head": len(head),
+        "survivors_tail": len(tail),
+        "kept_head": n_head,
+        "kept_tail": n_tail,
+    }
 
 
 def build(
@@ -439,7 +457,9 @@ def build(
         },
         schema_overrides={"item_idx": pl.Int32, "category_id": pl.Int32, "category_l1_id": pl.Int32},
     )
-    cats_df = pl.DataFrame(cat_rows, schema_overrides={"category_id": pl.Int32, "parent_id": pl.Int32, "level": pl.Int8})
+    cats_df = pl.DataFrame(
+        cat_rows, schema_overrides={"category_id": pl.Int32, "parent_id": pl.Int32, "level": pl.Int8}
+    )
 
     # ---- interactions --------------------------------------------------------------
     con.register("items_py", items_df.select("item_idx", "parent_asin", "dept").to_arrow())
@@ -523,7 +543,9 @@ def build(
         """
     )
 
-    con.execute(f"COPY inter TO '{(out / 'interactions.parquet').as_posix()}' (FORMAT PARQUET, COMPRESSION ZSTD)")
+    con.execute(
+        f"COPY inter TO '{(out / 'interactions.parquet').as_posix()}' (FORMAT PARQUET, COMPRESSION ZSTD)"
+    )
     con.execute(
         f"COPY (SELECT user_idx, user_id, n_interactions, n_depts, first_ts, last_ts FROM users ORDER BY user_idx) "
         f"TO '{(out / 'users.parquet').as_posix()}' (FORMAT PARQUET, COMPRESSION ZSTD)"
@@ -545,7 +567,9 @@ def build(
 
     n_users, n_inter = one("SELECT count(*) FROM users")[0], one("SELECT count(*) FROM inter")[0]
     per_split = dict(con.execute("SELECT split, count(*) FROM inter GROUP BY 1 ORDER BY 1").fetchall())
-    users_split = dict(con.execute("SELECT split, count(DISTINCT user_idx) FROM inter GROUP BY 1 ORDER BY 1").fetchall())
+    users_split = dict(
+        con.execute("SELECT split, count(DISTINCT user_idx) FROM inter GROUP BY 1 ORDER BY 1").fetchall()
+    )
     cross = con.execute("SELECT n_depts, count(*) FROM users GROUP BY 1 ORDER BY 1").fetchall()
     per_dept = con.execute(
         """
@@ -605,8 +629,16 @@ def build(
             "t_test_ms": t_test,
             "t_val": iso(t_val),
             "t_test": iso(t_test),
-            "interactions": {"train": per_split.get(0, 0), "val": per_split.get(1, 0), "test": per_split.get(2, 0)},
-            "users_active": {"train": users_split.get(0, 0), "val": users_split.get(1, 0), "test": users_split.get(2, 0)},
+            "interactions": {
+                "train": per_split.get(0, 0),
+                "val": per_split.get(1, 0),
+                "test": per_split.get(2, 0),
+            },
+            "users_active": {
+                "train": users_split.get(0, 0),
+                "val": users_split.get(1, 0),
+                "test": users_split.get(2, 0),
+            },
             "test_users_total": test_users_total,
             "test_users_with_history": test_users_with_history,
         },
@@ -616,7 +648,12 @@ def build(
         "catalog_selection": choose_stats,
         "items_with_no_training_interactions": cold_items,
         "items_with_no_interactions_at_all": never,
-        "interactions_per_user": {"median": user_len[0], "p90": user_len[1], "max": user_len[2], "mean": user_len[3]},
+        "interactions_per_user": {
+            "median": user_len[0],
+            "p90": user_len[1],
+            "max": user_len[2],
+            "mean": user_len[3],
+        },
         "baskets": {
             "total": sum(n for _, n in basket_sizes),
             "with_2plus_items": multi_baskets,
@@ -630,9 +667,13 @@ def build(
     manifest = {"files": {}}
     for name in ("items.parquet", "categories.parquet", "users.parquet", "interactions.parquet"):
         p = out / name
-        manifest["files"][name] = {"bytes": p.stat().st_size, "sha256": hashlib.sha256(p.read_bytes()).hexdigest()}
+        manifest["files"][name] = {
+            "bytes": p.stat().st_size,
+            "sha256": hashlib.sha256(p.read_bytes()).hexdigest(),
+        }
     manifest["sources"] = {
-        d.slug: {"ratings": ratings_5core_url(d.amazon_category), "meta": meta_url(d.amazon_category)} for d in DEPARTMENTS
+        d.slug: {"ratings": ratings_5core_url(d.amazon_category), "meta": meta_url(d.amazon_category)}
+        for d in DEPARTMENTS
     }
     manifest["meta_stream"] = {
         d.slug: json.loads((META_DIR / f"{d.slug}.stats.json").read_text()) for d in DEPARTMENTS

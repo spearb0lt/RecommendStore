@@ -349,9 +349,7 @@ def dress_for_demo(items, cats):
         pl.Series("path", [" > ".join(path(int(c))) for c in cats["category_id"]]),
     )
     ids = items["item_idx"].to_list()
-    charts = [
-        demo_histogram(a, n) for a, n in zip(items["rating_avg"], items["rating_count"], strict=True)
-    ]
+    charts = [demo_histogram(a, n) for a, n in zip(items["rating_avg"], items["rating_count"], strict=True)]
     nouns = [demo_noun(i, int(g) - 10) for i, g in zip(ids, items["category_l1_id"], strict=True)]
     pictures = [placeholder_image(noun, i // 2) for i, noun in zip(ids, nouns, strict=True)]
     titles = [
@@ -369,7 +367,10 @@ def dress_for_demo(items, cats):
         # anchor a bundle with its own companion.
         pl.Series("price", [demo_price(i) for i in ids]),
         # Star counts that agree with the average printed above them.
-        *[pl.Series(f"r{star}", [c[star - 1] for c in charts], dtype=items[f"r{star}"].dtype) for star in range(1, 6)],
+        *[
+            pl.Series(f"r{star}", [c[star - 1] for c in charts], dtype=items[f"r{star}"].dtype)
+            for star in range(1, 6)
+        ],
         pl.Series(
             "description",
             [

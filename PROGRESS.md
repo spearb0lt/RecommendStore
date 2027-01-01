@@ -6,7 +6,7 @@ what was measured, where the build deviated from the plan, and what is still ope
 ## Resume here
 
 Kept current so that a new session can continue without re-reading everything. Last update:
-2027-01-01, 16:37 local. **`PICKUP.md` in the project root is the detailed handover** (work in
+2027-01-01, 17:04 local. **`PICKUP.md` in the project root is the detailed handover** (work in
 flight, uncommitted files, exact commands); this section is the summary.
 
 Both Stage 11 training runs finished on 2026-12-26: the semantic-ID retriever at 08:08
@@ -22,9 +22,12 @@ The technical report (`docs/report.md`) has both models and is ticked. No job is
 The owner stopped the session on 2026-12-26 at about 10:00 and started it again on 2027-01-01 at
 12:14. Since then: all test suites pass on the synced environment (step 3 below), and the
 Lighthouse gate was measured on a quiet machine, missed on mobile, worked on and ticked (note of
-2027-01-01 at the end of Stage 12, with one caveat). **The official GRU4Rec check has been
-running on the GPU since 13:17** (`artifacts/logs/gru4rec-official.log`; 6 to 7 hours expected;
-it can be restarted and keeps finished validation results). **Image-embedding neighbours are
+2027-01-01 at the end of Stage 12, with one caveat). **The official GRU4Rec check finished at
+16:55** (not separated from this project's model; note under Stage 5, ticked). **The full
+RetailRocket benchmark has been running on the GPU since 17:00**
+(`artifacts/logs/rl-benchmark-full.log`; three seeds, each kept when it finishes). **The
+model-based shuffle test** (Stage 1's open item) is written and its study has been running on
+the CPU since 17:03 (`artifacts/logs/seqshuffle.log`). **Image-embedding neighbours are
 done** (13:24 to 14:00 on the CPU; note under Stage 4, ticked). **The review text of all eight
 departments has been streaming since 14:15** (`artifacts/logs/reviews.log`; five departments done
 at 15:37). Also finished on 2027-01-01 and committed: the RecTools cross-check on real data (Stage
@@ -105,10 +108,9 @@ Next steps, in order:
 4. RL: the laptop-scale studies are finished and written up (`docs/rl.md`, "Finished on
    2026-12-26"). Left, on the GPU: the full-catalog runs, `reco rl export-presets` ("Needs the user"
    item 20 decides whether they are served) and the full RetailRocket benchmark.
-5. The official GRU4Rec check on the GPU, alone:
-   `uv run --no-sync python -m reco train check-gru4rec --repo artifacts/external/GRU4Rec_PyTorch_Official`
-   (hours; the clone is in the gitignored `artifacts/external/`). Running since 13:17 on
-   2027-01-01; both parameter files are scored on validation, the refit is in progress.
+5. Done 2027-01-01, 16:55: the official GRU4Rec check
+   (`uv run --no-sync python -m reco train check-gru4rec --repo artifacts/external/GRU4Rec_PyTorch_Official`,
+   3.6 hours; the clone is in the gitignored `artifacts/external/`). Note under Stage 5.
 6. Serving image: built, checked and measured locally (`docs/deploy.md`). What is left needs the
    owner's accounts ("Needs the user" item 21).
 7. Stage 11 (done: learned position-bias model, off-policy evaluation at catalog scale,
@@ -131,7 +133,7 @@ Next steps, in order:
 | 8 | Branch protection on `main` | A setting on your GitHub account; I push directly to `main`, so the only rule that fits is "no force-push, no deletion" | Any time |
 | 9 | Your keys file has non-assignment text from about line 26 on | It looks like a pasted code snippet. The project ignores it safely, other tools may not | Any time |
 | 10 | Amazon Reviews 2018 access form | The 2018 files sit behind a Google form on the dataset page; the overlap figure (9.5%) was measured from the openly reachable files and is a lower bound | Only if `also_buy` is wanted as a complement signal |
-| 11 | Licence posture for RetailRocket and REES46 | Both are Kaggle datasets with their own terms; the loaders download nothing until you run them with your Kaggle account | Stage 7 benchmarks |
+| 11 | Licence posture for RetailRocket, REES46 and the Open Bandit Dataset | The first two are Kaggle datasets with their own terms; the loaders download nothing until you run them with your Kaggle account. The Open Bandit Dataset names no licence for the data on its page or in its repository (checked 2027-01-01; the code is Apache 2.0); the experiments here use the 10,000-row samples that ship in that repository, and the full file (413 MB) was not fetched | Stage 7 benchmarks |
 | 12 | Run `notebooks/02_review_text.ipynb` and `03_benchmarks.ipynb` in Colab | 26 GB of review text does not fit on this disk. Review text exists for one department only, so the product page shows reviews only there | Any time |
 | 13 | LLM choices: default Anthropic model, provider order, OpenRouter model, daily budget, default mode | They decide what your keys are spent on. Current defaults are in `configs/llm.yaml`: mode `off`, 600 requests a day, free tiers first | Any time |
 | 14 | Key variable names for the nine providers without a key | The names I chose are listed in `docs/llm.md`; a key under a different name will not be found | When you add a key |
@@ -203,6 +205,16 @@ hooks pass on the tree, and the git hook is installed in this clone (`uv run pre
 is needed once after cloning). Still open in Stage 0: branch protection, `.wslconfig` and the
 accent colour, all three the owner's.
 
+Added later (2027-01-01): **the lint configuration left `reco/data` unchecked.** Ruff's
+`extend-exclude` named `data` to keep the git-ignored data folder out, and a bare name matches a
+folder of that name anywhere, so the 18 Python files of `reco/data` were never seen by
+`ruff check .` or `ruff format --check .`, locally or in CI (343 files checked before, 361 with
+the folder). Found when formatting one of those files by path changed three others. The pattern
+is now `./data` and `./artifacts` (tried on this machine: the root folders stay excluded with
+`--no-respect-gitignore`, `reco/data` is checked). The folder had no lint finding; three files
+(`amazon.py`, `store.py`, `synthetic.py`) were not in the formatter's layout and are now, with no
+change of logic.
+
 ### Stage 1: Data (2026-12-25, partly open)
 
 Built: `reco/data` streams the eight department files over HTTP, filters them and writes
@@ -234,8 +246,8 @@ Added later the same day (`reco data validate | audit | overlap-2018 | reviews |
   anomalies, category depth, image availability.
 - **Sequential-structure test.** Verdict "sequential": predicting the next item from the previous
   one gives HitRate@10 1.66%; from a random earlier item 0.99% (-40.0%, 95% CI -40.9% to -39.1%).
-  The signal is recency, not direction. This is a transition-model version of the shuffle test,
-  not yet the SASRec version.
+  The signal is recency, not direction. This is a transition-model version of the shuffle test;
+  the version with the trained models is the note of 2027-01-01 below.
 - **2018 `also_buy` overlap.** 4,580 catalog items (9.5%) get an in-catalog neighbour when matched
   by parent ID. A child-ASIN probe on one department shows this is a lower bound.
 - **Benchmarks.** Loaders and data cards for RetailRocket (full build) and REES46 (only a prefix
@@ -245,8 +257,55 @@ Added later the same day (`reco data validate | audit | overlap-2018 | reviews |
 
 Open: review text is extracted for one department only (`complete: false`; notebook 02 does the
 rest in Colab) and is not loaded into Postgres yet (`reco serve load-reviews`); the full REES46
-month; the Open Bandit Dataset; the model-based sequential test. (Reconciled since: `config.BENCH`
-and the loaders both use `data/benchmarks`; checked 2027-01-01.)
+month; the Open Bandit Dataset. (Reconciled since: `config.BENCH` and the loaders both use
+`data/benchmarks`; checked 2027-01-01. The model-based sequential test is the next note.)
+
+**2027-01-01: the shuffle test with the trained models** (`reco eval seq-shuffle`,
+`reco/eval/seqshuffle.py`; the open item of this stage). The test of Klenitskiy et al. (RecSys
+2024, arXiv:2408.12008; protocol read from the paper on 2027-01-01): score a model on histories in
+their true order and on the same histories with the order shuffled, and compare. Their lines: a
+relative change of the accuracy metrics above -10% together with a Jaccard@10 of the two top-10
+lists above 1/3 means weak sequential structure. Here: the models fitted on the training period
+only (`artifacts/models_train/`), 100,000 of the 378,396 validation users with two or more
+history items (fixed seed), the last 50 items shuffled (every neural model reads at most 50), five
+shuffles, paired bootstrap over users. Two targets from the same ranked lists: the next item only
+(the paper's target) and every item of the validation period (this project's). Ran 17:16 to 17:48
+on the CPU, exit 0, `artifacts/eval/seqshuffle.json`.
+
+| Model | Next item: HitRate@10, true -> shuffled | Change (95% CI) | Every item: HitRate@10 | Change (95% CI) | Jaccard@10 | Verdict (next / every) |
+|---|---|---|---|---|---|---|
+| `sasrec` | 0.0204 -> 0.0191 | -6.2% (-8.6 to -3.8) | 0.0380 -> 0.0359 | -5.4% (-7.0 to -3.7) | 0.47 | weak / weak |
+| `hstu` | 0.0203 -> 0.0184 | -9.5% (-11.9 to -6.9) | 0.0382 -> 0.0354 | -7.3% (-9.3 to -5.3) | 0.45 | mixed / mixed |
+| `gru4rec` | 0.0179 -> 0.0159 | -11.2% (-13.4 to -9.1) | 0.0343 -> 0.0311 | -9.3% (-11.1 to -7.6) | 0.54 | mixed / weak |
+| `twotower` | 0.0155 -> 0.0146 | -5.7% (-8.0 to -3.3) | 0.0301 -> 0.0287 | -4.9% (-6.6 to -3.2) | 0.59 | weak / weak |
+| `ease` | 0.0121 -> 0.0102 | -16.2% (-19.4 to -12.8) | 0.0225 -> 0.0196 | -12.9% (-15.6 to -10.5) | 0.36 | mixed / mixed |
+| `rp3beta` | 0.0132 -> 0.0121 | -8.3% (-11.0 to -5.9) | 0.0240 -> 0.0222 | -7.3% (-9.1 to -5.4) | 0.55 | weak / weak |
+| `itemknn` | 0.0112 -> 0.0112 | +0.1% (-0.2 to +0.4) | 0.0207 -> 0.0207 | -0.0% (-0.2 to +0.2) | 0.99 | weak / weak |
+
+Reading. No model is on the sequential side of all three lines, on either target. Where the
+verdict is "mixed" it is the NDCG@10 change that crosses -10% (`hstu` -11.7% on the next item and
+-10.3% on every item, `gru4rec` -11.6% and -11.2% HitRate on the next item) or, for `ease`, both
+accuracy changes, while the lists still overlap by more than a third. The largest loss is not a
+sequence model's: it is EASE, whose only use of order is the tuned recency weight (0.6164 per
+step); item-kNN, tuned to a weight of 0.9989, loses nothing. So on this dataset the neural
+sequence models use the order of a history less than a recency-weighted linear model does, which
+agrees with the transition test above (recency, not direction). Differences from the paper, also
+stated in the data card: 50 items shuffled and not 128, models trained for the leaderboard and not
+for this test, and the next-item target here is the first item of the validation period (ties in
+the timestamp all count), not the last item of a user's sequence. 19,663 users with a single
+history item are left out (nothing to shuffle). The data card and its Lab page take the result at
+the next `reco data audit` (after the review job); the test has 11 unit tests
+(`tests/unit/test_seqshuffle.py`), and the evaluator gained `EvalConfig.history_transform` for it.
+
+**2027-01-01: notebook 01 run in Colab.** `notebooks/01_data_stream_filter.ipynb`, opened from the
+public repository at commit `8f40d82`, runtime T4 GPU with high RAM (the notebook needs neither;
+the runtime was chosen for later jobs), with two edits made in Colab so that nothing leaves the
+machine: `SAVE_TO_DRIVE = False` and the zip download replaced by a print. The build cell took 6
+minutes (ratings 12:14:19 UTC, catalog written 12:20:05 UTC) and the check cell printed
+`matches the reference build: True {'items': 48000, 'users': 986359, 'interactions': 9369167}`,
+split 2021-03-23 / 2022-03-01 with 7,491,445 / 938,691 / 939,031 interactions: the same counts as
+the local build. The PLAN item is ticked. Not exercised: the Drive copy and the zip download
+(both need the owner's click).
 
 ### Stage 2: Evaluation harness and baselines (2026-12-25; cross-check 2027-01-01)
 
@@ -897,11 +956,32 @@ sub-category +0.086. No console errors. This was the check the ranker's roadmap 
 it is ticked. The first request for the rail took 996 ms because the models load on first use
 under the local profile (the live profile preloads).
 
-Open: GRU4Rec check against the official implementation (the adapter, the command
-`reco train check-gru4rec` and six tests exist and pass, including parity with the official
-`batch_eval`; the full training run on this dataset was started and stopped for memory, so there
-is no result yet); equal tuning budgets for the neural models (Colab, notebook 05); image
-embeddings.
+**GRU4Rec checked against the official implementation (2027-01-01, 13:16 to 16:55 on the GPU).**
+`reco train check-gru4rec` trained the official code (`hidasib/GRU4Rec_PyTorch_Official`, cloned
+into the git-ignored `artifacts/external/`, nothing of it copied) on this dataset, one session per
+user history, and scored it with this project's evaluator on the same 50,000 users as the served
+`gru4rec`, items already bought excluded. Two of the official parameter files were trained on the
+training period and scored on validation; the better one was refitted on training + validation
+and scored once on the test period (`artifacts/eval/checks/gru4rec_official.json`).
+
+| | Validation NDCG@10 | Test NDCG@10 | Test Recall@10 | Test coverage@10 | Training |
+|---|---:|---:|---:|---:|---|
+| Official, `retailrocket_bprmax_shared_best` (BPR-max, 224 units, 10 epochs) | 0.0107 | 0.0102 [0.0097, 0.0109] | 0.0161 [0.0152, 0.0172] | 0.1995 | 5,210 s, refit 6,183 s |
+| Official, `rees46_xe_shared_best` (cross-entropy, 512 units, 10 epochs) | 0.0097 | not scored | | | 1,495 s |
+| This project's `gru4rec` (full cross-entropy, 192 units, 4 epochs) | 0.0114 | 0.0112 [0.0106, 0.0118] | 0.0177 [0.0168, 0.0186] | 0.0995 | |
+
+Reading: the two are not separated. This project's model is 9% higher in NDCG@10 and the
+intervals overlap (0.0106 to 0.0118 against 0.0097 to 0.0109); the official one recommends twice
+as much of the catalog (coverage 0.20 against 0.10). So the `gru4rec` row of the leaderboard is
+not an artefact of a weak reimplementation: the official code with its published settings lands
+in the same place on this data. What the check does not say: the official parameter files were
+tuned on RetailRocket and REES46 (200 Optuna runs a dataset, by the repository's README), and
+the official tuning script (`paropt.py`) was not run on this data, so a tuned official GRU4Rec
+could be better than both rows.
+This project's model had one tuning trial. The comparison is in the model card
+(`docs/model-cards.md`, `gru4rec`, and the Lab page), and the roadmap item is ticked.
+
+Open: equal tuning budgets for the neural models (Colab, notebook 05).
 
 ### Stage 6: Simulator, off-policy evaluation, bandits (2026-12-25, partly open)
 
@@ -962,8 +1042,11 @@ Deviations and limits:
   the simulator itself, so its simulated value flatters it.
 - The funnel rates come from the REES46 prefix read locally (another shop); the bundle demand curve
   in B5 is invented, so its dollar figures say nothing about real shoppers.
-- The full Open Bandit Dataset (413 MB by `Content-Length`) was not downloaded; its licence is not
-  stated on the data page (unverified).
+- The full Open Bandit Dataset (413 MB by `Content-Length`) was not downloaded. Its licence is not
+  stated: checked again on 2027-01-01 on the data page (`research.zozo.com/data.html`), the
+  repository README (`st-tech/zr-obp`) and `obd/README.md`; all three ask for a citation and
+  give contacts, and the only licence named is Apache 2.0 for the repository. The paper was not
+  read for this. Whether to fetch the full file is with the owner ("Needs the user", item 11).
 
 Checked in the browser: the three Lab documents (charts, tables, "Simulated data" badges, no
 console errors) and a playground run (popular, category, EASE, RP3beta; 3,000 requests; base
@@ -1155,6 +1238,35 @@ RetailRocket run. What they say, in `docs/rl.md` under "Finished on 2026-12-26":
 Ticked: the ratio sweep and SQN-against-SAC sub-item, the robustness item, the reduced
 RetailRocket sub-item. Still open: everything at the full catalog, preset models for serving, the
 full RetailRocket run, R4.
+
+**2027-01-01: a fault in the R2 trainer, found by the full RetailRocket run.** The full benchmark
+(started 17:00 on the GPU) stopped at 17:46 with exit 1 at the first GRU-SQN fit: "cudnn RNN
+backward can only be called in training mode" (`artifacts/logs/rl-benchmark-full.failed-1701.log`).
+The cause is in `sqn_losses` (`reco/rl/sqn.py`): to compute the target it puts both copies of the
+network in evaluation mode and put only the updated copy back. The other copy stayed in evaluation
+mode, and it is the one updated in a later batch, so from the first batch of an epoch that updated
+the second copy on, both copies were trained with dropout off. On a CPU, or with the SASRec
+encoder, nothing reports this; cuDNN's GRU refuses the backward pass, which is how it showed.
+
+What it touches: **every SQN and SAC fit made before this date was a fit without dropout, whatever
+`dropout` said** (0.1 by default), while the supervised reference next to it was trained with
+dropout. That is every R2 number recorded above and in `docs/rl.md`: the six presets in nine
+simulator variants, the ratio sweep, SQN against SAC, and the GRU-SQN and GRU-SAC rows of the
+reduced RetailRocket run (all run with `--device cpu`). Not touched: supervised fits (GRU, GRU4Rec,
+the supervised reference), R1, R3 and constrained policy learning (none of them calls this
+trainer), and no preset model was ever exported for serving. How large the effect is has not been
+measured; the studies have to be run again before any of their readings is repeated.
+
+Fixed: both copies go back to the mode they came in, with a test that fails on the old code
+(`test_the_target_leaves_both_copies_in_the_mode_they_came_in`, 10 of 10 in `test_rl_sqn.py`).
+`jobs.TRAINER_REVISION = 2` is now part of the settings a saved result is compared on (R2 cells
+and benchmark seeds), so the 2026-12-25/26 cells under `artifacts/rl/cells/` are not read back:
+the same commands run again. The full benchmark was started again at 17:50 with the corrected
+trainer (the four supervised GRU fits of the stopped run were lost with its job folder). Owed:
+the laptop-scale studies again (`reco rl presets --variants all --eval-sessions 10000 --device cpu
+--in-process`, `reco rl ratio --device cpu`, `reco rl modes --device cpu`, then `reco rl report`)
+and a rewrite of the R2 sections of `docs/rl.md` and of the report from the new numbers; until
+then both carry a dated warning.
 
 ### Stage 8: MLOps (2026-12-25 and 2026-12-26, partly open)
 

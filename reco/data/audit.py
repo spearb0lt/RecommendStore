@@ -677,6 +677,7 @@ def audit(
     validate: bool = True,
     seed: int = 0,
     overlap_path: Path | None = None,
+    shuffle_path: Path | None = None,
 ) -> dict[str, Any]:
     """Measure everything. Returns aggregate numbers only."""
     root = Path(root or config.PROCESSED)
@@ -725,6 +726,15 @@ def audit(
         from reco.data import seqtest
 
         result["sequential"] = seqtest.run(root, seed=seed)
+    # The same question asked of the trained models (`reco eval seq-shuffle`): read when it was
+    # measured on this dataset, since it needs fitted models and the audit does not fit any.
+    shuffle_path = Path(shuffle_path or config.ARTIFACTS / "eval" / "seqshuffle.json")
+    if shuffle_path.is_file():
+        shuffled = json.loads(shuffle_path.read_text(encoding="utf-8"))
+        if shuffled.get("rows") and shuffled.get("dataset_version") == result["provenance"].get(
+            "dataset_version"
+        ):
+            result["sequential_models"] = shuffled
     overlap_path = Path(overlap_path or config.INTERIM / "overlap2018.json")
     if overlap_path.is_file():
         overlap = json.loads(overlap_path.read_text(encoding="utf-8"))

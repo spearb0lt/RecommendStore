@@ -174,6 +174,39 @@ def complements_cmd(trials: int = 8, max_tasks: int = 20_000, seed: int = 0) -> 
         typer.echo("not measured (no fitted model): " + ", ".join(result["missing"]["test"]))
 
 
+@app.command("seq-shuffle")
+def seq_shuffle(
+    models: str = typer.Option("", help="comma-separated model names; empty for the study's own list"),
+    max_users: int = typer.Option(10_000, help="validation users scored; 0 for all"),
+    shuffles: int = typer.Option(5, help="shuffles averaged for the shuffled arm"),
+    window: int = typer.Option(50, help="how many of the most recent items are shuffled"),
+    seed: int = 0,
+) -> None:
+    """Do the trained models use the order of a history? Shuffle the input, score the validation period.
+
+    A run that was stopped continues with the model it was in when started again with the same
+    options; `--models X` alone writes a result with that model only.
+    """
+    from reco.data.store import Dataset
+    from reco.eval import runner, seqshuffle
+
+    names = tuple(m.strip() for m in models.split(",") if m.strip()) or seqshuffle.MODELS
+    result = seqshuffle.run(
+        Dataset.load(),
+        models=names,
+        max_users=max_users or None,
+        window=window,
+        n_shuffles=shuffles,
+        seed=seed,
+        log=runner._log,
+        progress=seqshuffle.PROGRESS,
+    )
+    typer.echo(str(seqshuffle.write(result)))
+    seqshuffle.PROGRESS.unlink(missing_ok=True)  # everything in it is in the result now
+    for name, why in result["skipped"].items():
+        typer.echo(f"not measured: {name} ({why})")
+
+
 @app.command()
 def similar(
     max_pairs: int = typer.Option(20_000, help="pairs scored (one a shopper); 0 for all"),

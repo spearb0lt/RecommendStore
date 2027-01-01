@@ -2,7 +2,7 @@
 
 Written for a new session (any model) that has none of the previous conversation. Read this file
 top to bottom, then `CLAUDE.md` (rules, commands, machine limits), then the "Resume here" section
-of `PROGRESS.md`. `PLAN.md` section 16 is the checklist. Last update: 2027-01-01, 16:37 local. The owner stopped the session on 2026-12-26 at 10:00 ("stop
+of `PROGRESS.md`. `PLAN.md` section 16 is the checklist. Last update: 2027-01-01, 17:18 local. The owner stopped the session on 2026-12-26 at 10:00 ("stop
 now store everything") and started it again on 2027-01-01 ("continue ... keep the auto resume
 script and everything from the past session and run").
 
@@ -62,11 +62,23 @@ that created it. A new session creates it again (tool `CronCreate`, loaded throu
   `docker compose -f infra/compose/docker-compose.yml --profile core up -d`).
 - The resume job of section 3 exists again in the session of 2027-01-01 (it dies with that
   session; a later session creates it again).
-- **Running since 13:17 on 2027-01-01: the official GRU4Rec check on the GPU** (section 6, step
-  2; log `artifacts/logs/gru4rec-official.log`, which ends with `EXIT <code>`). Expect 6 to 7
-  hours: the first parameter file took 858 s an epoch in the earlier attempt and has 10 epochs,
-  then a second file, then a refit. Nothing else heavy next to it, and no `uv sync`.
-  No server is running (ports 8000, 3000 and 3010 are free).
+- **Finished 16:55 on 2027-01-01: the official GRU4Rec check** (`EXIT 0`; result
+  `artifacts/eval/checks/gru4rec_official.json`): official code with its published settings
+  0.0102 [0.0097, 0.0109] NDCG@10 on test, this project's `gru4rec` 0.0112 [0.0106, 0.0118], not
+  separated. Written into `PROGRESS.md` Stage 5, `docs/report.md` section 4, the model card
+  (`reco eval cards`, then `reco eval export-markdown model_cards --out docs/model-cards.md`) and
+  ticked in `PLAN.md`. NOT committed yet at 17:04 (it goes in with the shuffle test below).
+- **Running since 17:00 on 2027-01-01 on the GPU: the full RetailRocket benchmark** (Stage 7):
+  `uv run --no-sync python -m reco rl benchmark --epochs 20 --seeds 0,1,2 --device cuda`, log
+  `artifacts/logs/rl-benchmark-full.log` (four lines a seed, then the summary and `EXIT <code>`).
+  Duration unknown (the reduced run took 97 minutes on the CPU for 8% of the data). New on
+  2027-01-01: every finished seed is kept in `artifacts/rl/cells/retailrocket__all__e20__s<seed>.json`
+  and read back by the same command, so a stopped run continues at the seed it was in (a seed that
+  was cut short starts again). The reduced result of 2026-12-26 is kept as
+  `artifacts/rl/retailrocket.reduced.json`; the full run overwrites `artifacts/rl/retailrocket.json`.
+  When it ends: `uv run --no-sync python -m reco rl report`, then `docs/rl.md` (the section
+  "R2 benchmark" says the full run is owed), `PROGRESS.md` Stage 7, `docs/report.md` ("Not built or
+  not run"), and the `PLAN.md` sub-item "The full run (all sequences, several seeds ...)".
 - **Running since 14:15 on 2027-01-01, on the CPU and the network: the review text of all eight
   departments** (Stage 1's open item): `uv run --no-sync python -m reco data reviews`, log
   `artifacts/logs/reviews.log` (one line per finished department, then `EXIT <code>`). It streams
@@ -79,6 +91,30 @@ that created it. A new session creates it again (tool `CronCreate`, loaded throu
   product page of a department other than games, update `docs/data-card.md` (`reco data card` if
   it has the review counts), "Needs the user" item 12 in `PROGRESS.md` (the review half is then
   no longer owed), the Stage 1 note and the `PLAN.md` Stage 1 line about review text.
+- **In flight at 17:04, NOT committed yet: the model-based shuffle test** (Stage 1's open item).
+  New: `reco/eval/seqshuffle.py`, `tests/unit/test_seqshuffle.py`, command `reco eval seq-shuffle`,
+  `EvalConfig.history_transform` in `reco/eval/evaluator.py`, the audit reads
+  `artifacts/eval/seqshuffle.json` (`reco/data/audit.py`, `shuffle_path`) and the data card has a
+  subsection and a Lab section for it (`reco/data/datacard.py`). Also in the tree: `pyproject.toml`
+  now excludes `./data` and `./artifacts` from ruff (the bare `data` had hidden `reco/data` from
+  the format check; three files there were formatted), the per-seed saving of the RetailRocket
+  benchmark (`reco/rl/benchmark.py`, `tests/unit/test_rl_benchmark.py`), the GRU4Rec write-up, and
+  rebuilt notebooks. The unit tests of the new code pass; the full suite has not been run on this
+  tree. **Running since 17:16: the study itself**,
+  `uv run --no-sync python -m reco eval seq-shuffle --max-users 100000 --shuffles 5`, log
+  `artifacts/logs/seqshuffle.log` (one line per model, about six minutes each, then
+  `EXIT <code>`; seven models fitted on the training period alone, validation period, CPU). It
+  writes its file only at the end; if it was stopped, start it again. It scores two targets from
+  the same lists: every item of the validation period (the project's) and the next item only (the
+  paper's; checked against the paper's text on 2027-01-01, which holds out the last interaction
+  and reads a change above -10% with Jaccard@10 above 1/3 as weak). Two earlier passes were
+  stopped to add Jaccard@10 and then the next-item target; on the period target they gave
+  HitRate@10 changes of -5.4% (`sasrec`), -7.4% (`hstu`) and -9.4% (`gru4rec`).
+  After `EXIT 0`: run the full test suite, write the numbers into `PROGRESS.md` Stage 1 (the
+  "Open:" line there names this test) and `docs/report.md` section 2 ("The model-based version of
+  this test has not been run"), commit and push. The data card itself is regenerated by
+  `reco data audit` once the review job has ended (it reads the same processed folder), so that
+  one run picks up both.
 - At 16:05 the review job had finished games, office, toys, phones, sports and beauty (12.5 GB
   of 27.3 GB in 110 minutes; two departments to go). The GRU4Rec check had scored both parameter
   files on validation (`retailrocket_bprmax_shared_best` NDCG@10 0.0107, recall@10 0.0169;
@@ -159,20 +195,21 @@ Motion package), `components/layout/photo-host-hint.tsx`, and `npm test`.
    care). To measure again: `bash artifacts/ops/lighthouse/2027-01-01-e/run.sh` with the API on
    port 8000 and `npx next start --port 3010` after `npm run build` in `apps/web`, and nothing
    else using the CPU. `apps/web` now has unit tests: `npm test`.
-2. **Running** (started 13:17 on 2027-01-01): the official GRU4Rec check, alone on the GPU:
-   `uv run --no-sync python -m reco train check-gru4rec --repo artifacts/external/GRU4Rec_PyTorch_Official >> artifacts/logs/gru4rec-official.log 2>&1`.
-   If it was stopped, start the same command again: the validation result of each finished
-   parameter file is kept in `artifacts/eval/checks/gru4rec_official.partial.json` and reused
-   (same dataset, same users, same parameters); the final file is
-   `artifacts/eval/checks/gru4rec_official.json`.
-   The clone stays in the gitignored `artifacts/external/`; nothing of it is vendored. An earlier
-   attempt was stopped for memory: check committed memory first and run nothing else heavy.
-   Result goes into `PROGRESS.md` Stage 5, `docs/model-cards.md` notes and `docs/report.md`
-   section 4 (which says the row "should not be quoted as GRU4Rec" until this exists).
-3. Stage 7 leftovers on the GPU: full-catalog RL runs, `reco rl export-presets`, the full
-   RetailRocket benchmark.
+2. Done 2027-01-01, 16:55: the official GRU4Rec check (section 4). To repeat it:
+   `uv run --no-sync python -m reco train check-gru4rec --repo artifacts/external/GRU4Rec_PyTorch_Official`
+   (3.6 hours on the GPU; the clone stays in the gitignored `artifacts/external/`).
+3. Stage 7 leftovers on the GPU, one after the other: the full RetailRocket benchmark
+   (**running**, section 4), then the full-catalog RL runs and `reco rl export-presets`
+   (commands at the end of `docs/rl.md`, "Full scale, GPU").
 4. Same-budget tuning (Colab, notebook 05; Colab has not been run yet, and mounting Drive there
-   needs the owner's click). Done 2027-01-01: Stage 4 image-embedding neighbours and the Stage 2
+   needs the owner's click). A Colab step that needs no Drive and was about to be tried on
+   2027-01-01 at 17:21, when the Chrome extension answered "not connected": open
+   `https://colab.research.google.com/github/spearb0lt/RecommendStore/blob/main/notebooks/01_data_stream_filter.ipynb`
+   in a NEW tab, CPU runtime, set `SAVE_TO_DRIVE = False` in the second code cell, run the cells
+   up to and including "Check" (not "Save": it starts a download), and read the line "matches
+   the reference build". True there verifies the unticked Stage 1 line about the Colab notebook
+   (20 to 40 minutes, no GPU units). Notebook 05 cannot follow in the same way: it needs the
+   files of 01, which only Drive (the owner's consent click) or an upload carries across. Done 2027-01-01: Stage 4 image-embedding neighbours and the Stage 2
    RecTools cross-check.
 4a. **Running** (started 14:15 on 2027-01-01): the review text of all departments, see section 4.
 4b. Done 2027-01-01, 16:37: the promotion check sees a rail's fill; `reco eval similar --surface`

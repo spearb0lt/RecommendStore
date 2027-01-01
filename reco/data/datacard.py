@@ -109,6 +109,110 @@ def _gap_change(s: dict[str, Any], key: str) -> float | None:
     return g["shuffled_input"] / g["true"] - 1.0 if g["tasks"] and g["true"] else None
 
 
+def _ci_pct(x: dict[str, Any] | None, digits: int = 1) -> str:
+    if not x or x.get("value") is None:
+        return "n/a"
+    if x.get("ci_low") is None or x.get("ci_high") is None:
+        return _signed(x["value"], digits)
+    return f"{_signed(x['value'], digits)} [{_signed(x['ci_low'], digits)}, {_signed(x['ci_high'], digits)}]"
+
+
+SHUFFLE_VERDICT = {
+    "sequential": "uses the order",
+    "weak": "barely uses the order",
+    "mixed": "mixed: the measures disagree",
+}
+
+
+SHUFFLE_TARGETS = (
+    # key prefix in a row, verdict key, title
+    ("next_", "verdict_next", "The next item (the paper's target)"),
+    ("", "verdict", "Every item of the validation period (this project's target)"),
+)
+
+
+def _shuffle_clause(m: dict[str, Any], prefix: str, tick: str) -> str:
+    """What a shuffle costs on one target, built from the rows."""
+    key = f"{prefix}hitrate"
+    rows = [r for r in m["rows"] if r["relative_change"][key]["value"] is not None]
+    if not rows:
+        return "no model had a hit in the true order, so no change could be measured."
+
+    def names(group: list[dict[str, Any]]) -> str:
+        return ", ".join(f"{tick}{r['model']}{tick}" for r in group)
+
+    line = f"{abs(m['weak_above']):.0%}"
+    uses = [r for r in rows if r["relative_change"][key]["value"] <= m["weak_above"]]
+    barely = [r for r in rows if r["relative_change"][key]["value"] > m["weak_above"]]
+    most = min(rows, key=lambda r: r["relative_change"][key]["value"])
+    plural = "s" if len(rows) != 1 else ""
+    if uses:
+        text = (
+            f"a shuffle costs {len(uses)} of {len(rows)} model{plural} more than {line} of HitRate@{m['k']} "
+            f"({names(uses)})"
+        )
+        if barely:
+            text += f"; {names(barely)} lose{'s' if len(barely) == 1 else ''} less than that, or nothing"
+    else:
+        text = (
+            f"a shuffle costs none of the {len(rows)} model{plural} more than {line} of HitRate@{m['k']} "
+            f"({names(barely)})"
+        )
+    return f"{text}. The largest change is {tick}{most['model']}{tick} at {_ci_pct(most['relative_change'][key])}."
+
+
+def _shuffle_sentence(m: dict[str, Any], tick: str = "`") -> str:
+    """What the model-based shuffle test found. `tick` wraps a model name (Markdown code in the
+    card, nothing in the Lab, which shows text as it is)."""
+    return (
+        f"The most recent items of each history were put in random order and the trained models asked again. "
+        f"On the next item a user took, which is the paper's target, {_shuffle_clause(m, 'next_', tick)} "
+        f"On every item the user took in the validation period, which is how this project scores a model, "
+        f"{_shuffle_clause(m, '', tick)}"
+    )
+
+
+def _shuffle_method(m: dict[str, Any]) -> str:
+    owned = m.get("next_item_already_in_history") or 0.0
+    return (
+        f"Each model was fitted on the training period alone and scored on the validation period "
+        f"({_int(m['n_users'])} users with two or more items of history; {_int(m['users_left_out_one_item'])} with one "
+        f"item cannot be shuffled and are left out; the test period is not read). A history is shown twice: as it "
+        f"happened, and with its most recent {m['window']} items in random order, so the model sees the same items and "
+        f"only their order differs. The shuffled arm is the mean of {m['n_shuffles']} shuffles; the interval of the "
+        f"relative change is a paired 95% percentile interval from {_int(m['n_bootstrap'])} resamples of users. "
+        f"Both targets are scored from the same ranked lists. The next item is the first item a user took in the "
+        f"validation period (items sharing that first timestamp all count); the paper holds out each test user's "
+        f"last interaction, so this is the target to compare with its numbers. "
+        + (
+            f"For {_pct(owned)} of the users the next item was already in the history and cannot be recommended. "
+            if owned
+            else ""
+        )
+        + f"Jaccard@{m['k']} compares the ten recommendations from the true order with the ten from a shuffled one "
+        f"(shared items over all items in either list). The paper reads a change above {m['weak_above']:.0%} "
+        f"together with a Jaccard score above {m['weak_jaccard_above']:.2f} as weak sequential structure; a model "
+        f"is called mixed here when its measures fall on both sides. Other differences from the paper: its models "
+        f"read up to 128 items and these read {m['window']}, and these models were trained for the project's "
+        f"leaderboard, not for this test."
+    )
+
+
+def _shuffle_rows(m: dict[str, Any], prefix: str, verdict_key: str, with_jaccard: bool) -> list[list[Any]]:
+    return [
+        [
+            f"`{r['model']}`",
+            _pct(r["true"][f"{prefix}hitrate"]["value"], 2),
+            _pct(r["shuffled"][f"{prefix}hitrate"]["value"], 2),
+            _ci_pct(r["relative_change"][f"{prefix}hitrate"]),
+            _ci_pct(r["relative_change"][f"{prefix}ndcg"]),
+            *([_num(r["jaccard"]["value"])] if with_jaccard else []),
+            SHUFFLE_VERDICT.get(r.get(verdict_key), "n/a"),
+        ]
+        for r in m["rows"]
+    ]
+
+
 # --------------------------------------------------------------------------------------
 # Markdown
 # --------------------------------------------------------------------------------------
@@ -738,11 +842,50 @@ def markdown(a: dict[str, Any]) -> str:
             f"{_pct(_gap_change(s, 'later_day'))} for tasks whose previous item is from an earlier day. "
             "Sequence models are worth building, with two expectations: recency features should capture much of the "
             "gain, and a model that only learns order (not co-occurrence) will be weak. This test is not a SASRec "
-            "result; the model-based version of the paper's test is still to be run when the sequence models exist."
+            + (
+                "result; the model-based version of the paper's test follows."
+                if a.get("sequential_models")
+                else "result; the model-based version of the paper's test is still to be run when the sequence "
+                "models exist."
+            )
         )
     else:
         add("Not run in this audit.")
     add("")
+    m = a.get("sequential_models")
+    if m:
+        add("### The same test with the trained models")
+        add("")
+        add(_shuffle_sentence(m))
+        add("")
+        add(_shuffle_method(m) + f" Measured {m['generated_at'][:10]} with `reco eval seq-shuffle`.")
+        add("")
+        for prefix, verdict_key, title in SHUFFLE_TARGETS:
+            with_jaccard = prefix == "next_"
+            add(f"**{title}**")
+            add("")
+            add(
+                _table(
+                    [
+                        "Model",
+                        f"HitRate@{m['k']}, true order",
+                        "Shuffled",
+                        "Change (95% CI)",
+                        f"NDCG@{m['k']} change (95% CI)",
+                        *([f"Jaccard@{m['k']}"] if with_jaccard else []),
+                        "Reading",
+                    ],
+                    _shuffle_rows(m, prefix, verdict_key, with_jaccard),
+                )
+            )
+            add("")
+        add(
+            "The neighbour models (`itemknn`, `rp3beta`, `ease`) are not sequence models: each weights a history by "
+            "position with a tuned recency decay, so a shuffle changes which items count most. Their rows say how "
+            "much of the order signal is reachable by weighting recent items, without modelling transitions. A "
+            "model whose row is missing had no fit on the training period alone."
+        )
+        add("")
 
     add("## 17. Overlap with Amazon Reviews 2018 `also_buy` / `also_view`")
     add("")
@@ -1481,7 +1624,91 @@ def lab_document(a: dict[str, Any]) -> dict[str, Any]:
                     {
                         "type": "note",
                         "tone": "info",
-                        "text": "This is a model-free check. The neural version of the test (shuffle the input of a trained sequence model) is run once the sequence models exist.",
+                        "text": (
+                            "This is a model-free check. The same test with the trained models is the next section."
+                            if a.get("sequential_models")
+                            else "This is a model-free check. The neural version of the test (shuffle the input of a "
+                            "trained sequence model) is run once the sequence models exist."
+                        ),
+                    },
+                ],
+            }
+        )
+
+    m = a.get("sequential_models")
+    if m:
+        shown = [
+            r
+            for r in m["rows"]
+            if r["relative_change"]["hitrate"]["value"] is not None
+            and r["relative_change"]["next_hitrate"]["value"] is not None
+        ]
+
+        def change_series(name: str, key: str) -> dict[str, Any]:
+            return {
+                "name": name,
+                "values": [r["relative_change"][key]["value"] for r in shown],
+                "errors": [
+                    [r["relative_change"][key]["ci_low"], r["relative_change"][key]["ci_high"]] for r in shown
+                ],
+            }
+
+        def target_table(prefix: str, verdict_key: str, title: str) -> dict[str, Any]:
+            return {
+                "type": "table",
+                "title": title,
+                "columns": [
+                    _col("model", "Model"),
+                    _col("true", f"HitRate@{m['k']}, true order", "ci"),
+                    _col("shuffled", "Shuffled", "ci"),
+                    _col("change", "Relative change", "ci"),
+                    _col("ndcg_change", f"NDCG@{m['k']} change", "ci"),
+                    *([_col("jaccard", f"Jaccard@{m['k']}", "number")] if prefix else []),
+                    _col("reading", "Reading"),
+                ],
+                "rows": [
+                    {
+                        "model": r["model"],
+                        "true": r["true"][f"{prefix}hitrate"],
+                        "shuffled": r["shuffled"][f"{prefix}hitrate"],
+                        "change": r["relative_change"][f"{prefix}hitrate"],
+                        "ndcg_change": r["relative_change"][f"{prefix}ndcg"],
+                        "jaccard": r["jaccard"]["value"],
+                        "reading": SHUFFLE_VERDICT.get(r.get(verdict_key), "n/a"),
+                    }
+                    for r in m["rows"]
+                ],
+                "caption": (
+                    f"{_int(m['n_users'])} validation users; models fitted on the training period alone; "
+                    f"{m['n_shuffles']} shuffles of the last {m['window']} items; 95% intervals."
+                ),
+            }
+
+        sections.append(
+            {
+                "id": "sequential_models",
+                "title": "Do the trained models use the order?",
+                "text": _shuffle_sentence(m, tick="") + "\n\n" + _shuffle_method(m),
+                "blocks": [
+                    {
+                        "type": "bar",
+                        "title": f"Change in HitRate@{m['k']} when the input is shuffled",
+                        "y_label": "Relative change",
+                        "categories": [r["model"] for r in shown],
+                        "series": [
+                            change_series("Next item", "next_hitrate"),
+                            change_series("Every item of the period", "hitrate"),
+                        ],
+                        "horizontal": True,
+                    },
+                    *(target_table(*target) for target in SHUFFLE_TARGETS),
+                    {
+                        "type": "note",
+                        "tone": "info",
+                        "text": (
+                            "The neighbour models are not sequence models: each weights a history by position with a "
+                            "tuned recency decay, so a shuffle changes which items count most."
+                        ),
                     },
                 ],
             }

@@ -30,7 +30,13 @@ def processed(tmp_path, monkeypatch):
 def result(processed, monkeypatch):
     root, _ = processed
     monkeypatch.setattr(audit_mod, "check_urls", lambda urls, **_: [200] * (len(urls) - 1) + [404])
-    return audit_mod.audit(root, image_sample=5, sequential=False, overlap_path=root / "missing.json")
+    return audit_mod.audit(
+        root,
+        image_sample=5,
+        sequential=False,
+        overlap_path=root / "missing.json",
+        shuffle_path=root / "missing.json",
+    )
 
 
 def test_wilson_interval():
@@ -105,6 +111,7 @@ def test_audit_counts_match_the_frames(result, processed):
     assert multi >= 1 and result["baskets"]["with_2plus_items"] == multi
     assert result["validation"]["ok"] and result["validation"]["failed"] == []
     assert "overlap_2018" not in result and "sequential" not in result
+    assert "sequential_models" not in result
 
 
 def test_timestamp_anomalies_are_counted(processed, monkeypatch):
@@ -189,7 +196,12 @@ def _row_level_strings(frames) -> list[str]:
 
 def test_renderers_emit_aggregates_only(result, processed, tmp_path):
     _, frames = processed
-    result = {**result, "sequential": _sequential_result(), "overlap_2018": _overlap_result()}
+    result = {
+        **result,
+        "sequential": _sequential_result(),
+        "sequential_models": _shuffle_result(),
+        "overlap_2018": _overlap_result(),
+    }
     card = markdown(result)
     doc = lab_document(result)
     text = json.dumps(doc)
@@ -201,6 +213,34 @@ def test_renderers_emit_aggregates_only(result, processed, tmp_path):
                     "Sequential structure", "Overlap with Amazon Reviews 2018"):  # fmt: skip
         assert heading in card
     assert "| Items | 12 |" in card
+    assert "### The same test with the trained models" in card
+    assert "**The next item (the paper's target)**" in card
+    assert "**Every item of the validation period (this project's target)**" in card
+    # the period table, then the next-item table with its Jaccard column and its own reading
+    assert (
+        "| `sasrec` | 4.00% | 2.00% | -50.0% [-60.0%, -40.0%] | -55.0% [-65.0%, -45.0%] | uses the order |"
+        in card
+    )
+    assert (
+        "| `sasrec` | 2.00% | 0.50% | -70.0% [-80.0%, -60.0%] | -70.0% [-80.0%, -60.0%] | 0.31 | uses the order |"
+        in card
+    )
+    assert (
+        "| `ease` | 1.50% | 0.73% | -20.0% [-30.0%, -10.0%] | -20.0% [-30.0%, -10.0%] | 0.80 | mixed: the measures disagree |"
+        in card
+    )
+    assert (
+        "| `ease` | 3.00% | 2.91% | -3.0% [-6.0%, +1.0%] |" in card
+        and "| `dead` | 0.00% | 0.00% | n/a | n/a |" in card
+    )
+    assert (
+        "the paper's target, a shuffle costs 2 of 2 models more than 10% of HitRate@10 (`sasrec`, `ease`)"
+        in card
+    )
+    assert "a shuffle costs 1 of 2 models more than 10% of HitRate@10 (`sasrec`); `ease` loses less" in card
+    assert (
+        "the model-based version of the paper's test follows" in card and "already in the history" not in card
+    )
 
     assert doc["kind"] == "data_card" and doc["generated_at"] == result["generated_at"]
     data = doc["data"]
@@ -212,8 +252,18 @@ def test_renderers_emit_aggregates_only(result, processed, tmp_path):
         "quality",
         "split",
         "sequential",
+        "sequential_models",
         "overlap_2018",
     } <= set(ids)
+    models = next(s for s in data["sections"] if s["id"] == "sequential_models")
+    bar, next_table, period_table = models["blocks"][:3]
+    assert "`" not in models["text"] and "costs 1 of 2 models" in models["text"]
+    assert bar["categories"] == ["sasrec", "ease"]  # a model with no hit has no change to draw
+    assert [s["name"] for s in bar["series"]] == ["Next item", "Every item of the period"]
+    assert [r["model"] for r in next_table["rows"]] == ["sasrec", "ease", "dead"]
+    assert "jaccard" in {c["key"] for c in next_table["columns"]}
+    assert "jaccard" not in {c["key"] for c in period_table["columns"]}
+    assert [r["reading"] for r in next_table["rows"]][1] == "mixed: the measures disagree"
     for section in data["sections"]:
         assert section["title"] and isinstance(section["text"], str)
         for block in section["blocks"]:
@@ -243,8 +293,40 @@ def test_renderers_cope_without_optional_sections(result):
     card = markdown(result)
     assert "Not run in this audit." in card and "Status: unverified" in card
     assert {s["id"] for s in lab_document(result)["data"]["sections"]}.isdisjoint(
-        {"sequential", "overlap_2018"}
+        {"sequential", "sequential_models", "overlap_2018"}
     )
+    assert "The same test with the trained models" not in card
+
+
+def test_the_model_shuffle_test_is_read_only_for_this_dataset(processed, monkeypatch):
+    root, _ = processed
+    monkeypatch.setattr(audit_mod, "check_urls", lambda urls, **_: [200] * len(urls))
+    version = audit_mod.provenance(root)["dataset_version"]
+    assert version
+    path = root / "seqshuffle.json"
+
+    def run():
+        return audit_mod.audit(
+            root,
+            image_sample=2,
+            sequential=True,
+            validate=False,
+            overlap_path=root / "missing.json",
+            shuffle_path=path,
+        )
+
+    path.write_text(json.dumps({**_shuffle_result(), "dataset_version": "another"}), encoding="utf-8")
+    assert "sequential_models" not in run()
+    path.write_text(
+        json.dumps({**_shuffle_result(), "dataset_version": version, "rows": []}), encoding="utf-8"
+    )
+    assert "sequential_models" not in run()
+    path.write_text(json.dumps({**_shuffle_result(), "dataset_version": version}), encoding="utf-8")
+    out = run()
+    assert [r["model"] for r in out["sequential_models"]["rows"]] == ["sasrec", "ease", "dead"]
+    card = markdown(out)
+    assert "still to be run when the sequence" not in card
+    assert "the model-based version of the paper's test follows" in card
 
 
 def test_audit_includes_overlap_file(processed, monkeypatch):
@@ -324,6 +406,59 @@ def test_sequential_test_needs_validation_tasks():
 def _sequential_result():
     user, item, ts, split, n_items = _chain_dataset(n_users=120)
     return seqtest.sequential_structure_test(user, item, ts, split, n_items, n_shuffles=2, n_boot=50, seed=0)
+
+
+def _shuffle_result():
+    def ci(value, low, high):
+        return {"value": value, "ci_low": low, "ci_high": high}
+
+    def row(model, true, shuffled, change, ndcg, next_change, jaccard, verdict, verdict_next):
+        flat = {"hitrate": ci(true, true, true), "ndcg": ci(true / 2, true / 2, true / 2)}
+        moved = {"hitrate": ci(shuffled, shuffled, shuffled), "ndcg": ci(shuffled / 2, 0.0, 1.0)}
+        return {
+            "model": model,
+            "family": "test",
+            "true": {**flat, **{f"next_{k}": ci(v["value"] / 2, 0.0, 1.0) for k, v in flat.items()}},
+            "shuffled": {**moved, **{f"next_{k}": ci(v["value"] / 4, 0.0, 1.0) for k, v in moved.items()}},
+            "relative_change": {
+                "hitrate": change,
+                "ndcg": ndcg,
+                "next_hitrate": next_change,
+                "next_ndcg": next_change,
+            },
+            "jaccard": ci(jaccard, jaccard, jaccard),
+            "verdict": verdict,
+            "verdict_next": verdict_next,
+            "seconds": 1.0,
+        }
+
+    none = ci(None, None, None)
+    return {
+        "generated_at": "2027-01-01T00:00:00+00:00",
+        "dataset_version": "synthetic",
+        "split": "val",
+        "fitted_on": "train",
+        "k": 10,
+        "window": 50,
+        "n_shuffles": 5,
+        "n_bootstrap": 300,
+        "seed": 0,
+        "n_users": 1000,
+        "users_with_two_or_more": 1000,
+        "users_left_out_one_item": 40,
+        "next_item_already_in_history": 0.0,
+        "weak_above": -0.10,
+        "weak_jaccard_above": 1 / 3,
+        "reference": "Klenitskiy et al., RecSys 2024 (arXiv:2408.12008)",
+        "rows": [
+            row("sasrec", 0.04, 0.02, ci(-0.5, -0.6, -0.4), ci(-0.55, -0.65, -0.45),
+                ci(-0.7, -0.8, -0.6), 0.31, "sequential", "sequential"),
+            row("ease", 0.03, 0.0291, ci(-0.03, -0.06, 0.01), ci(-0.04, -0.07, 0.0),
+                ci(-0.2, -0.3, -0.1), 0.8, "weak", "mixed"),
+            row("dead", 0.0, 0.0, none, none, none, 1.0, None, None),
+        ],
+        "skipped": {},
+    }  # fmt: skip
 
 
 def _overlap_result():

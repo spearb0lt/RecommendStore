@@ -928,7 +928,7 @@ Durations are my estimates for part-time work and will move **[D]**. Stages over
 
 ### Stage 1: Data (about 2 weeks)
 
-- [ ] Colab notebook that streams and filters Amazon Reviews 2023 to the eight departments under the rules in section 6.2.
+- [x] Colab notebook that streams and filters Amazon Reviews 2023 to the eight departments under the rules in section 6.2. (Run in Colab on 2027-01-01: 6 minutes, same counts as the local build.)
 - [x] Resolve every **[U]** in section 6.2: shared user IDs, slice size, sequential-structure test, 2018 overlap.
 - [x] Data-quality audit in the style of your Olist audit: nulls, duplicates, price outliers, timestamp anomalies, category depth, image availability.
 - [ ] Category tree; item, review and interaction tables as validated Parquet with manifests.
@@ -977,7 +977,7 @@ Durations are my estimates for part-time work and will move **[D]**. Stages over
 
 ### Stage 5: Sequential models, two-tower, rankers, re-rankers, bundles (about 3 weeks)
 
-- [ ] GRU4Rec (checked against the official implementation), SASRec with three loss variants, two-tower with logQ correction.
+- [x] GRU4Rec (checked against the official implementation), SASRec with three loss variants, two-tower with logQ correction. *(The check ran on 2027-01-01: official code with its published settings 0.0102 [0.0097, 0.0109] NDCG@10 on test, this project's 0.0112 [0.0106, 0.0118], not separated; the official tuning script was not run. PROGRESS.md, Stage 5.)*
 - [x] ONNX export with output-parity tests. (Every training run asserts it, relative to the largest score: 1e-4. The saved models differ from PyTorch by 5e-7 to 1.1e-5, GRU4Rec by 1.0e-3 on scores above 10; the tests run in CI's training job.)
 - [x] LightGBM ranker with leak-free features; feature contributions in the inspector. *(Seen in the browser on the real models, 2026-12-26: PROGRESS.md, Stage 5.)*
 - [x] MMR, DPP, calibration, business rules, exposure constraint.
@@ -1007,6 +1007,7 @@ Durations are my estimates for part-time work and will move **[D]**. Stages over
 - [ ] Reward presets (section 8.3) with the per-preset metrics panel.
   - [x] Six presets trained on one simulated log and measured side by side; Lab view with the per-preset and guardrail tables (3,000 items, base simulator).
   - [x] Purchase-to-click ratio sweep and the SQN-against-SAC comparison at study scale (3,000 items, base variant, three seeds; run 2026-12-26).
+  - [ ] The preset, ratio and SQN-against-SAC studies again with the corrected trainer (fault found 2027-01-01: SQN and SAC fits ran without dropout; note in `PROGRESS.md` Stage 7).
 - [ ] Reproduce the tuned-GRU4Rec comparison on RetailRocket and report it plainly.
   - [x] Reduced run on real data (15,000 of 195,478 sequences, one seed, CPU): GRU4Rec 0.422 purchase HR@10 against 0.267 for GRU-SQN; reported as a pipeline check, not a reproduction.
   - [ ] The full run (all sequences, several seeds; GPU or notebook 06).

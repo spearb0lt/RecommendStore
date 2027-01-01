@@ -306,9 +306,18 @@ Every model is evaluated the same way: tuned on the validation period, refitted 
 | 5 to 19 items | 0.0102 [0.0095, 0.0109] | 30,752 |
 | 20 or more | 0.0082 [0.0067, 0.0100] | 3,632 |
 
+**Checked against the official implementation (test)**
+
+| Model | NDCG@10 | Recall@10 | Users |
+|---|---:|---:|---:|
+| This project's GRU4Rec (served) | 0.0112 [0.0106, 0.0118] | 0.0177 [0.0168, 0.0186] | 50,000 |
+| Official GRU4Rec, settings retailrocket_bprmax_shared_best | 0.0102 [0.0097, 0.0109] | 0.0161 [0.0152, 0.0172] | 50,000 |
+
+*Same interactions, same users, same evaluator. Result: the two are not separated (ratio 1.09; the intervals overlap). Official settings tried: retailrocket_bprmax_shared_best (validation NDCG@10 0.0107), rees46_xe_shared_best (validation NDCG@10 0.0097). The official parameter files were tuned on other datasets and the official tuning script was not run; this project's GRU4Rec had its own tuning budget (see its model card). Official code: https://github.com/hidasib/GRU4Rec_PyTorch_Official (not part of this repository).*
+
 > **Note.** Use it for: A recurrent next-item model; a retriever for 'next you might need'.
 
-> **Caution.** Watch out for: Trained here with full cross-entropy, not the BPR-max/TOP1 losses of the official code; see the comparison notebook before quoting it as GRU4Rec.
+> **Caution.** Watch out for: Trained here with full cross-entropy on whole histories, not with the sampled losses and session-parallel batches of the official code. Where the comparison with the official implementation has been run (`reco train check-gru4rec`) its table is in this card; without it, do not quote the row as GRU4Rec.
 
 ## twotower
 

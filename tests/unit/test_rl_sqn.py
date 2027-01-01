@@ -106,6 +106,27 @@ def test_sac_weights_the_supervised_loss_by_a_detached_q_value():
         assert float(norm_loss) == pytest.approx(float((w * ce).mean() + parts["q_loss"]), rel=1e-5)
 
 
+def test_the_target_leaves_both_copies_in_the_mode_they_came_in():
+    """Dropout is off for the target only. The copy that evaluates a batch is updated in another one:
+    left in evaluation mode it would train without dropout from then on (found 2027-01-01, when a
+    cuDNN GRU refused the backward pass)."""
+    p = {**SQN_DEFAULTS, **SMALL, "mode": "sqn", "dropout": 0.5}
+    torch.manual_seed(0)
+    main, other = SQNNet(N_ITEMS, p).train(), SQNNet(N_ITEMS, p).train()
+    batch = _batch()
+    for first, second in ((main, other), (other, main), (main, other)):
+        loss, _ = sqn_losses(first, second, *batch, 0.5, weight_actor=False)
+        assert first.training and second.training
+        loss.backward()
+    # with dropout on, two passes over the same batch differ; the target itself does not
+    a, _ = sqn_losses(main, other, *batch, 0.5, weight_actor=False)
+    b, _ = sqn_losses(main, other, *batch, 0.5, weight_actor=False)
+    assert float(a.detach()) != float(b.detach())
+    main.eval(), other.eval()
+    sqn_losses(main, other, *batch, 0.5, weight_actor=False)
+    assert not main.training and not other.training
+
+
 def _planted(n: int = 3000, seed: int = 0):
     """Next item = last item + 1 (mod N): a pattern any sequence model must learn."""
     rng = np.random.default_rng(seed)

@@ -108,7 +108,8 @@ class Dataset:
         """Binary user x item interaction matrix."""
         m = self.mask(upto)
         mat = sp.csr_matrix(
-            (np.ones(int(m.sum()), dtype=dtype), (self.user[m], self.item[m])), shape=(self.n_users, self.n_items)
+            (np.ones(int(m.sum()), dtype=dtype), (self.user[m], self.item[m])),
+            shape=(self.n_users, self.n_items),
         )
         mat.sum_duplicates()
         mat.data[:] = 1
@@ -150,7 +151,9 @@ class Dataset:
         m = self.mask(upto)
         b, i = self.basket[m], self.item[m]
         _, inv = np.unique(b, return_inverse=True)
-        mat = sp.csr_matrix((np.ones(len(i), dtype=np.float32), (inv, i)), shape=(int(inv.max()) + 1, self.n_items))
+        mat = sp.csr_matrix(
+            (np.ones(len(i), dtype=np.float32), (inv, i)), shape=(int(inv.max()) + 1, self.n_items)
+        )
         mat.sum_duplicates()
         mat.data[:] = 1
         sizes = np.asarray(mat.sum(axis=1)).ravel()

@@ -284,6 +284,10 @@ def cell_settings(run, world: World, kw: dict[str, Any]) -> dict[str, Any]:
         settings[name] = value if simple else repr(value)
     settings["world_items"] = int(world.n_items)
     settings["world_source"] = str(world.meta.get("source", "unknown"))
+    if getattr(run, "uses_trainer", False):  # a result of an older trainer is not read back
+        from reco.rl import jobs
+
+        settings["trainer_revision"] = jobs.TRAINER_REVISION
     return settings
 
 
@@ -851,6 +855,9 @@ def r2_run(
     if keep_models:
         out["_models"] = {name: fit.model for name, fit in fitted.items()}
     return out
+
+
+r2_run.uses_trainer = True  # type: ignore[attr-defined]
 
 
 def r2_study(

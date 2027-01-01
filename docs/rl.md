@@ -137,6 +137,15 @@ variants. The effective sample size is the number to read first.
 
 ## Reward presets and R2: a sequence model with a Q-head
 
+> **Warning, 2027-01-01.** Every SQN and SAC number in this document was measured with a fault in
+> the trainer: after the first batch of an epoch that updated the second copy of the network, both
+> copies were trained with dropout off (`sqn_losses` left the copy that evaluates the target in
+> evaluation mode). The supervised reference next to them was trained with dropout. The fault is
+> fixed (`jobs.TRAINER_REVISION = 2`; saved results of the old trainer are not read back) and the
+> studies are owed again; until they have run, read the comparisons between presets, between SQN
+> and SAC and against the supervised model as unconfirmed. R1, R3 and constrained policy learning
+> do not use this trainer.
+
 **The presets** (`reco/rl/rewards.py`). A logged interaction is a click that may be followed by an
 add-to-cart and a purchase. A preset turns it into one number. The names are those of the rule-based presets
 the storefront already switches between; these are their trained counterpart.
@@ -787,7 +796,8 @@ uv run --no-sync python -m reco rl benchmark --max-sequences 15000 --epochs 12 -
 ```
 
 Every study command saves each finished cell under `artifacts/rl/cells/` and continues from there when run
-again with the same settings.
+again with the same settings. The benchmark keeps each finished seed the same way (one file for the data,
+the epoch cap and the seed; it is reused only when the grid, the models and the data counts are the same).
 
 Constrained policy learning (CPU; the study saves after every seed and continues when run again):
 

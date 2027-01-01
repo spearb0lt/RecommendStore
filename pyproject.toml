@@ -105,7 +105,9 @@ explicit = true
 [tool.ruff]
 line-length = 110
 target-version = "py312"
-extend-exclude = ["apps/web", "notebooks", "data", "artifacts"]
+# "./data" is the gitignored folder at the root. A bare "data" would also hide reco/data, which
+# then went unchecked (found 2027-01-01).
+extend-exclude = ["apps/web", "notebooks", "./data", "./artifacts"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "UP", "B", "SIM", "RUF", "NPY", "PERF"]

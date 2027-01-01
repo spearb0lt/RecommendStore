@@ -14,6 +14,7 @@ Evaluating `split=TEST` uses histories from TRAIN+VAL and expects the model fitt
 from __future__ import annotations
 
 import time
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -36,6 +37,9 @@ class EvalConfig:
     seed: int = 0
     exclude_seen: bool = True
     popular_top_n: int = 100  # hits outside the N most popular items count as "serendipitous"
+    # A study may change the histories the model is shown (`reco.eval.seqshuffle` shuffles them).
+    # What is excluded as already seen and what counts as a hit do not change with it.
+    history_transform: Callable[[HistoryBatch], HistoryBatch] | None = None
 
 
 @dataclass
@@ -93,6 +97,8 @@ def rank_users(
     for start in range(0, len(users), cfg.batch_size):
         chunk = users[start : start + cfg.batch_size]
         batch = HistoryBatch.from_histories(hist, chunk, max_len=cfg.max_history, now_ms=ds.cut_ts(upto))
+        if cfg.history_transform is not None:
+            batch = cfg.history_transform(batch)
         scores = model.score(batch)
         if scores.shape != (len(chunk), ds.n_items):
             raise ValueError(

@@ -94,6 +94,10 @@ through the same `score()`.
   into the product page's "Similar items" they fill a rail that interaction neighbours alone leave
   short on 56% of catalog pages, and the product a shopper turned to next is in it more often
   (0.237 against 0.218 in the first twelve; 20,000 pairs; `reco eval similar`).
+- `gru4rec` is this project's implementation, checked against the official one: the official
+  code with its published settings scores 0.0102 (0.0097 to 0.0109) on the same users, not
+  separated from the 0.0112 above (`reco train check-gru4rec`; the official tuning script was not
+  run, so a tuned official model may do better).
 - The numbers are small because the task is strict: a user's interactions in a later period than
   anything the model saw, ranked against the whole catalog.
 - **Not yet equal:** tuning budgets differ between models (1 to 10 trials; each card says how many),

@@ -23,6 +23,14 @@ import numpy as np
 from reco.models.base import HistoryBatch
 from reco.models.onnx_models import SequenceEncoderModel
 
+# Raised when the trainer changes what a fit computes, so that results saved by an older trainer are
+# run again instead of read back (it is part of the settings a saved result is compared on).
+# 2 (2027-01-01): `sqn_losses` left the copy that evaluates the target in evaluation mode, so from the
+# first batch that updated the other copy on, both were trained without dropout. Revision 1 results
+# in SQN and SAC mode are fits without dropout, whatever `dropout` says; supervised fits are not
+# affected.
+TRAINER_REVISION = 2
+
 
 @dataclass
 class Fitted:

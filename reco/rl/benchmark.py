@@ -37,6 +37,7 @@ Licence: RetailRocket is CC BY-NC-SA 4.0. Nothing derived from it is written out
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from typing import Any
 
@@ -208,13 +209,39 @@ def run(
     printed as RetailRocket."""
     from reco.rl import jobs
     from reco.rl import preset_eval as pe
+    from reco.rl.experiments import RESULTS_DIR, load_result, save_result, t_interval
     from reco.rl.experiments import log as say
-    from reco.rl.experiments import save_result, t_interval
 
     full, stats = load(path, max_sequences, seed=0)
     n_items = stats["used"]["items"]
+    # A finished seed is kept and read back by a later run with the same data and settings: the
+    # full run is hours a seed, and a run that stops must not start from nothing.
+    checkpoint = Path(out_dir or RESULTS_DIR) / "cells" if save else None
+    settings = json.loads(
+        json.dumps(
+            {
+                "used": stats["used"],
+                "sampled": bool(stats["sampled"]),
+                "epochs": epochs,
+                "grid": list(grid),
+                "models": {name: MODELS[name] for name in models},
+                "state_len": STATE_LEN,
+                "gamma": GAMMA,
+                "rewards": [R_CLICK, R_PURCHASE],
+                "sac_warmup_epochs": SAC_WARMUP_EPOCHS,
+                "trainer_revision": jobs.TRAINER_REVISION,
+            }
+        )
+    )
+    scale = stats["used"]["sequences"] if stats["sampled"] else "all"
     per_seed: list[dict[str, Any]] = []
     for seed in seeds:
+        cell_name = f"{NAME}__{scale}__e{epochs}__s{seed}"
+        cached = load_result(cell_name, checkpoint) if checkpoint else None
+        if cached is not None and cached.get("settings") == settings:
+            per_seed.append(cached["cell"])
+            say(f"{label} seed {seed}: read from {checkpoint}")
+            continue
         train, val, test = full.split(seed=seed)
         reward = np.where(train.purchase, R_PURCHASE, R_CLICK).astype(np.float32)
         data = {
@@ -273,9 +300,10 @@ def run(
                 f"{label} seed {seed} {name}: purchase HR@10 {chosen[name]['purchase_hr10']:.4f}, "
                 f"click HR@10 {chosen[name]['click_hr10']:.4f}"
             )
-        per_seed.append(
-            {"seed": seed, "train_events": len(train), "test_events": len(test), "models": chosen}
-        )
+        cell = {"seed": seed, "train_events": len(train), "test_events": len(test), "models": chosen}
+        if checkpoint:
+            save_result(cell_name, {"settings": settings, "cell": cell}, checkpoint)
+        per_seed.append(cell)
     keys = [k for k in per_seed[0]["models"][models[0]] if k.startswith(("purchase_", "click_"))]
     summary = {
         name: {key: t_interval([s["models"][name][key] for s in per_seed]) for key in keys} for name in models
