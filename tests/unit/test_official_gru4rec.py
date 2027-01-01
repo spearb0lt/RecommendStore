@@ -176,3 +176,25 @@ def test_adapter_reproduces_the_official_evaluation(tiny_ds):
     assert recall[cutoff] == pytest.approx(hits / n, abs=1e-9)
     assert mrr[cutoff] == pytest.approx(reciprocal / n, abs=1e-6)
     assert Path(check.OUT_PATH).name == "gru4rec_official.json"
+
+
+def test_a_stopped_run_keeps_its_validation_results(tmp_path):
+    """One parameter file trains for hours: its result is reused only for the same data and settings."""
+    out = tmp_path / "checks" / "gru4rec_official.json"
+    partial = check.partial_path(out)
+    assert partial.parent == out.parent and partial != out
+    params = {"loss": "bpr-max", "layers": [224], "n_epochs": 10}
+    entry = {"paramfile": "a", "params": params, "train_seconds": 1.0, "val": {"n_users": 5, "metrics": {}}}
+
+    assert check.read_partial(partial, "v1", 100, "a", params) is None  # nothing saved yet
+    check.write_partial(partial, "v1", 100, [entry])
+    assert check.read_partial(partial, "v1", 100, "a", params) == entry
+    assert check.read_partial(partial, "v1", 100, "a", {**params, "layers": (224,)}) == entry
+
+    assert check.read_partial(partial, "v2", 100, "a", params) is None  # another dataset
+    assert check.read_partial(partial, "v1", None, "a", params) is None  # other users
+    assert check.read_partial(partial, "v1", 100, "b", params) is None  # another parameter file
+    assert check.read_partial(partial, "v1", 100, "a", {**params, "n_epochs": 5}) is None  # edited file
+
+    partial.write_text("{not json", encoding="utf-8")
+    assert check.read_partial(partial, "v1", 100, "a", params) is None

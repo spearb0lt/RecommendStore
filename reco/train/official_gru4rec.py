@@ -189,6 +189,52 @@ def train_official(
     return OfficialAdapter(gru, ds.n_items, label=label), seconds
 
 
+def _plain(params: dict[str, Any]) -> dict[str, Any]:
+    """Parameters as they are written to JSON and compared with a saved copy."""
+    return {k: (list(v) if isinstance(v, (list, tuple)) else v) for k, v in params.items()}
+
+
+def partial_path(out_path: Path) -> Path:
+    """Where the validation results of a run in progress are kept, next to its final file."""
+    return out_path.with_name(out_path.stem + ".partial.json")
+
+
+def write_partial(
+    path: Path, dataset_version: str, eval_users: int | None, tried: list[dict[str, Any]]
+) -> None:
+    """Save the validation results so far: one parameter file takes hours to train."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    body = {"dataset_version": dataset_version, "eval_users": eval_users, "tried": tried}
+    path.write_text(json.dumps(body, indent=2, default=float), encoding="utf-8")
+
+
+def read_partial(
+    path: Path, dataset_version: str, eval_users: int | None, paramfile: str, params: dict[str, Any]
+) -> dict[str, Any] | None:
+    """
+    The saved validation result of one parameter file, or None.
+
+    Only a result measured on the same dataset, with the same number of users and with exactly the
+    parameters the file holds now is reused; anything else is trained again.
+    """
+    try:
+        saved = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    if not isinstance(saved, dict) or saved.get("dataset_version") != dataset_version:
+        return None
+    if saved.get("eval_users") != eval_users:
+        return None
+    for entry in saved.get("tried") or []:
+        if (
+            entry.get("paramfile") == paramfile
+            and entry.get("params") == _plain(dict(params))
+            and "val" in entry
+        ):
+            return entry
+    return None
+
+
 def _row(result: EvalResult) -> dict[str, Any]:
     keep = ("ndcg@10", "recall@10", "mrr@10", "coverage@10", "ndcg@20", "recall@20")
     return {
@@ -227,16 +273,25 @@ def run_check(
     val_cfg = EvalConfig(split=VAL, max_users=eval_users)
     test_cfg = EvalConfig(split=TEST, max_users=eval_users)
 
+    partial = partial_path(out_path) if out_path is not None else None
     tried: list[dict[str, Any]] = []
     for name in paramfiles:
         params = load_params(repo, name)
+        done = read_partial(partial, ds.version, eval_users, name, params) if partial else None
+        if done is not None:
+            tried.append(done)
+            _log(
+                f"official GRU4Rec, {name}: validation result of an earlier, stopped run reused "
+                f"(ndcg@10={done['val']['metrics']['ndcg@10']['value']:.4f})"
+            )
+            continue
         _log(f"official GRU4Rec, {name}: training on the training period ({device})")
         model, seconds = train_official(official, ds, TRAIN, params, device, f"gru4rec_official[{name}]")
         result = evaluate(model, ds, val_cfg)
         tried.append(
             {
                 "paramfile": name,
-                "params": {k: (list(v) if isinstance(v, list) else v) for k, v in params.items()},
+                "params": _plain(params),
                 "train_seconds": round(seconds, 1),
                 "val": _row(result),
             }
@@ -248,6 +303,8 @@ def run_check(
         del model
         if device.startswith("cuda"):
             torch.cuda.empty_cache()
+        if partial is not None:
+            write_partial(partial, ds.version, eval_users, tried)
 
     best = max(tried, key=lambda t: t["val"]["metrics"]["ndcg@10"]["value"])
     _log(f"official GRU4Rec: {best['paramfile']} chosen on validation; refitting on training + validation")
@@ -289,4 +346,5 @@ def run_check(
     if out_path is not None:
         out_path.parent.mkdir(parents=True, exist_ok=True)
         out_path.write_text(json.dumps(summary, indent=2, default=float), encoding="utf-8")
+        partial_path(out_path).unlink(missing_ok=True)  # everything in it is in the summary now
     return summary
