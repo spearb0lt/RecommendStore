@@ -50,9 +50,9 @@ What the measurements say, in order of how much weight they carry:
 6. **Most of what reinforcement learning was expected to buy did not appear (simulated).** One
    result is clear and robust (a Top-K policy gradient for slates). The reward presets did not do
    what their names say, and no preset beat the same model trained with no reward at all. (The
-   preset numbers are unconfirmed since 2027-01-01: a trainer fault, found that day, had switched
-   dropout off in the reward-trained fits and not in the model they are compared with; the studies
-   are owed again.)
+   preset studies were run twice: a trainer fault found on 2027-01-01 had switched dropout off
+   in the reward-trained fits and not in the model they are compared with. The numbers here are
+   from the corrected trainer; the conclusions did not change.)
 7. **An evaluator fitted on the log overstates what a constrained policy delivers (simulated).**
    A policy learned from logs alone to meet two exposure floors missed one of them by about six
    points while the log said both were met. One measured correction closed the gap, and meeting
@@ -563,21 +563,24 @@ paper; no offline-RL library was used. Nothing trained here is served.
 
 ### What did not
 
-The two entries on reward presets and the purchase reward below were measured with a fault in the
-trainer (found and fixed on 2027-01-01: the SQN and SAC fits ran without dropout, the supervised
-model they are compared with ran with it). They are kept as measured and are unconfirmed until the
-studies have run again; the other entries do not use that trainer.
+The two entries on reward presets and the purchase reward below were first measured with a fault
+in the trainer (found and fixed on 2027-01-01: the SQN and SAC fits ran without dropout, the
+supervised model they are compared with ran with it). The numbers below are from the corrected
+trainer, run the same day; the faulty ones differed in the second decimal and led to the same
+reading ([rl.md](rl.md), "What the corrected trainer changed"). The other entries do not use that
+trainer.
 
 - **In one slot, no learned policy beats the hand-written category ranker** (0.095 against
   0.099).
 - **The reward presets did not do what their names say.** The revenue preset does not recommend
-  higher-priced items (mean price 38.0 against 39.0 for the model with no reward). The discovery
-  preset has the lowest coverage of all (0.147 against 0.201). No preset earned measurably more
+  higher-priced items (mean price 37.3 against 39.0 for the model with no reward). The discovery
+  preset has the lowest coverage of all (0.116 against 0.201). No preset earned measurably more
   clicks, purchases or revenue than the same model trained with no reward, and the reward-weighted
-  loss cost next-click accuracy in every case (click NDCG@10 0.097 to 0.125 against 0.149). Across
-  the nine variants the best preset by revenue is a different one in 7 of 9: the order is noise.
+  loss cost next-click accuracy in every case (click NDCG@10 0.106 to 0.133 against 0.149). Across
+  the simulator variants the best preset by revenue is a different one than in the base variant
+  in 7 of the 8 others: the order is noise.
 - **A larger purchase reward buys no purchases and costs clicks.** At a purchase-to-click ratio
-  of 20 the click hit rate is 0.135 against 0.208 at a ratio of 1.
+  of 20 the click hit rate is 0.139 against 0.212 at a ratio of 1.
 - **From a narrow log, offline RL bought nothing.** Nothing beat the logging policy (0.322), and
   uncorrected double DQN became unstable. The gain in the broad log came from the log's
   exploration, not from the algorithm alone.
@@ -890,8 +893,8 @@ The first three were found by running the whole loop end to end, not by a test.
 - Real visitors. Every live mechanism (experiments, bandit, canary, monitors) is tested and has
   seen no real traffic.
 - Equal tuning budgets. The neural rows are lower bounds.
-- Full-catalog reinforcement-learning runs and the full RetailRocket benchmark (both need the GPU),
-  and the reward-preset studies again with the corrected trainer.
+- Full-catalog reinforcement-learning runs and the full RetailRocket benchmark (both need the GPU;
+  both were running on 2027-01-01).
 - A Decision Transformer (a stretch goal). HSTU at the scale of its paper: the layer was trained
   at SASRec's size on the laptop only ([hstu.md](hstu.md)).
 - Alert delivery, a scheduled refresh job, and more than one API worker.

@@ -245,3 +245,74 @@ def test_fit_models_in_process_and_in_a_worker_return_the_same_kind_of_model():
         assert fitted.q_model is not None
         assert len(fitted.report["history"]) == 3 and fitted.report["history"][-1]["val"] > 0.5
         assert pe.serving_score_fn(fitted.model)(states[:5]).shape == (5, N_ITEMS)
+
+
+def test_a_kept_job_folder_outlives_a_failure_and_its_models_are_not_trained_again(tmp_path, monkeypatch):
+    import json
+
+    states, items = _planted(1200)
+    data = {
+        "state": states,
+        "item": items,
+        "last": np.zeros(len(items), dtype=bool),
+        "reward": np.ones(len(items), dtype=np.float32),
+        "val_state": states[:200],
+        "val_item": items[:200].astype(np.int64),
+    }
+    spec = {
+        "label": "m",
+        "params": {**SMALL, "mode": "sqn", "epochs": 2},
+        "reward": "reward",
+        "validate": True,
+    }
+    keep = tmp_path / "jobs" / "cell"
+    load = jobs._load
+
+    def fails(job_dir, labels):
+        raise AssertionError("stopped after the fits")
+
+    monkeypatch.setattr(jobs, "_load", fails)
+    with pytest.raises(AssertionError, match="stopped after the fits"):
+        jobs.fit_models(N_ITEMS, data, [spec], device="cpu", keep_dir=keep)
+    saved = json.loads(
+        (keep / "models" / "m.report.json").read_text(encoding="utf-8")
+    )  # the fit is still there
+
+    monkeypatch.setattr(jobs, "_load", load)
+    fitted = jobs.fit_models(N_ITEMS, data, [spec], device="cpu", keep_dir=keep)["m"]
+    assert fitted.report["seconds"] == saved["seconds"]  # read back, not trained a second time
+    assert fitted.report["parity_max_abs_diff"] < 1e-4
+    assert not keep.exists()  # removed once everything was loaded and checked
+
+    # a folder left by another job (other data here) is not mistaken for this one's
+    monkeypatch.setattr(jobs, "_load", fails)
+    with pytest.raises(AssertionError):
+        jobs.fit_models(N_ITEMS, data, [spec], device="cpu", keep_dir=keep)
+    stale = (keep / "models" / "m.report.json").stat().st_mtime_ns
+    monkeypatch.setattr(jobs, "_load", load)
+    other = {**data, "reward": np.full(len(items), 2.0, dtype=np.float32)}
+    jobs.fit_models(N_ITEMS, other, [spec], device="cpu", keep_dir=keep)
+    assert not keep.exists() and stale  # it ran: the stale folder was cleared and trained anew
+
+
+def test_on_a_gpu_the_reference_is_the_exact_network_and_cudnn_runs_at_full_precision():
+    import torch
+
+    if not torch.cuda.is_available():
+        pytest.skip("needs a GPU")
+    states, items = _planted()
+    fit = fit_sqn(
+        N_ITEMS,
+        states,
+        items,
+        np.ones(len(items), dtype=np.float32),
+        np.zeros(len(items), dtype=bool),
+        {**SMALL, "mode": "sqn", "epochs": 3},
+        label="gpu",
+        verbose=False,
+        device="cuda",
+    )
+    assert torch.backends.cudnn.allow_tf32 is False
+    # with the reference taken on a card with TF32 this difference was 4.5e-4 of the score scale
+    scale = max(1.0, float(np.abs(fit.reference).max()))
+    assert fit.report["parity_max_abs_diff"] < 2e-5 * scale

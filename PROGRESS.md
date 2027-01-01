@@ -35,8 +35,8 @@ how its files come back). All of it is committed and pushed (`7b94e95`, `7613e78
 **Image-embedding neighbours are
 done** (13:24 to 14:00 on the CPU; note under Stage 4, ticked). **The review text of all eight
 departments is extracted (finished 18:23), validated and loaded into Postgres** (921,359 reviews
-for all 48,000 items; note under Stage 1, ticked; the product page of a second department has not
-been looked at in a browser yet). Also finished on 2027-01-01 and committed: the RecTools cross-check on real data (Stage
+for all 48,000 items; note under Stage 1, ticked; character references in 5% of the texts were
+found in the browser check and fixed, second note there). Also finished on 2027-01-01 and committed: the RecTools cross-check on real data (Stage
 2), the recorded tour and the screen-reader structure test (Stage 12), and the similar-items rail
 with description and photo neighbours (Stage 4, commit `9d06e84`), and a rail-fill rule for
 promotions with two engine fixes for the similar rail (Stage 4, commit `91bd74f`), and the same
@@ -339,6 +339,24 @@ department in the database gives the table above. `reco data validate`: 171 of 1
 PLAN item on validated tables is ticked. Not done: a product page of a department other than
 games has not been opened in a browser since the load (memory on the laptop was taken by the
 training jobs); the page reads the same table for every department.
+
+**2027-01-01: character references in the review text.** The browser check that was still open
+found a fault: a product page of the home department (item 12009, 20 reviews, four pages) showed
+`&#34;` where the reviewer wrote a quotation mark. The source files carry HTML character
+references, and `clean_text` did not decode them: 48,094 of 921,359 texts (5.2%) and 339 titles
+had at least one (`&#34;` in 43,297, then `&quot;`, `&lt;`, `&amp;`). Fixed in
+`reco/data/reviews.py`: `normalise_text` decodes references until the text stops changing (a
+few are escaped two to four times), before the length rules. The saved parts were brought to the
+new rule without a second download (`reco data reviews --reclean`, 27 seconds; recorded in the
+manifest under `recleaned`): no row added or dropped, 2 texts are now under the 20-character
+minimum and stay (a fresh extraction would have passed them over for the next review of the item,
+so a fresh file could differ in those two items). Validated, SHA-256 equal to the manifest,
+loaded again (921,359 rows), no `&#34;` or `&amp;` left in the database; the 3 remaining
+matches of the pattern are text ("AT&T;"). Seen in a browser afterwards: the same page shows
+the quotation marks; the Lab data card's new section "Do the trained models use the order?"
+draws its chart with negative bars, zero line, intervals and legend, and both tables. Tests: 12
+of 12 in `test_reviews.py` (decoding, double escapes, the re-clean path). A copy of the files
+as they were is in `artifacts/backup/reviews-before-reclean` (426 MB, can be deleted).
 
 ### Stage 2: Evaluation harness and baselines (2026-12-25; cross-check 2027-01-01)
 
@@ -1300,6 +1318,59 @@ the laptop-scale studies again (`reco rl presets --variants all --eval-sessions 
 --in-process`, `reco rl ratio --device cpu`, `reco rl modes --device cpu`, then `reco rl report`)
 and a rewrite of the R2 sections of `docs/rl.md` and of the report from the new numbers; until
 then both carry a dated warning.
+
+**2027-01-01: the preset studies again with the corrected trainer** (laptop scale, CPU, 18:25 to
+21:38, `artifacts/logs/rl-rerun.log`, every step exit 0). The same commands, cells, seeds and logs
+as on 2026-12-25/26: presets in nine simulator variants (27 cells, 6 to 7 minutes each), the ratio
+sweep (3 cells), SQN against SAC (6 cells), then `reco rl report`. The results of the old trainer
+are kept as `artifacts/rl/r2_{presets,ratio,modes}.rev1.json` for the comparison.
+
+| Base variant, 3 seeds | Old trainer (no dropout) | Corrected |
+|---|---|---|
+| Top-10 overlap of a preset with the supervised model | 0.38 to 0.47 | 0.41 to 0.49 |
+| Click NDCG@10 of the presets (supervised: 0.149 in both) | 0.097 to 0.125 | 0.106 to 0.133 |
+| Coverage@10, discovery preset (supervised: 0.201 [0.171, 0.230]) | 0.147 [0.116, 0.178] | 0.116 [0.099, 0.132] |
+| Intra-list diversity, constrained preset (floor 0.6) | 0.535 [0.489, 0.582] | 0.535 [0.508, 0.563] |
+| Multiplier after 12 passes, constrained preset | 3.9 to 4.1 | 3.3 to 3.9 |
+| Mean price, revenue preset (supervised: 39.0) | 38.0 | 37.3 |
+| Click HR@10 at purchase-to-click ratio 20 against 1 | 0.135 against 0.208 | 0.139 against 0.212 |
+| Overlap with supervised, revenue preset, SQN / SAC | 0.48 / 0.38 | 0.51 / 0.42 |
+| Variants (of 9) where the model with no reward has most clicks | 8 | 7 |
+
+Reading: with dropout on, the reward-trained models sit a little closer to the supervised one and
+cover less of the catalog. The discovery preset's lower coverage is now separated from the
+supervised model's (the intervals touched before). No conclusion changed: the rewards do not do
+what their names say, no preset earns measurably more than the model trained with no reward, the
+constraint moves diversity and does not reach its floor, a larger purchase reward costs clicks and
+buys no purchases, and the order of the presets changes from one simulator to the next with no
+pair swapping outside its intervals. `docs/rl.md` (preset sections, "Finished on 2026-12-26", a
+new paragraph "What the corrected trainer changed", and the fault as a third entry under "Three
+failures worth knowing about") and `docs/report.md` (finding 6, "What did not") carry the new
+numbers; the dated warnings are gone. The Lab pages `presets` and `rl` were regenerated and
+looked at in a browser at about 22:00 (new numbers, "Simulated data" label). The PLAN sub-item is ticked.
+
+**2027-01-01: the full RetailRocket run stopped a second time, at the export check.** The run
+started at 17:50 trained the sixteen fits of seed 0 on the laptop GPU (about four hours) and then
+stopped while loading them: "GRU__0: exported model differs from PyTorch by 0.00367 (scale 18.2)",
+twice the allowed 1e-4 of the score scale. The export was not at fault. Measured on this card
+(RTX 3050, torch 2.14.1+cu126): PyTorch lets cuDNN run a GRU in TF32 by default
+(`torch.backends.cudnn.allow_tf32` is true), and a GRU's scores then differ from the CPU's by
+4.5e-4 of their scale; with the flag off, by 3.5e-6. The reference scores the check compares
+against were computed on the training device, so on a card with TF32 the check compared the exact
+exported network with a reduced-precision run of it. Colab's T4 has no TF32, which is why the same
+check passes there. The sixteen fits were lost with the temporary job folder.
+
+Changed: (1) `export` computes the reference on the CPU, so the check is about the export on
+every machine; (2) `fit_sqn` switches TF32 off in cuDNN, so a fit on this card is the same
+computation as on a CPU or a T4 up to rounding (no saved result comes from a TF32 run, so
+`TRAINER_REVISION` stays 2); (3) `jobs.fit_models(keep_dir=...)`: the benchmark's job folder
+is `artifacts/rl/jobs/<cell>`, it stays until every model is loaded and checked, and a later run
+with the same fits and data trains only what is missing; (4) the benchmark result records
+`trainer_revision`, and the Lab page says so when it shows a result from the old trainer (the
+reduced run of 2026-12-26). Tests: a kept folder outlives a failure and its fit is read back, a
+folder of another job is not reused, and on a GPU the export difference is under 2e-5 of the scale
+with TF32 off (16 of 16 in `test_rl_sqn.py` and `test_rl_benchmark.py`, GPU test included).
+The benchmark was started a third time at 22:03 (`artifacts/logs/rl-benchmark-full.log`).
 
 ### Stage 8: MLOps (2026-12-25 and 2026-12-26, partly open)
 

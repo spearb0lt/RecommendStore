@@ -72,44 +72,45 @@ that created it. A new session creates it again (tool `CronCreate`, loaded throu
 - **A fault in the R2 trainer, found at 17:46 and fixed** (`PROGRESS.md` Stage 7, note of
   2027-01-01): `sqn_losses` left the second copy of the network in evaluation mode, so every SQN
   and SAC fit before this date was trained without dropout. `jobs.TRAINER_REVISION = 2` is part of
-  the saved settings, so old cells under `artifacts/rl/cells/` are not read back. `docs/rl.md` and
-  `docs/report.md` carry a dated warning. **Owed: the laptop-scale studies again**, one after the
-  other on the CPU once the review job has ended (about 4.5 hours in all on 2026-12-26):
-  `uv run --no-sync python -m reco rl presets --variants all --eval-sessions 10000 --device cpu --in-process`,
-  `uv run --no-sync python -m reco rl ratio --device cpu`,
-  `uv run --no-sync python -m reco rl modes --device cpu`, then `reco rl report`, then rewrite the
-  R2 sections of `docs/rl.md` ("Reward presets and R2", "Finished on 2026-12-26") and the two
-  entries under "What did not" in `docs/report.md` section 7 from the new numbers, remove the
-  warnings and tick the new `PLAN.md` sub-item ("The preset, ratio and SQN-against-SAC studies
-  again with the corrected trainer").
-- **Running since 17:50 on 2027-01-01 on the GPU: the full RetailRocket benchmark, second start**
-  (the first stopped at 17:46 on the fault above; its log is
-  `artifacts/logs/rl-benchmark-full.failed-1701.log`):
+  the saved settings, so old cells are not read back. **The laptop-scale studies were run again**
+  (18:25 to 21:38, `artifacts/logs/rl-rerun.log`, exit 0), `docs/rl.md` and `docs/report.md` carry
+  the new numbers (no conclusion changed; second Stage 7 note of 2027-01-01 has the comparison
+  table), the Lab pages `presets` and `rl` were regenerated and looked at, and the `PLAN.md`
+  sub-item is ticked. Nothing is owed here. The old results are kept as
+  `artifacts/rl/r2_{presets,ratio,modes}.rev1.json`; `.uvtmp/rl_tables.py` (untracked scratch)
+  prints the document's tables from a result file.
+- **Running since 22:03 on 2027-01-01 on the laptop GPU: the full RetailRocket benchmark, third
+  start.** The second start (17:50) trained all sixteen fits of seed 0 in about four hours and
+  then stopped at the export check: this card runs cuDNN GRUs in TF32 by default, the reference
+  scores were computed on the GPU, and they differed from the exact exported model by more than
+  the check allows (third Stage 7 note of 2027-01-01; logs
+  `artifacts/logs/rl-benchmark-full.failed-1701.log` and `.failed-1750.log`). Fixed: the
+  reference is computed on the CPU, TF32 is off in the trainer, and the benchmark's job folder
+  `artifacts/rl/jobs/retailrocket__all__e20__s<seed>` now outlives a failure (a rerun trains only
+  the missing fits). Command:
   `uv run --no-sync python -m reco rl benchmark --epochs 20 --seeds 0,1,2 --device cuda`, log
   `artifacts/logs/rl-benchmark-full.log` (nothing is printed while a seed trains; four lines a
-  seed, then the summary and `EXIT <code>`; `nvidia-smi` shows whether it works). 16 fits a seed;
-  a supervised GRU fit took 6.5 to 12.5 minutes in the first start, so expect 2.5 to 3.5 hours a
-  seed (estimate). Every finished seed is kept in
-  `artifacts/rl/cells/retailrocket__all__e20__s<seed>.json` and read back by the same command. The
-  reduced result of 2026-12-26 (made by the faulty trainer) is kept as
-  `artifacts/rl/retailrocket.reduced.json`. When it ends: `uv run --no-sync python -m reco rl report`,
-  then `docs/rl.md` ("R2 benchmark"), `PROGRESS.md` Stage 7, `docs/report.md` ("Not built or not
-  run"), and the `PLAN.md` sub-item "The full run (all sequences, several seeds ...)".
-- **Finished 18:23 on 2027-01-01: the review text of all eight departments** (`EXIT 0`; 921,359
-  reviews for 48,000 items, `reviews.manifest.json` says `"complete": true`), loaded into Postgres
-  at 18:31 (`reco serve load-reviews`: 921,359 loaded, none skipped), and `reco data audit` ran at
-  18:34 (`docs/data-card.md` and the Lab document now hold the shuffle test of the trained models;
-  committed in `e6890d8`). The notes are written (Stage 1 note of 2027-01-01, owner item 12, the
-  `PLAN.md` line ticked, the line removed from `docs/report.md`). **Still to do for it:** look at a
-  product page of a department other than games and at the new section of the Lab data-card page
-  in a browser (its chart has negative bars that have not been seen yet); both need the API and
-  the web server, which did not fit in memory next to the training jobs (27.9 of 31.5 GB committed
-  at 19:32).
-- **Running since 18:25 on the CPU: the laptop-scale preset studies again** (the trainer fault
-  above): log `artifacts/logs/rl-rerun.log` (presets in nine variants, then ratio, modes and
-  `reco rl report`; one line per finished cell, about 5 to 6 minutes each, 27 cells for the
-  presets; `STEP_EXIT <code>` after each step and `EXIT 0` at the end). If it stopped, start the
-  same commands again (they are listed above; finished cells are read back).
+  seed, then the summary and `EXIT <code>`; `ls artifacts/rl/jobs/*/models | grep -c report`
+  counts finished fits of the seed in work, 16 a seed; about four hours a seed on this GPU, so
+  about twelve hours). Every finished seed is kept in
+  `artifacts/rl/cells/retailrocket__all__e20__s<seed>.json`. If it stopped, run the same command
+  again. The reduced result of 2026-12-26 (old trainer) is `artifacts/rl/retailrocket.reduced.json`
+  and is what `artifacts/rl/retailrocket.json` holds until the full run ends; the Lab page says
+  that its SQN and SAC rows come from the old trainer. When it ends:
+  `uv run --no-sync python -m reco rl report`, then `docs/rl.md` ("RetailRocket benchmark"),
+  `PROGRESS.md` Stage 7, `docs/report.md` ("Not built or not run"), and the `PLAN.md` sub-item
+  "The full run (all sequences, several seeds ...)".
+- **Review text: finished, cleaned and checked in a browser** (921,359 reviews for 48,000 items,
+  loaded into Postgres; Stage 1 notes of 2027-01-01). The browser check found HTML character
+  references (`&#34;`) in 5% of the texts; `reco/data/reviews.py` now decodes them and the saved
+  files were brought to the new rule with `reco data reviews --reclean`, then loaded again. A
+  copy of the files before that is in `artifacts/backup/reviews-before-reclean` (426 MB,
+  deletable). The Lab data-card section with the shuffle test of the trained models was seen too.
+  Nothing is owed here.
+- **Servers started at about 21:40 for those checks and still up unless stopped:** the API on port
+  8000 (`uv run --no-sync python -m uvicorn recoapi.main:app --host 127.0.0.1 --port 8000`, log
+  `artifacts/logs/api-check.log`) and the built web app on port 3010 (`npx next start --port
+  3010` in `apps/web`). Stop both when memory is needed (python and node processes).
 - **Colab** (the owner, 2027-01-01: "run whatver you want in notebook, keep session awake", "run
   as many as you want", "close a session when req and start a new one when the time is perffect";
   results come back through **Google Drive**, which the owner allowed and clicks themselves, and

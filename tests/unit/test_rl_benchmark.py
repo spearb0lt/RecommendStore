@@ -28,12 +28,17 @@ def events(tmp_path):
     return path
 
 
+kept: list = []  # the job folder each call of the fake trainer was given
+
+
 @pytest.fixture()
 def fake_training(monkeypatch):
     calls: list[int] = []
+    kept.clear()
 
-    def fit_models(n_items, data, fits, **_):
+    def fit_models(n_items, data, fits, **kw):
         calls.append(fits[0]["seed"])
+        kept.append(kw.get("keep_dir"))
         return {
             f["label"]: SimpleNamespace(
                 model=n_items,
@@ -93,3 +98,11 @@ def test_nothing_is_kept_when_the_result_is_not_saved(events, tmp_path, fake_tra
     _run(events, tmp_path / "rl", seeds=(0,), save=False)
     _run(events, tmp_path / "rl", seeds=(0,), save=False)
     assert fake_training == [0, 0] and not (tmp_path / "rl").exists()
+
+
+def test_a_worker_job_gets_a_folder_that_outlives_a_failure(events, tmp_path, fake_training):
+    out = tmp_path / "rl"
+    _run(events, out, seeds=(0,))
+    assert kept == [None]  # fits in this process keep nothing on disk
+    _run(events, out, seeds=(1,), isolate=True)
+    assert kept[-1] == out / "jobs" / "retailrocket__all__e2__s1"

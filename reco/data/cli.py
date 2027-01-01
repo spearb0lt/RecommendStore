@@ -166,10 +166,25 @@ def reviews(
     max_chars: int = typer.Option(2000, help="review text is cut at this length"),
     max_bytes: int = typer.Option(0, help="stop each file after this many compressed bytes (0 = whole file)"),
     force: bool = typer.Option(False, help="re-read departments whose part file already answers this call"),
+    reclean: bool = typer.Option(
+        False, help="download nothing: apply the current text rules to the saved parts and merge again"
+    ),
 ) -> None:
     """Stream the review files, keep reviews of catalog items, write data/processed/reviews.parquet."""
     from reco.data import reviews as reviews_mod
 
+    if reclean:
+        manifest = reviews_mod.reclean_parts()
+        c = manifest["recleaned"]
+        typer.echo(
+            f"recleaned {c['parts']} parts, {c['rows']:,} reviews: text changed in {c['text_changed']:,}, "
+            f"title in {c['title_changed']:,}; {c['below_min_chars']:,} now shorter than the minimum (kept)"
+        )
+        typer.echo(
+            f"reviews.parquet: {manifest['rows']:,} reviews for {manifest['items_with_reviews']:,} items, "
+            f"{manifest['bytes'] / 1e6:.1f} MB"
+        )
+        return
     manifest = reviews_mod.run(
         depts=[dept] if dept else None,
         per_item=per_item,

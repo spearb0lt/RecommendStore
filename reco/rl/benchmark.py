@@ -278,7 +278,12 @@ def run(
                         "patience": 2,
                     }
                 )
-        fitted = jobs.fit_models(n_items, data, fits, isolate=isolate, device=device, verbose=verbose)
+        # sixteen fits are hours on a laptop GPU: the job folder stays until they are all loaded and
+        # checked, so a stop between the last fit and the result costs nothing
+        keep = checkpoint.parent / "jobs" / cell_name if checkpoint and isolate else None
+        fitted = jobs.fit_models(
+            n_items, data, fits, isolate=isolate, device=device, verbose=verbose, keep_dir=keep
+        )
         chosen: dict[str, Any] = {}
         for name in models:
             trials = [(fitted[f"{name}__{g}"], point) for g, point in enumerate(grid)]
@@ -317,6 +322,7 @@ def run(
         "epochs_cap": epochs,
         "grid": list(grid),
         "seeds": list(seeds),
+        "trainer_revision": jobs.TRAINER_REVISION,
         "summary": summary,
         "per_seed": per_seed,
         "paper_table3": PAPER_TABLE3,

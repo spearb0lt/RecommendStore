@@ -137,14 +137,14 @@ variants. The effective sample size is the number to read first.
 
 ## Reward presets and R2: a sequence model with a Q-head
 
-> **Warning, 2027-01-01.** Every SQN and SAC number in this document was measured with a fault in
-> the trainer: after the first batch of an epoch that updated the second copy of the network, both
-> copies were trained with dropout off (`sqn_losses` left the copy that evaluates the target in
-> evaluation mode). The supervised reference next to them was trained with dropout. The fault is
-> fixed (`jobs.TRAINER_REVISION = 2`; saved results of the old trainer are not read back) and the
-> studies are owed again; until they have run, read the comparisons between presets, between SQN
-> and SAC and against the supervised model as unconfirmed. R1, R3 and constrained policy learning
-> do not use this trainer.
+> **Numbers of 2027-01-01.** Every SQN and SAC number in this section and under "Finished on 2026-12-26"
+> was measured again on 2027-01-01 with a corrected trainer. The fault (found that day by the full
+> RetailRocket run on the GPU): after the first batch of an epoch that updated the second copy of the
+> network, both copies were trained with dropout off, because `sqn_losses` left the copy that evaluates the
+> target in evaluation mode. The supervised reference next to them was trained with dropout. Fixed in
+> `reco/rl/sqn.py`, with a test; `jobs.TRAINER_REVISION = 2` is part of every cell's settings, so results of
+> the old trainer are not read back. What the correction changed is at the end of this section: the numbers
+> moved a little and no conclusion did. R1, R3 and constrained policy learning do not use this trainer.
 
 **The presets** (`reco/rl/rewards.py`). A logged interaction is a click that may be followed by an
 add-to-cart and a purchase. A preset turns it into one number. The names are those of the rule-based presets
@@ -182,12 +182,12 @@ into 5 slots through the store's exploration layer. Every exported model matched
 
 | Model | Purchase HR@10 | Purchase NDCG@10 | Click NDCG@10 | Coverage@10 | Intra-list diversity | Mean popularity rank | Mean price |
 |---|---|---|---|---|---|---|---|
-| engagement | 0.272 [0.120, 0.425] | 0.157 [0.056, 0.258] | 0.119 [0.097, 0.140] | 0.248 [0.199, 0.298] | 0.363 [0.300, 0.425] | 397 [322, 472] | 39.0 [34.2, 43.8] |
-| conversion | 0.300 [0.155, 0.445] | 0.171 [0.054, 0.288] | 0.125 [0.107, 0.143] | 0.174 [0.130, 0.219] | 0.414 [0.361, 0.466] | 361 [273, 449] | 34.7 [31.9, 37.5] |
-| revenue | 0.238 [0.132, 0.344] | 0.128 [0.082, 0.175] | 0.101 [0.050, 0.152] | 0.164 [0.080, 0.248] | 0.430 [0.347, 0.514] | 439 [334, 544] | 38.0 [26.6, 49.4] |
-| discovery | 0.281 [0.181, 0.381] | 0.170 [0.074, 0.265] | 0.124 [0.107, 0.141] | 0.147 [0.116, 0.178] | 0.415 [0.382, 0.448] | 341 [280, 401] | 34.4 [27.5, 41.3] |
-| balanced | 0.273 [0.160, 0.386] | 0.157 [0.055, 0.259] | 0.115 [0.087, 0.143] | 0.243 [0.195, 0.290] | 0.379 [0.338, 0.420] | 422 [352, 493] | 35.3 [33.6, 37.1] |
-| constrained | 0.252 [0.144, 0.360] | 0.145 [0.067, 0.223] | 0.097 [0.063, 0.132] | 0.209 [0.158, 0.261] | 0.535 [0.489, 0.582] | 367 [252, 483] | 39.8 [36.5, 43.1] |
+| engagement | 0.268 [0.117, 0.419] | 0.166 [0.066, 0.266] | 0.125 [0.107, 0.143] | 0.215 [0.177, 0.253] | 0.367 [0.332, 0.401] | 371 [314, 428] | 38.8 [35.3, 42.3] |
+| conversion | 0.305 [0.167, 0.443] | 0.172 [0.078, 0.266] | 0.133 [0.113, 0.152] | 0.141 [0.109, 0.174] | 0.424 [0.371, 0.477] | 327 [251, 402] | 34.0 [33.2, 34.9] |
+| revenue | 0.269 [0.172, 0.366] | 0.157 [0.067, 0.248] | 0.117 [0.071, 0.162] | 0.145 [0.093, 0.197] | 0.420 [0.372, 0.468] | 401 [294, 507] | 37.3 [30.8, 43.8] |
+| discovery | 0.300 [0.170, 0.431] | 0.178 [0.072, 0.284] | 0.129 [0.117, 0.141] | 0.116 [0.099, 0.132] | 0.420 [0.369, 0.471] | 311 [266, 356] | 33.9 [24.1, 43.7] |
+| balanced | 0.288 [0.124, 0.451] | 0.162 [0.066, 0.259] | 0.122 [0.096, 0.148] | 0.209 [0.155, 0.263] | 0.373 [0.345, 0.401] | 399 [298, 501] | 35.1 [33.9, 36.2] |
+| constrained | 0.280 [0.204, 0.357] | 0.147 [0.074, 0.219] | 0.106 [0.077, 0.136] | 0.177 [0.132, 0.222] | 0.535 [0.508, 0.563] | 346 [249, 442] | 39.8 [37.4, 42.2] |
 | supervised, no reward | 0.331 [0.166, 0.497] | 0.196 [0.092, 0.300] | 0.149 [0.140, 0.157] | 0.201 [0.171, 0.230] | 0.371 [0.296, 0.446] | 341 [261, 421] | 39.0 [37.1, 40.9] |
 
 Popularity rank 1 is the most popular of the 3,000 items. A test split holds about 150 purchases, which is
@@ -195,12 +195,12 @@ why the purchase columns are so wide.
 
 | Policy in the simulator | Clicks per session | Purchases per session | Revenue per session | Diversity of the slates shown |
 |---|---|---|---|---|
-| engagement | 0.523 [0.517, 0.528] | 0.0273 [0.0227, 0.0319] | 0.460 [0.331, 0.590] | 0.595 [0.574, 0.615] |
-| conversion | 0.525 [0.511, 0.539] | 0.0282 [0.0275, 0.0289] | 0.448 [0.354, 0.541] | 0.611 [0.592, 0.631] |
-| revenue | 0.516 [0.498, 0.534] | 0.0276 [0.0241, 0.0311] | 0.462 [0.374, 0.551] | 0.611 [0.587, 0.634] |
-| discovery | 0.529 [0.525, 0.532] | 0.0297 [0.0271, 0.0323] | 0.477 [0.359, 0.595] | 0.624 [0.616, 0.632] |
-| balanced | 0.529 [0.517, 0.542] | 0.0292 [0.0291, 0.0294] | 0.475 [0.357, 0.593] | 0.595 [0.576, 0.614] |
-| constrained | 0.517 [0.504, 0.530] | 0.0267 [0.0245, 0.0289] | 0.435 [0.316, 0.555] | 0.654 [0.652, 0.656] |
+| engagement | 0.532 [0.508, 0.556] | 0.0290 [0.0258, 0.0321] | 0.488 [0.445, 0.532] | 0.592 [0.569, 0.614] |
+| conversion | 0.518 [0.510, 0.526] | 0.0290 [0.0233, 0.0347] | 0.454 [0.350, 0.558] | 0.616 [0.610, 0.622] |
+| revenue | 0.521 [0.515, 0.528] | 0.0295 [0.0242, 0.0348] | 0.468 [0.380, 0.557] | 0.608 [0.591, 0.625] |
+| discovery | 0.517 [0.508, 0.526] | 0.0300 [0.0289, 0.0312] | 0.495 [0.369, 0.622] | 0.620 [0.605, 0.634] |
+| balanced | 0.528 [0.510, 0.546] | 0.0276 [0.0261, 0.0291] | 0.438 [0.346, 0.530] | 0.592 [0.580, 0.605] |
+| constrained | 0.520 [0.501, 0.539] | 0.0283 [0.0247, 0.0319] | 0.455 [0.372, 0.537] | 0.651 [0.640, 0.662] |
 | supervised, no reward | 0.537 [0.504, 0.570] | 0.0290 [0.0261, 0.0319] | 0.474 [0.342, 0.607] | 0.597 [0.578, 0.616] |
 | category ranker (rule) | 0.525 [0.516, 0.535] | 0.0279 [0.0240, 0.0317] | 0.471 [0.354, 0.589] | 0.466 [0.450, 0.482] |
 | popularity ranker (rule) | 0.424 [0.408, 0.441] | 0.0213 [0.0174, 0.0251] | 0.361 [0.230, 0.491] | 0.798 [0.794, 0.801] |
@@ -208,34 +208,36 @@ why the purchase columns are so wide.
 
 What this says, plainly:
 
-- **The reward changes the lists.** A preset shares 38% to 47% of its top 10 with the supervised model
+- **The reward changes the lists.** A preset shares 41% to 49% of its top 10 with the supervised model
   trained on the same log. (There is no control here for how much two supervised models with different
   random seeds would share, so not all of that difference is the reward.)
 - **The expected effects did not appear, with one exception.** The revenue preset does not recommend
-  higher-priced items (38.0 against 39.0 for the supervised model, with a wide interval). The discovery
-  preset does not widen coverage; its coverage is the lowest of all (0.147 against 0.201) and its popularity
-  rank is the same as the supervised model's. The engagement preset is not more popular or less diverse than
-  the others. The exception is the constrained preset: its lists are the most diverse (0.535 against 0.430
-  for the revenue preset it is built on and 0.371 for the supervised model), and the slates it shows in the
-  simulator are measurably more diverse (0.654 against 0.597).
-- **The constraint was not met.** After 12 passes the multiplier was still rising (about 4.0 in all three
-  seeds) and diversity stood at 0.53, below the floor of 0.6. The Lagrangian moved the model toward the floor
-  and did not reach it in this budget. Its price was the lowest click accuracy of all models (click NDCG
-  0.097 against 0.149).
+  higher-priced items (37.3 against 39.0 for the supervised model, with a wide interval). The discovery
+  preset does not widen coverage; its coverage is the lowest of all (0.116 [0.099, 0.132] against 0.201
+  [0.171, 0.230], intervals apart) and its lists are no less popular than the supervised model's (rank 311
+  against 341, intervals overlapping). The engagement preset is not more popular or less diverse than the
+  others. The exception is the constrained preset: its lists are the most diverse (0.535 against 0.420 for
+  the revenue preset it is built on and 0.371 for the supervised model), and the slates it shows in the
+  simulator are measurably more diverse (0.651 [0.640, 0.662] against 0.597 [0.578, 0.616]).
+- **The constraint was not met.** After 12 passes the multiplier was still rising (3.3 to 3.9 in the three
+  seeds) and diversity stood at 0.53 to 0.55, below the floor of 0.6. The Lagrangian moved the model toward
+  the floor and did not reach it in this budget. Its price was the lowest click accuracy of all models
+  (click NDCG 0.106 against 0.149).
 - **No preset is distinguishable from the supervised model, or from the hand-written category ranker, in
-  what it earns.** Clicks, purchases and revenue per session all overlap. Revenue rests on about 280
-  purchases per 10,000 sessions, and its intervals are about a quarter of its value. All of them beat the
-  popularity ranker on clicks.
+  what it earns.** Clicks, purchases and revenue per session all overlap. Revenue rests on about 290
+  purchases per 10,000 sessions, and its intervals are a tenth to a quarter of its value. All of them beat
+  the popularity ranker on clicks.
 - **The supervised model predicts the next click best** (click NDCG 0.149 [0.140, 0.157]); every preset is
-  lower. Weighting the loss by a Q-value costs next-item accuracy, as it must when the weights are not
-  uniform, and nothing was bought with it that these measurements can see.
+  lower (0.106 to 0.133; the conversion and balanced presets overlap with it). Weighting the loss by a
+  Q-value costs next-item accuracy, as it must when the weights are not uniform, and nothing was bought
+  with it that these measurements can see.
 - **Ranking by the Q-head would be a different recommender.** Lists ranked by the Q-head share 7% to 11% of
   their items with the lists of the supervised head of the same model. The Q-head is not what is served.
 
 **Unintended consequences and guardrails.** A reward is a proxy, and a model trained to collect one number
 gives up what nobody asked it to keep. Here the measured side effects are: every reward costs next-click
-accuracy; the discovery reward narrows coverage instead of widening it (0.147 [0.116, 0.178] against 0.201
-[0.171, 0.230]; the intervals touch); the diversity constraint buys diversity with accuracy. None of the presets should be judged by its own reward. The Lab
+accuracy; the discovery reward narrows coverage instead of widening it (0.116 [0.099, 0.132] against 0.201
+[0.171, 0.230]; the intervals are apart); the diversity constraint buys diversity with accuracy. None of the presets should be judged by its own reward. The Lab
 view shows each preset's guardrail metrics (coverage, diversity, share of the list taken by the most popular
 tenth of the catalog, popularity rank, price) as a change from the supervised model. The guardrails a real
 launch needs and the simulator cannot stand in for are return and refund rate, repeat visits and the share
@@ -243,9 +245,19 @@ of exposure going to new sellers.
 
 **Run later.** The same study in the misspecified simulators, the sweep of the purchase to click ratio
 (`reco rl ratio`) and the comparison of the SQN and SAC training rules (`reco rl modes`) were cut for memory
-in this first pass and run on 2026-12-26. Their results are under "Finished on 2026-12-26": the order of the
-presets does not survive a change of assumption about shoppers, and the one stable row is the model trained
-with no reward.
+in the first pass and run on 2026-12-26, and again with the corrected trainer on 2027-01-01. Their results
+are under "Finished on 2026-12-26": the order of the presets does not survive a change of assumption about
+shoppers, and the one stable row is the model trained with no reward.
+
+**What the corrected trainer changed** (the same cells, seeds and logs, trained with and without the
+fault; the supervised row is identical in both, as it must be). With dropout on, the reward-trained models
+sit a little closer to the supervised one: the share of the top 10 they have in common with it is 41% to
+49% (38% to 47% before), click NDCG@10 rose for every preset (for example revenue 0.101 to 0.117,
+constrained 0.097 to 0.106) and coverage fell for every preset (engagement 0.248 to 0.215, discovery 0.147
+to 0.116). The discovery preset's coverage is now separated from the supervised model's; before, the
+intervals touched. Everything else reads as before: no preset earns measurably more, the constraint is not
+met, and the order of the presets changes from one simulator to the next. The results of the old trainer
+are kept next to the new ones as `artifacts/rl/r2_{presets,ratio,modes}.rev1.json`.
 
 ## RetailRocket benchmark (real data)
 
@@ -253,7 +265,8 @@ with no reward.
 run on a random sample of 15,000 of the 195,478 sequences (28,828 items, 93,304 clicks, 4,407 purchases),
 twelve epochs, one seed, on the CPU. That is a check that the pipeline works on real data and a first look
 at the direction, not a reproduction: the numbers are not comparable with the paper's, and one seed has no
-interval.
+interval. Its GRU-SQN and GRU-SAC rows were trained with the fault described above (no dropout) and are
+not measured again at this scale; the full run with the corrected trainer replaces them.
 
 | Model (15,000 sequences, 1 seed) | Purchase HR@10 | Purchase NDCG@10 | Click HR@10 | Click NDCG@10 |
 |---|---:|---:|---:|---:|
@@ -399,7 +412,8 @@ target return that is reduced by each reward received.
 ## Finished on 2026-12-26
 
 The studies that the first pass left out, at the same scale (3,000 items, three seeds, CPU). Tables with
-every number are in the Lab documents `rl` and `presets`.
+every number are in the Lab documents `rl` and `presets`. The three preset studies below carry the numbers
+of 2027-01-01 (corrected trainer); R3 does not use that trainer and is unchanged.
 
 **R3 in the remaining variants.** The best policy changes with the simulated world, and the two candidates
 for best are the same everywhere:
@@ -415,10 +429,12 @@ double DQN is below the logging policy and second to last every time, and the be
 0.335 [0.319, 0.351] clicks per session in the base) is not separated from the logging policy (0.322
 [0.291, 0.353]).
 
-**The presets in all nine variants.** The preset with the most revenue per session is a different one in 7
-of 9 variants and the one with the most purchases in 6 of 9, and no pair of presets swaps with intervals
-that do not overlap in any of them. The order of the presets is noise. The one stable row: the model
-trained with no reward at all has the most clicks per session in 8 of 9 variants. This confirms the base
+**The presets in all nine variants.** The preset with the most revenue per session is a different one
+than in the base variant in 7 of the 8 other variants, and so is the one with the most purchases; no pair
+of presets swaps with intervals that do not overlap in any of them, for clicks, purchases, revenue, price
+or coverage. The order of the presets is noise. The one stable row: the model trained with no reward at all
+has the most clicks per session in 7 of 9 variants, and in the other two (cascade and redundancy) the
+leading preset is ahead by 0.001 and 0.002 clicks inside overlapping intervals. This confirms the base
 result in every world that was tried: the rewards did not do what their names say.
 
 **The purchase-to-click ratio** (the conversion preset with the purchase reward at 1, 2, 5, 10 and 20 times
@@ -426,22 +442,22 @@ the click reward):
 
 | Ratio | Purchase HR@10 | Click HR@10 | Purchases per session | Clicks per session | Mean price of the top 10 |
 |---:|---:|---:|---:|---:|---:|
-| 1 | 0.258 [0.134, 0.383] | 0.208 [0.171, 0.245] | 0.0279 | 0.521 | 37.1 |
-| 2 | 0.287 [0.141, 0.434] | 0.208 [0.163, 0.253] | 0.0284 | 0.524 | 36.0 |
-| 5 | 0.300 [0.155, 0.445] | 0.213 [0.182, 0.244] | 0.0291 | 0.519 | 34.7 |
-| 10 | 0.261 [0.116, 0.406] | 0.178 [0.116, 0.240] | 0.0278 | 0.481 | 34.3 |
-| 20 | 0.193 [0.126, 0.259] | 0.135 [0.118, 0.153] | 0.0265 | 0.442 | 33.4 |
+| 1 | 0.268 [0.106, 0.430] | 0.212 [0.189, 0.235] | 0.0280 | 0.525 | 36.7 |
+| 2 | 0.285 [0.187, 0.383] | 0.213 [0.170, 0.256] | 0.0286 | 0.524 | 35.0 |
+| 5 | 0.305 [0.167, 0.443] | 0.223 [0.186, 0.259] | 0.0288 | 0.518 | 34.0 |
+| 10 | 0.240 [0.183, 0.297] | 0.178 [0.131, 0.225] | 0.0271 | 0.477 | 34.2 |
+| 20 | 0.205 [0.124, 0.286] | 0.139 [0.122, 0.156] | 0.0281 | 0.440 | 33.1 |
 
 A larger purchase reward buys no purchases: accuracy on purchases peaks at 5 inside intervals that all
-overlap, and purchases per session in the simulator do not move. What a large ratio does is cost clicks:
-at 20 the click hit rate is 0.135 against 0.208 at 1, with intervals that do not overlap, and the shopper
-clicks 0.44 times a session instead of 0.52.
+overlap, and purchases per session in the simulator do not move (0.027 to 0.029). What a large ratio does
+is cost clicks: at 20 the click hit rate is 0.139 against 0.212 at 1, with intervals that do not overlap,
+and the shopper clicks 0.44 times a session instead of 0.53.
 
 **SQN against SAC** (the same four presets under both rules). Under SQN the lists stay close to the
-supervised model's (overlap 0.47 to 0.49 for every preset); under SAC, which re-weights the supervised
-loss by the Q-value, they move further for the revenue preset (0.38 [0.35, 0.41]) and its click accuracy
-drops (NDCG@10 0.100 against 0.124 under SQN, intervals overlapping). Neither rule raises the mean price
-of the lists for the revenue preset (38.3 under SQN, 37.8 under SAC, engagement 39.3 and 38.9). So the
+supervised model's (overlap 0.49 to 0.51 for every preset); under SAC, which re-weights the supervised
+loss by the Q-value, they move further for the revenue preset (0.42 [0.36, 0.48]) and its click accuracy
+drops (NDCG@10 0.117 against 0.134 under SQN, intervals overlapping). Neither rule raises the mean price
+of the lists for the revenue preset (37.6 under SQN, 37.3 under SAC, engagement 39.2 and 38.8). So the
 stronger rule changes the lists more and not in the direction of the reward.
 
 ## Constrained policy learning (Stage 11, 2026-12-26)
@@ -588,7 +604,7 @@ fits.
   response to the mean prices does as well as the mixture (0.352 clicks, 34.6% and 62.9%). The single
   round policy that the log ranks best does not: its long-tail share is 46.5% in one seed and 32.8% in
   another.
-- **Against the constrained preset of R2.** That multiplier moved diversity from 0.43 (the revenue preset it is
+- **Against the constrained preset of R2.** That multiplier moved diversity from 0.42 (the revenue preset it is
   built on) to 0.53 against a floor of 0.6 and was still rising after 12 passes. Here the constrained shares move by 24 and 13 points
   in 20 rounds and sit on their floors after one correction. The difference is what the multiplier acts
   on: there, the reward of a head that only regularises a supervised model; here, the objective the policy
@@ -720,7 +736,7 @@ sessions now stay in the denominator, and a test holds the estimator to the logg
   simulators. R1 has all nine variants and three seeds. R3 has three seeds in the three variants that differ
   from the base for a one-slot click policy (base, noisy taste, drifting appeal), for both logs. The presets
   (R2) have three seeds in all nine variants; the ratio sweep and SQN against SAC have three seeds in the
-  base variant only. The first runs were cut when the laptop ran out of memory (see "Two failures worth
+  base variant only. The first runs were cut when the laptop ran out of memory (see "Three failures worth
   knowing about") and were finished on 2026-12-26 from the saved cells.
 - **SAC weights are clipped at zero and divided by their batch mean** in the preset runs, so the size of the
   reward does not act as a learning rate. The released code of Xin et al. uses the raw Q-value. The
@@ -752,7 +768,7 @@ sessions now stay in the denominator, and a test holds the estimator to the logg
   self-test mode.
 - Why `CUDA_VISIBLE_DEVICES=-1` crashes PyTorch on the development laptop (see below).
 
-## Two failures worth knowing about
+## Three failures worth knowing about
 
 **`CUDA_VISIBLE_DEVICES=-1` crashes PyTorch on the development laptop.** With that variable set (Windows,
 torch 2.14.1+cu126), `backward()` dies with an access violation: 28 of 28 runs of a short training loop, for
@@ -771,6 +787,18 @@ fitted-world process holds about 1.1 GB and a process with PyTorch loaded commit
 
 Both are why every study saves each finished cell (`artifacts/rl/cells/`) and continues from there, and why
 the R2 trainer can run in a worker process (`reco/rl/sqn_job.py`) that saves each model as it finishes.
+
+**The Q-learning fits trained without dropout for a week, and only the GPU noticed.** `sqn_losses` puts
+both copies of the network in evaluation mode to compute the target and then has to put them back. It put
+back only the copy being updated. From the first batch that updated the second copy, both copies trained
+with dropout off for the rest of the epoch, while the supervised reference trained with it. On the CPU
+nothing failed and every test passed: a GRU runs in either mode. On the GPU the cuDNN GRU refuses a
+backward pass in evaluation mode, and the first full RetailRocket run stopped with that error on
+2027-01-01, a week after the studies were written up. The fix restores the mode of both copies, a test
+checks it, and `jobs.TRAINER_REVISION` is now part of each saved cell's settings, so a result is never read
+back across a change of the trainer. All three preset studies were run again; the comparison is under
+"What the corrected trainer changed". The lesson kept: a comparison between two training rules needs a
+test that both were trained under the same regularisation, not only that each one learns.
 
 ## Reproduce
 

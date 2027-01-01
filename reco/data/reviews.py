@@ -5,7 +5,9 @@ are decompressed while they download and only the reviews of the 48,000 kept ite
 
 Selection, per item:
   - a review needs a rating from 1 to 5, a timestamp, a reviewer ID and at least `min_chars` of text
-  - text is whitespace-normalised and cut at `max_chars` on a word boundary; titles at 200 characters
+  - HTML character references in text and titles are decoded (`&#34;` is a quotation mark in the
+    source files), then text is whitespace-normalised and cut at `max_chars` on a word boundary;
+    titles at 200 characters
   - exact repeats (same reviewer, item and timestamp) are dropped
   - the `per_item` best reviews are kept, ranked by helpful votes, then by recency
 
@@ -34,6 +36,7 @@ from __future__ import annotations
 
 import hashlib
 import heapq
+import html
 import json
 import re
 import time
@@ -70,11 +73,28 @@ SCHEMA = {
 _PARENT_RE = re.compile(rb'"parent_asin":\s*"([^"]+)"')
 
 
-def clean_text(value: Any, limit: int) -> str:
-    """Collapse whitespace and cut at `limit` characters, on a word boundary when one is near."""
+def normalise_text(value: Any) -> str:
+    """Decode HTML character references, turn line-break tags into spaces and collapse whitespace.
+
+    The source files carry references such as `&#34;` and `&amp;` in about one review in twenty;
+    shown as they are, a reader sees the code, not the character. Decoding runs until the text stops
+    changing (a few texts are escaped two to four times), so applying this function again changes
+    nothing.
+    """
     if not isinstance(value, str):
         return ""
-    text = " ".join(value.replace("<br />", " ").replace("<br>", " ").split())
+    text = value
+    for _ in range(8):
+        decoded = html.unescape(text)
+        if decoded == text:
+            break
+        text = decoded
+    return " ".join(text.replace("<br />", " ").replace("<br/>", " ").replace("<br>", " ").split())
+
+
+def clean_text(value: Any, limit: int) -> str:
+    """`normalise_text`, then cut at `limit` characters, on a word boundary when one is near."""
+    text = normalise_text(value)
     if len(text) <= limit:
         return text
     cut = text[:limit]
@@ -260,6 +280,48 @@ def extract_department(
     return stats
 
 
+RECLEAN_FILE = "_reclean.json"
+
+
+def reclean_parts(root: Path | None = None, parts_dir: Path | None = None) -> dict[str, Any]:
+    """Apply `normalise_text` to the text and titles of the saved parts, then merge again.
+
+    For parts extracted before a change of the text rules: it brings their text to what the current
+    rules produce without reading 27 GB again. Rows are neither added nor dropped, so a review whose
+    text is shorter than `min_chars` once decoded stays (a fresh extraction would have passed it
+    over for the next review of that item); the count is reported as `below_min_chars`.
+    """
+    parts_dir = Path(parts_dir or PARTS_DIR)
+    counts = {"parts": 0, "rows": 0, "text_changed": 0, "title_changed": 0, "below_min_chars": 0}
+    for dept in DEPARTMENTS:
+        path = parts_dir / f"{dept.slug}.parquet"
+        stats_path = parts_dir / f"{dept.slug}.stats.json"
+        if not path.is_file():
+            continue
+        frame = pl.read_parquet(path)
+        cleaned = frame.with_columns(
+            pl.col("text").map_elements(normalise_text, return_dtype=pl.String),
+            pl.col("title").map_elements(normalise_text, return_dtype=pl.String),
+        )
+        min_chars = 0
+        if stats_path.is_file():
+            min_chars = int(json.loads(stats_path.read_text(encoding="utf-8"))["params"]["min_chars"])
+        counts["parts"] += 1
+        counts["rows"] += frame.height
+        counts["text_changed"] += int((frame["text"] != cleaned["text"]).sum())
+        counts["title_changed"] += int((frame["title"] != cleaned["title"]).sum())
+        counts["below_min_chars"] += int((cleaned["text"].str.len_chars() < min_chars).sum())
+        cleaned.write_parquet(path, compression="zstd")
+    if not counts["parts"]:
+        raise FileNotFoundError(f"no review parts under {parts_dir}; run `reco data reviews` first")
+    record_path = parts_dir / RECLEAN_FILE
+    history = json.loads(record_path.read_text(encoding="utf-8")) if record_path.is_file() else []
+    history.append({**counts, "at": datetime.now(UTC).isoformat(timespec="seconds")})
+    record_path.write_text(json.dumps(history, indent=2), encoding="utf-8")
+    manifest = merge_parts(root=root, parts_dir=parts_dir)
+    return {**manifest, "recleaned": counts}
+
+
 def merge_parts(root: Path | None = None, parts_dir: Path | None = None) -> dict[str, Any]:
     """Combine the per-department parts into `reviews.parquet`, validate it and write its manifest."""
     from reco.data.schemas import ValidationReport, reviews_schema, run_schema
@@ -304,6 +366,9 @@ def merge_parts(root: Path | None = None, parts_dir: Path | None = None) -> dict
         "sources": sources,
         "written_at": datetime.now(UTC).isoformat(timespec="seconds"),
     }
+    reclean = parts_dir / RECLEAN_FILE
+    if reclean.is_file():  # the parts were brought to newer text rules after they were extracted
+        manifest["recleaned"] = json.loads(reclean.read_text(encoding="utf-8"))
     (root / "reviews.manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
     return manifest
 

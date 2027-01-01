@@ -637,6 +637,13 @@ def _benchmark_section(bench: dict[str, Any]) -> dict[str, Any]:
         )
         + verdict
         + f" Seeds: {len(bench['seeds'])}."
+        + (
+            # a result file without the field was written before the fault of 2027-01-01 was fixed
+            " The GRU-SQN and GRU-SAC rows of this run were trained by an earlier trainer that left dropout "
+            "off in those two models and not in the other two; read the comparison with that in mind."
+            if int(bench.get("trainer_revision", 1)) < 2
+            else ""
+        )
         + " The plan expected a tuned GRU4Rec to win or tie (Rajapakse and Jannach, SIGIR 2025, report hit rate@20 of "
         f"{bench['reassessment_hr20']['clicks']['GRU4Rec']:.3f} against {bench['reassessment_hr20']['clicks']['GRU-SQN']:.3f} "
         "for clicks on this dataset under this protocol, with the official GRU4Rec); the GRU4Rec here is this project's implementation."

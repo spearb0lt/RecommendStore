@@ -215,11 +215,16 @@ def export(
     """
     max_len = int(params["max_len"])
     dev = next(net.parameters()).device
+    was_training = net.training
+    cpu = net.cpu().eval()
     reference = None
     if check_states is not None and len(check_states):
+        # The reference is computed on the CPU: it has to be the network's exact float32 arithmetic.
+        # On a GPU that has TF32 (RTX 30 series and later) cuDNN runs a GRU with a 10-bit mantissa
+        # by default, and scores computed there differ from the exported model by about 0.05% of
+        # their scale, which is a property of the card and not a fault of the export.
         check_states = check_states[(check_states >= 0).any(axis=1)]
-        reference = _torch_score_fn(net, max_len, dev)(check_states)
-    cpu = net.cpu().eval()
+        reference = _torch_score_fn(cpu, max_len, torch.device("cpu"))(check_states)
     if cpu.tied:
         item_emb, bias = cpu.encoder.item_emb.weight[1:].detach().numpy().copy(), None
     else:
@@ -246,7 +251,7 @@ def export(
     diff = None
     if check_parity and reference is not None and check_states is not None and len(check_states):
         diff = parity(model, check_states, reference)
-    net.to(dev)
+    net.to(dev).train(was_training)
     return model, q_model, diff, check_states, reference
 
 
@@ -283,6 +288,11 @@ def fit_sqn(
     assert p["mode"] in MODES, f"mode must be one of {MODES}"
     seed_everything(seed)
     dev = pick_device(device)
+    # Full float32 in cuDNN, so that a fit on a card with TF32 (on by default there) and a fit on a
+    # card without it, or on a CPU, are the same computation up to rounding. Measured on an RTX 3050
+    # (2027-01-01): a GRU's scores differ from the CPU's by 4.5e-4 of their scale with TF32 and by
+    # 3.5e-6 without.
+    torch.backends.cudnn.allow_tf32 = False
     max_len = int(p["max_len"])
     n = len(items)
     seq = torch.from_numpy(to_sequences(states, max_len)).to(dev)

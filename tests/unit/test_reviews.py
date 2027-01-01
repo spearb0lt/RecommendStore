@@ -47,6 +47,18 @@ def test_clean_text():
     assert reviews.clean_text("x" * 80, 50) == "x" * 50 + "..."  # no space to cut at
 
 
+def test_html_character_references_are_decoded():
+    # the source writes a quotation mark as &#34; and an ampersand as &amp;
+    assert reviews.clean_text("This &#34;Hotel&#34; pillow &amp; case", 100) == 'This "Hotel" pillow & case'
+    assert reviews.clean_text("caf&eacute; 5 &lt; 6", 100) == "caf\u00e9 5 < 6"
+    assert reviews.clean_text("twice &amp;#34;escaped&amp;#34;", 100) == 'twice "escaped"'
+    assert reviews.clean_text("a&#60;br&#62;b<br/>c", 100) == "a b c"  # an escaped line break is one too
+    once = reviews.normalise_text("R&amp;D &#34;team&#34;")
+    assert reviews.normalise_text(once) == once == 'R&D "team"'
+    # the limit counts decoded characters
+    assert reviews.clean_text("&#34;" * 30, 50) == '"' * 30
+
+
 def test_top_reviews_are_most_helpful_then_most_recent():
     lines = [
         _line(user="old_helpful", ts=TS, votes=9),
@@ -213,6 +225,44 @@ def test_max_bytes_stops_the_stream_early(processed, monkeypatch):
     assert again() == whole and again(max_bytes=5_000) == whole and len(consumed) == 140
     # another selection is another question
     assert again(per_item=5)["kept"] == 5 and len(consumed) == 240
+
+
+def test_reclean_brings_saved_parts_to_the_current_text_rules(processed, monkeypatch):
+    tmp, frames = processed
+    root, parts = tmp / "processed", tmp / "parts"
+    elec = frames["items"].filter(pl.col("dept") == "electronics")["parent_asin"].to_list()
+    lines = [_line(parent=elec[0], user=f"U{i}", ts=TS + i, votes=i) for i in range(4)]
+    monkeypatch.setattr(reviews, "iter_gzip_lines", _fake_stream(lines))
+    monkeypatch.setattr(reviews, "remote_size", lambda url: 400 * len(lines))
+    reviews.extract_department(DEPT_BY_SLUG["electronics"], root=root, parts_dir=parts)
+
+    # a part as an older extraction left it: character references still in the text and a title
+    path = parts / "electronics.parquet"
+    part = pl.read_parquet(path)
+    old_text = [
+        "Says &#34;quiet&#34; on the box &amp; it is.",
+        "&#34;Good&#34; enough item",
+        *part["text"][2:],
+    ]
+    old_title = ["R&amp;D approved", *part["title"][1:]]
+    part.with_columns(pl.Series("text", old_text), pl.Series("title", old_title)).write_parquet(path)
+
+    manifest = reviews.reclean_parts(root=root, parts_dir=parts)
+    counts = manifest["recleaned"]
+    assert counts == {"parts": 1, "rows": 4, "text_changed": 2, "title_changed": 1, "below_min_chars": 1}
+    merged = pl.read_parquet(root / "reviews.parquet").sort("rank")
+    assert merged.height == 4  # nothing dropped, the short one included
+    assert (
+        merged["text"][0] == 'Says "quiet" on the box & it is.' and merged["text"][1] == '"Good" enough item'
+    )
+    assert merged["title"][0] == "R&D approved"
+    saved = json.loads((root / "reviews.manifest.json").read_text(encoding="utf-8"))
+    assert saved["recleaned"][0]["text_changed"] == 2 and saved["rows"] == 4
+
+    # a second pass finds nothing to change, and the manifest keeps both passes
+    again = reviews.reclean_parts(root=root, parts_dir=parts)
+    assert again["recleaned"]["text_changed"] == 0 and again["recleaned"]["title_changed"] == 0
+    assert len(json.loads((root / "reviews.manifest.json").read_text(encoding="utf-8"))["recleaned"]) == 2
 
 
 def test_merge_refuses_invalid_parts(processed):
