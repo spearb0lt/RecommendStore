@@ -54,11 +54,12 @@ TRAINERS = (
     "reco/train/semantic.py",
     "reco/train/runner.py",
 )
-EMBEDDERS = ("reco/train/embed.py",)
+EMBEDDERS = ("reco/data/photos.py", "reco/train/embed.py")
 
 SECTION = {
     "reco/config.py": "Paths. `RECO_ROOT` points every path at the notebook's work folder.",
     "reco/data/store.py": "The in-memory dataset: interactions, the global temporal split, histories and targets.",
+    "reco/data/photos.py": "Sized addresses of catalog photos: the image job fetches each photo at 320 pixels.",
     "reco/models/base.py": "The recommender interface: every model scores the catalog from a history.",
     "reco/models/latent.py": "Embedding models as they are served (pooled embeddings, the graph model, ALS).",
     "reco/models/onnx_models.py": "Models served as an ONNX graph plus an item embedding matrix.",
