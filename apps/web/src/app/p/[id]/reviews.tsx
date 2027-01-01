@@ -50,13 +50,21 @@ function Histogram({ item }: { item: ItemDetail }) {
                   </td>
                   <td className="w-16 py-1.5 text-right text-ink-3 tabular-nums">
                     {formatInt(count)}
-                    <span className="sr-only"> ratings</span>
+                    <span className="sr-only"> {count === 1 ? "rating" : "ratings"}</span>
                   </td>
                 </tr>
               );
             })}
           </tbody>
         </table>
+      ) : null}
+      {/* The average and its count are the source's figures over every rating of the product; the
+          bars count the ratings this store's data holds. Where the two differ, the page says so. */}
+      {total > 0 && total !== item.rating_count ? (
+        <p className="mt-4 text-xs text-ink-3">
+          The bars show the {formatInt(total)} {total === 1 ? "rating" : "ratings"} in this store&rsquo;s data. The
+          average above is the source&rsquo;s figure over all {formatInt(item.rating_count)}.
+        </p>
       ) : null}
     </div>
   );

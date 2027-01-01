@@ -48,7 +48,7 @@ test.describe("visual regression on the demo catalog", () => {
   test("home", async ({ page }) => {
     await page.goto("/");
     await expect(page.getByRole("heading", { name: "Shop by department" })).toBeVisible();
-    await expect(page.getByRole("note", { name: "Demo catalog" })).toBeVisible();
+    await expect(page.getByRole("complementary", { name: "Demo catalog" })).toBeVisible();
     await capture(page, "home");
   });
 

@@ -120,3 +120,32 @@ def test_the_test_catalog_is_left_as_it_was(tiny_frames):
     items, cats = make_catalog_frames(make_dataset())
     assert items.equals(tiny_frames[0]) and cats.equals(tiny_frames[1])
     assert items["image_large"][0] == "https://img.example/0.jpg"
+
+
+def test_star_counts_agree_with_the_average_printed_above_them(dressed):
+    from reco.data.synthetic import demo_histogram
+
+    items, _ = dressed
+    for row in items.select("rating_avg", "rating_count", "r1", "r2", "r3", "r4", "r5").iter_rows(named=True):
+        counts = [row[f"r{star}"] for star in range(1, 6)]
+        assert sum(counts) == row["rating_count"] and min(counts) >= 0
+        mean = sum(star * n for star, n in enumerate(counts, start=1)) / row["rating_count"]
+        assert abs(mean - row["rating_avg"]) <= 0.5 / row["rating_count"] + 1e-9, row
+    assert (
+        items.filter(pl.sum_horizontal(pl.col("r1", "r2", "r3", "r4", "r5") > 0) >= 3).height
+        > items.height // 2
+    )
+    # the edges: no ratings, one rating, the top and the bottom of the scale, an average off the scale
+    assert demo_histogram(4.5, 0) == (0, 0, 0, 0, 0)
+    assert demo_histogram(5.0, 40) == (0, 0, 0, 0, 40) and demo_histogram(1.0, 7) == (7, 0, 0, 0, 0)
+    assert demo_histogram(3.0, 1) == (0, 0, 1, 0, 0)
+    assert demo_histogram(9.0, 5) == (0, 0, 0, 0, 5) and demo_histogram(-2.0, 5) == (5, 0, 0, 0, 0)
+    for average in (1.2, 2.0, 2.5, 3.3, 4.0, 4.75):
+        for count in (1, 2, 9, 10, 57, 1000):
+            counts = demo_histogram(average, count)
+            mean = sum(star * n for star, n in enumerate(counts, start=1)) / count
+            assert sum(counts) == count and abs(mean - average) <= 0.5 / count + 1e-9, (
+                average,
+                count,
+                counts,
+            )

@@ -742,11 +742,17 @@ analysis needs no new front-end code. Documents built from simulated data carry 
 - Browser tests (Playwright) cover the shopping flow from search to order, listings, keyboard
   paths and reduced motion; each asserts that no page scrolls sideways.
 - Accessibility: 52 automated scans (13 pages, two themes, desktop and phone) with no violation
-  after fixes, and a test of the contrast of every design-token pair. A screen-reader pass has not
-  been done.
-- Lighthouse on desktop: performance 97 to 100, accessibility 100 on the three pages measured. On
-  mobile: accessibility 100, performance 61 to 89 on a machine that was training at the time. The
-  plan's bar is 90, so mobile performance is open.
+  after fixes, and a test of the contrast of every design-token pair.
+- What a screen reader is given, tested on the accessibility tree of 15 pages: a title of its own
+  per page, one h1, no skipped heading level, named landmarks, the rating and a bundle's price in
+  words, and focus entering the cart's dialogs and returning to the button that opened them.
+  Writing that test found two places where focus fell to the top of the page and a star chart
+  that counted a different set of ratings from the average above it without saying so; all are
+  fixed. Nobody has listened to the store with a screen reader.
+- Lighthouse on a quiet machine, production build: accessibility 100 on the three pages measured;
+  performance 99 to 100 on desktop; on mobile 98 to 99 on the home page, 93 to 94 on the product
+  page, and 93 to 94 on a listing in seven runs of eight with 89 in the eighth. The plan's bar is
+  90. Before the storefront was changed for it, the listing scored 82 to 84 on mobile.
 
 **Demo mode.** `reco serve demo` runs the same API and storefront over 240 generated products with
 ten models fitted at start-up in about two seconds. It needs no dataset, database, Docker or
@@ -783,11 +789,11 @@ The first three were found by running the whole loop end to end, not by a test.
 - Equal tuning budgets. The neural rows are lower bounds.
 - The comparison of GRU4Rec with the official implementation.
 - Full-catalog reinforcement-learning runs and the full RetailRocket benchmark (both need the GPU).
-- Image-embedding neighbours; review text beyond one department.
+- Review text beyond one department.
 - A Decision Transformer (a stretch goal). HSTU at the scale of its paper: the layer was trained
   at SASRec's size on the laptop only ([hstu.md](hstu.md)).
 - Alert delivery, a scheduled refresh job, and more than one API worker.
-- A screen-reader pass, a real touch device, and mobile performance at the plan's bar.
+- A session with a real screen reader, and a real touch device.
 - A clean-clone run of the full pipeline on a second machine.
 
 **Known weaknesses of what exists**

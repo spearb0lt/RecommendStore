@@ -258,6 +258,7 @@ export function SiteHeader() {
             size="icon"
             aria-label={cartCount > 0 ? `Cart, ${cartCount} ${cartCount === 1 ? "item" : "items"}` : "Cart"}
             onClick={() => setCartOpen(true)}
+            data-cart-button
             className="relative -mr-2"
           >
             <ShoppingBag aria-hidden="true" />

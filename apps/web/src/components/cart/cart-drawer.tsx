@@ -24,6 +24,17 @@ export function CartDrawer() {
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DrawerContent
+        onCloseAutoFocus={(event) => {
+          // Focus goes back to the control the drawer was opened from; failing that (it has left
+          // the page, or nothing had focus) to the header's cart button, not to the top of the page.
+          const remembered = useUi.getState().cartReturn;
+          const target = remembered?.isConnected
+            ? remembered
+            : document.querySelector<HTMLElement>("[data-cart-button]");
+          if (!target) return;
+          event.preventDefault();
+          target.focus();
+        }}
         title="Your cart"
         description={data ? pluralize(data.item_count, "item") : undefined}
         footer={

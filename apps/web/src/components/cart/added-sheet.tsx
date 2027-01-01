@@ -77,7 +77,9 @@ export function AddedToCartSheet() {
               </div>
 
               <div className="mt-5 grid grid-cols-2 gap-2">
-                <Button variant="secondary" onClick={() => setCartOpen(true)}>
+                {/* This button is gone once the drawer is open: the drawer later gives focus back
+                    to the control that added the item. */}
+                <Button variant="secondary" onClick={() => setCartOpen(true, opener.current)}>
                   View cart
                 </Button>
                 <Button asChild variant="accent">

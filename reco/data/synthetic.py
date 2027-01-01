@@ -273,6 +273,33 @@ def demo_noun(item: int, group: int) -> str:
     return pairs[(item // 2) % len(pairs)][item % 2]
 
 
+def demo_histogram(average: float, count: int) -> tuple[int, int, int, int, int]:
+    """Counts of 1 to 5 star ratings whose number is `count` and whose mean is `average`.
+
+    The generator draws an item's average and its star counts independently, which a product page
+    shows as an average of 3.0 over a chart of five-star ratings. The mean here is the average to
+    within half a star spread over all ratings (`0.5 / count`): the closest whole counts can get.
+    """
+    count = max(int(count), 0)
+    if count == 0:
+        return (0, 0, 0, 0, 0)
+    stars = min(max(float(average), 1.0), 5.0)
+    low = min(int(stars), 4)  # the two neighbouring star levels carry the mean
+    upper = min(max(round(stars * count) - low * count, 0), count)
+    levels = [0, 0, 0, 0, 0]
+    levels[low - 1], levels[low] = count - upper, upper
+    # Then, twice, a quarter of each middle bar moves out to each neighbour: one rating a star down
+    # for every one a star up, which leaves the mean where it is and gives the chart its shape.
+    for _ in range(2):
+        before = list(levels)
+        for level in (1, 2, 3):
+            moved = before[level] // 4
+            levels[level] -= 2 * moved
+            levels[level - 1] += moved
+            levels[level + 1] += moved
+    return (levels[0], levels[1], levels[2], levels[3], levels[4])
+
+
 def dress_for_demo(items, cats):
     """The same catalog with drawn pictures and readable category names, for the demo store.
 
@@ -322,6 +349,9 @@ def dress_for_demo(items, cats):
         pl.Series("path", [" > ".join(path(int(c))) for c in cats["category_id"]]),
     )
     ids = items["item_idx"].to_list()
+    charts = [
+        demo_histogram(a, n) for a, n in zip(items["rating_avg"], items["rating_count"], strict=True)
+    ]
     nouns = [demo_noun(i, int(g) - 10) for i, g in zip(ids, items["category_l1_id"], strict=True)]
     pictures = [placeholder_image(noun, i // 2) for i, noun in zip(ids, nouns, strict=True)]
     titles = [
@@ -338,6 +368,8 @@ def dress_for_demo(items, cats):
         # half times its anchor, so with the generator's wide spread a cheap product could never
         # anchor a bundle with its own companion.
         pl.Series("price", [demo_price(i) for i in ids]),
+        # Star counts that agree with the average printed above them.
+        *[pl.Series(f"r{star}", [c[star - 1] for c in charts], dtype=items[f"r{star}"].dtype) for star in range(1, 6)],
         pl.Series(
             "description",
             [

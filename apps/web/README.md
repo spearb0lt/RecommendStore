@@ -185,6 +185,14 @@ Two automated checks, and what each one covers:
   AA rules on 13 pages (home, department, search, product, cart, wishlist, orders, about and five
   Lab pages), in the light and the dark theme, on the desktop and the phone project. Contrast is
   measured on the rendered page there, which covers nested backgrounds the token test cannot see.
+- `e2e/reading.spec.ts` (same setup): what a screen reader is given, read from the accessibility
+  tree of 15 pages. A title of its own per page, exactly one h1, no skipped heading level, one
+  banner, main and footer, every navigation named and no two alike, axe's structural rules (which
+  are not WCAG-tagged, so the scan above does not run them); a product tile, its rating and a
+  bundle's price read out in words; the cart's two dialogs named, taking focus and giving it back
+  to the control that opened them; the save button's pressed state; a title change on a page
+  change made in the browser. It is not a session with a screen reader: nobody has listened to
+  these pages.
 
 ## Visual regression
 
@@ -204,7 +212,8 @@ download the `visual-baselines-linux` artifact, look at the pictures, and commit
 Status badges use opaque wash tokens (`--success-wash`, `--sale-wash`, `--warning-wash`), so a
 badge has the same contrast on every surface. An automated scan finds a subset of accessibility
 problems: hover and focus states, open menus and dialogs, and screen-reader behaviour are not
-covered by it. Keyboard use is covered by `e2e/keyboard.spec.ts`.
+covered by it. Keyboard use is covered by `e2e/keyboard.spec.ts`, and the structure a screen
+reader reads by `e2e/reading.spec.ts`.
 
 ## Assumptions about the API
 

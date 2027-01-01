@@ -139,6 +139,7 @@ Next steps, in order:
 | 23 | The "similar items" rail is short of neighbours | On a third to a half of product pages the policy `similar` has fewer than twelve same-category neighbours and the fallback fills in (measured on simulated visitors, 2026-12-26). Options: a larger candidate list, or adding the text-embedding neighbours as a source. It changes what the rail shows, so it is a model decision | Any time |
 | 24 | Disk held by Docker | Settled for now on 2026-12-26: on your instruction everything of Bermudes was removed from Docker and the disk file was compacted (43.99 GB to 30.0 GB; 34.4 GB after this project's image was rebuilt). What remains in it belongs to other projects (`repo-coder`, `jekyll`, `al-folio`, `icd-api`, `twiggy-pg`, 12.9 GB of shared build cache) and is yours to prune; a compaction after that needs your click on the Windows prompt again. I do not build images with less than 5 GB free | When C: runs short again |
 | 26 | Publish the demo video, and choose its catalog | `npm run tour` writes `artifacts/tour/tour.mp4` (98 s, 8 MB, captions drawn in, plus `tour.vtt`); nothing is uploaded. Uploading it through GitHub's editor or to a video host is an action on your account. GitHub's documentation (read 2027-01-01) takes `.mp4`, `.mov` and `.webm` uploads up to 10 MB on a free plan and recommends H.264, which this file is; whether a video committed to the repository would play inside the README is not stated there and was not tried. The recording in the README is the made-up demo catalog. A recording of the real catalog exists locally (`artifacts/tour-real/`, 106 s, 14 MB, so above that limit as it is) and looks better, but it shows Amazon product photos and names, so publishing it goes with item 6 (licence posture) | Before the public launch |
+| 27 | Listen to the store with a screen reader | The structure a reader is given is tested (`apps/web/e2e/reading.spec.ts`), but what NVDA or Narrator actually says, and whether it is pleasant to use, can only be judged by someone listening; I cannot hear. Ten minutes on the demo store: home, a product, add to cart, checkout | Before the public launch |
 | 25 | Publish the portfolio entry | A draft page in the format of your other project pages, with CV lines, is in `docs/portfolio-entry.md`. Putting it on your site is a change to your portfolio repository: it needs a picture (`assets/img/project/recommendstore.jpg`), a category (`recommender-systems` is new there) and your reading of the text | When you want it public |
 
 ## Decisions log
@@ -1781,3 +1782,34 @@ that exists only in the recorder's browser, and written as a WebVTT track.
   caption readable in both themes after a border was added, "Ranked by Most popular" after the
   switch, the leaderboard on its Test tab with 0.0159 for `ltr`). Not done: nobody has watched a
   video from start to end at speed, and no sound or narration exists.
+
+**What a screen reader is given (2027-01-01, 14:44 to 14:57).** The open sub-item was "a
+screen-reader pass". What can be done without ears was done: each page was read from the
+accessibility tree (titles, headings, landmarks, alt texts, live regions, axe's structural rules,
+and the product page's controls with a keyboard), the faults were fixed, and the reading became a
+browser test, `apps/web/e2e/reading.spec.ts` (4 tests; 15 pages).
+
+Already right when read: one h1 and no skipped heading level on every page, a title per page, a
+skip link as the first stop, named navigations (Departments, Breadcrumb, Pagination, Lab, three
+in the footer), rails as regions named by their heading, the stars backed by a sentence ("Rated
+4.5 out of 5 from 173 ratings"), a bundle's three prices labelled, the rating chart a table with
+a caption, decorative tile photos with empty alt and the product's own photo with its name.
+
+Found and fixed:
+
+| Fault | Where | Fix |
+|---|---|---|
+| Closing the cart drawer left focus on `<body>` when it was opened from the add-to-cart sheet (its opener no longer exists) | `cart-drawer.tsx` | the sheet hands over the button that added the item |
+| The same when the drawer was opened from the header's cart button: the drawer is opened from a store, not by a trigger, and the dialog library returns focus only to a trigger. Found by the new test, not by reading | `lib/store/ui.ts` | the store remembers the control that had focus; the header's cart button is the fallback |
+| The star chart counts the ratings in this store's data (median 117 an item), the average and count above it are the source's figures over all ratings (median 1,950); they agree for 31 of 48,000 items and the chart's own mean differs from the printed average by 0.24 on average | `app/p/[id]/reviews.tsx` | a line under the chart says which is which, whenever the two counts differ |
+| "1 ratings" in the chart's read-out | same | singular |
+| The demo catalog's star counts were drawn independently of the average (3.0 printed over a chart of five-star ratings) | `reco/data/synthetic.py` | `demo_histogram`: counts whose mean is the average to within 0.5 / count; unit-tested |
+| The demo notice was outside every landmark (axe's `region` rule) | `shell-extras.tsx` | it is an `aside` named "Demo catalog" |
+
+Checks: lint, typecheck, build; the whole Playwright suite on the production build against the
+demo catalog: 77 passed, 3 skipped (the two keyboard tests and the new focus test on the phone
+profile) and 2 failed, both the visual test of the home page looking for the notice under its old
+role; after that one line was changed the visual file passed (12 of 12, baselines unchanged).
+`reading.spec.ts` on the real catalog, 4 passed; the line
+under the chart seen on a real product page (14,603 against 248,127). **Not done, and not
+claimed:** a session with a screen reader ("Needs the user" item 27).

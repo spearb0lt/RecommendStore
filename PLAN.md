@@ -1085,7 +1085,8 @@ Durations are my estimates for part-time work and will move **[D]**. Stages over
   - [x] Automated accessibility rules: axe-core WCAG A and AA on 13 pages, both themes, desktop and phone, with no violation; keyboard and reduced-motion tests. In CI on the demo store.
   - [x] Visual regression: baselines for six pages on the demo catalog, Windows and Linux; compared in CI.
   - [x] Lighthouse gate of 90 (2027-01-01, quiet machine, production build, real catalog): accessibility and best practices 100 on home, listing and product, both profiles; desktop performance 99 to 100; mobile performance 98 to 99 on home, 93 to 94 on the product page, and on the listing 93 to 94 in seven runs of eight and 89 in one (median 94; in that run the simulated first paint is 2.1 s against 0.49 s observed). Ticked on the median; the numbers, the changes and the caveats are in `PROGRESS.md` Stage 12.
-  - [ ] A screen-reader pass (not done).
+  - [x] What a screen reader is given, on the accessibility tree (`e2e/reading.spec.ts`, 2027-01-01, both catalogs; in CI on the demo store): titles, heading outline, landmarks, read-out of ratings and bundle prices, focus into and out of the cart's dialogs. Two focus faults and an unlabelled star chart found and fixed.
+  - [ ] A session with a real screen reader (NVDA or Narrator): nobody has listened to the store. "Needs the user" item 27.
 - [ ] Final reproducibility run from a clean clone on a second machine or Colab.
   - [x] The store starts from a clean clone on a made-up catalog (`reco serve demo`, `docs/demo.md`); CI does exactly that for the browser tests.
   - [ ] The full pipeline (data, training, evaluation) from a clean clone on a second machine or Colab.

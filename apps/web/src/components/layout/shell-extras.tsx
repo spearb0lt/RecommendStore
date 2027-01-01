@@ -47,13 +47,13 @@ export function DemoCatalogNotice() {
   const demo = useIsDemoCatalog();
   if (!demo) return null;
   return (
-    <div role="note" aria-label="Demo catalog" className="border-b border-hairline bg-accent-wash">
+    <aside aria-label="Demo catalog" className="border-b border-hairline bg-accent-wash">
       <p className="container-page py-2.5 text-sm text-ink-2">
         <span className="font-medium text-ink">Demo catalog.</span> Every product, price, rating, review and shopper
         here is made up, and the recommenders were fitted on generated purchases a moment ago. Nothing on this server
         comes from the Amazon Reviews dataset, and nothing measured here is a result.
       </p>
-    </div>
+    </aside>
   );
 }
 
