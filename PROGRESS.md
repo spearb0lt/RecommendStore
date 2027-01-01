@@ -1474,7 +1474,7 @@ the sampled policies (they stay near the log, 72% effective sample) and not for 
 (0.3%). Written up in `docs/rl.md` ("R4: Decision Transformer", and the lists of tests,
 deviations, unverified items, commands and references) and `docs/report.md` ("What did not").
 Nothing from it is served. The PLAN sub-item is ticked. The Lab page `/lab/docs/rl` was looked at in a
-browser at about 01:30 (the three R4 sections, both tables, the chart with three flat lines and the
+browser at 01:18 (the three R4 sections, both tables, the chart with three flat lines and the
 logging policy's reference line, the "Simulated data" badge); the R4 tables scroll sideways by 200
 pixels, as the other wide tables of the Lab do.
 

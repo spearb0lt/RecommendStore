@@ -85,7 +85,7 @@ Reviews 2023, eight departments. Store name: RecommendStore. Folder name stays `
 - Docker Desktop must be started manually; it is not always running. **Stop it when its containers
   are not in use** (`docker compose ... stop`, then `docker desktop stop`): left running for 13
   hours with only Postgres and Valkey up it held 8.5 GB of C: (disk file, pagefile, WSL swap),
-  which came back within a minute of the stop (2027-01-02; C: had fallen to 0.7 GB).
+  which came back within two minutes of the stop (2027-01-02; C: had fallen to 0.7 GB).
 
 ## Layout
 

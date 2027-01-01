@@ -57,21 +57,21 @@ that created it. A new session creates it again (tool `CronCreate`, loaded throu
 - Public repository `spearb0lt/RecommendStore`, branch `main`. The last commit holds everything
   described below; run `git status --short` and `git log --oneline -5` to confirm that the tree is
   clean and `gh run list --limit 3` for CI.
-- Servers: none running. Docker Desktop is **stopped since 01:15 on 2027-01-02** (`docker desktop
+- Servers: none running. Docker Desktop is **stopped since 01:20 on 2027-01-02** (`docker desktop
   stop`, after `docker compose ... --profile core stop`; the Postgres and Valkey containers had
   been up for 13 hours; their data is kept). It is needed only for the integration tests on
   Postgres and for the store (`docker desktop start`, then
   `docker compose -f infra/compose/docker-compose.yml --profile core up -d`).
-- **C: was at 0.68 GB free at 01:05 on 2027-01-02** (10.75 GB at 23:17), with 30.4 of 34.9 GB of
-  memory committed. **The cause was Docker Desktop left running** (13 hours, only Postgres and
-  Valkey up): within a minute of `docker desktop stop` C: had 9.8 GB free again. Measured around
+- **C: was at 0.76 GB free at 01:03 on 2027-01-02 and at 0.68 GB a few minutes later** (10.75 GB
+  at 23:17), with 30.4 of 34.9 GB of memory committed. **The cause was Docker Desktop left running** (13 hours, only Postgres and
+  Valkey up): within two minutes of `docker desktop stop` (at 01:14) C: had 9.8 GB free again. Measured around
   the stop: Docker's disk file 39.3 GB before and 36.6 GB after, the pagefile 21.2 GB and 19.2 GB;
   the remaining 4 GB were not identified (WSL's swap file is the likely one). Also freed, the
   project's own: `artifacts/backup/reviews-before-reclean` (426 MB) and `apps/web/.next/dev`
-  (211 MB). At 01:20: 9.8 GB free, 28.3 of 34.5 GB committed, the RetailRocket benchmark running
+  (211 MB). At 01:16: 9.8 GB free, 28.3 of 34.5 GB committed; at 01:20: 9.1 GB and 28.0 of 35.1, the RetailRocket benchmark running
   on the GPU. **Stop Docker Desktop whenever its containers are not in use** (`CLAUDE.md`).
-  The Lab page `/lab/docs/rl` with the R4 sections was looked at in a browser at about 01:30
-  (Docker, the API and the built web app were started for it and stopped again right after).
+  The Lab page `/lab/docs/rl` with the R4 sections was looked at in a browser at 01:18
+  (Docker, the API and the built web app were started for it at 01:16 and stopped at 01:20).
   What the owner could free for good (shown, not touched): the uv cache
   (`AppData/Local/uv`, 38 GB; `uv cache prune` removes what no environment uses), Docker's build
   cache (12 GB reclaimable, and the disk file then needs the compaction of `CLAUDE.md`), Claude's
