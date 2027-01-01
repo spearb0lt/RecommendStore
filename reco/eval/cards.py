@@ -38,7 +38,10 @@ NOTES: dict[str, tuple[str, str]] = {
     ),
     "category_affinity": (
         "The new-and-noteworthy rail: it can rank items nobody has bought yet.",
-        "Ignores popularity on purpose, so its accuracy on the standard metrics is low.",
+        "Ignores popularity on purpose, so its accuracy on the standard metrics is low. Its scores tie "
+        "by the thousand inside a category; the evaluator orders ties by a fixed key that is unrelated "
+        "to popularity, so this row measures the category match alone, and the low coverage is that "
+        "fixed key choosing the same items for everyone (the store samples among them instead).",
     ),
     "itemknn": (
         "A transparent item-to-item baseline and a retriever in the hybrid pipeline.",

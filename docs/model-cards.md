@@ -34,7 +34,7 @@ Every model is evaluated the same way: tuned on the validation period, refitted 
 | text_emb | content | 0.0043 [0.0040, 0.0047] | 68.2% |
 | popular | baseline | 0.0040 [0.0036, 0.0044] | 0.0% |
 | image_emb | content | 0.0036 [0.0032, 0.0039] | 63.8% |
-| category_affinity | content | 0.0031 [0.0028, 0.0034] | 56.3% |
+| category_affinity | content | 0.0006 [0.0005, 0.0008] | 2.3% |
 | random | baseline | 0.0001 [0.0001, 0.0001] | 100.0% |
 
 ## ltr
@@ -905,20 +905,20 @@ Every model is evaluated the same way: tuned on the validation period, refitted 
 | Reference | n/a |
 | Trained on | amazon_reviews, train + validation periods (the test row) |
 | Tuning | 10 trial(s), selected by ndcg@10 on validation |
-| Settings | dept_weight=0.8632, recency_decay=0.8166 |
+| Settings | dept_weight=0.7297, recency_decay=0.6703 |
 | Serving cost | One small matrix product against the item embeddings. |
 | Artifact size | 0.4 MB |
 | Scored on | 50,000 test users, 50,000 validation users |
 
 | Metric | Validation | Test |
 |---|---:|---:|
-| NDCG@10 | 0.0039 [0.0035, 0.0043] | 0.0031 [0.0028, 0.0034] |
-| Recall@10 | 0.0060 [0.0055, 0.0066] | 0.0051 [0.0046, 0.0056] |
-| HitRate@10 | 0.0120 [0.0111, 0.0131] | 0.0105 [0.0096, 0.0113] |
-| Recall@50 | 0.0120 [0.0112, 0.0128] | 0.0108 [0.0101, 0.0116] |
-| Coverage@10 | 0.551 | 0.563 |
-| Novelty@10 | 9.928 [9.909, 9.949] | 9.772 [9.756, 9.791] |
-| Diversity@10 | 0.0007 [0.0005, 0.0009] | 0.0007 [0.0005, 0.0008] |
+| NDCG@10 | 0.0006 [0.0005, 0.0008] | 0.0006 [0.0005, 0.0008] |
+| Recall@10 | 0.0013 [0.0011, 0.0016] | 0.0013 [0.0010, 0.0015] |
+| HitRate@10 | 0.0026 [0.0022, 0.0031] | 0.0024 [0.0021, 0.0028] |
+| Recall@50 | 0.0066 [0.0061, 0.0072] | 0.0072 [0.0066, 0.0079] |
+| Coverage@10 | 0.0233 | 0.0234 |
+| Novelty@10 | 14.140 [14.130, 14.149] | 13.756 [13.747, 13.765] |
+| Diversity@10 | 0.0011 [0.0008, 0.0013] | 0.0009 [0.0008, 0.0011] |
 
 *Full-catalog ranking, seen items excluded. Brackets are 95% bootstrap intervals over users.*
 
@@ -926,13 +926,13 @@ Every model is evaluated the same way: tuned on the validation period, refitted 
 
 | History | NDCG@10 | Users |
 |---|---:|---:|
-| 1 to 4 items | 0.0042 [0.0036, 0.0049] | 15,616 |
-| 5 to 19 items | 0.0026 [0.0023, 0.0030] | 30,752 |
-| 20 or more | 0.0020 [0.0014, 0.0029] | 3,632 |
+| 1 to 4 items | 0.0009 [0.0007, 0.0012] | 15,616 |
+| 5 to 19 items | 0.0005 [0.0004, 0.0006] | 30,752 |
+| 20 or more | 0.0007 [0.0003, 0.0013] | 3,632 |
 
 > **Note.** Use it for: The new-and-noteworthy rail: it can rank items nobody has bought yet.
 
-> **Caution.** Watch out for: Ignores popularity on purpose, so its accuracy on the standard metrics is low.
+> **Caution.** Watch out for: Ignores popularity on purpose, so its accuracy on the standard metrics is low. Its scores tie by the thousand inside a category; the evaluator orders ties by a fixed key that is unrelated to popularity, so this row measures the category match alone, and the low coverage is that fixed key choosing the same items for everyone (the store samples among them instead).
 
 ## random
 

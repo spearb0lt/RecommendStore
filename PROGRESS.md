@@ -6,7 +6,7 @@ what was measured, where the build deviated from the plan, and what is still ope
 ## Resume here
 
 Kept current so that a new session can continue without re-reading everything. Last update:
-2027-01-01, 22:10 local. **`PICKUP.md` in the project root is the detailed handover** (work in
+2027-01-01, 22:50 local. **`PICKUP.md` in the project root is the detailed handover** (work in
 flight, uncommitted files, exact commands); this section is the summary.
 
 Both Stage 11 training runs finished on 2026-12-26: the semantic-ID retriever at 08:08
@@ -31,10 +31,14 @@ and written up** (no conclusion changed; ticked). **The full RetailRocket benchm
 GPU since 22:03, its third start** (`artifacts/logs/rl-benchmark-full.log`; the second stopped
 after four hours at an export check that this card's TF32 arithmetic tripped; fixed, and finished
 fits are now kept in `artifacts/rl/jobs/`; about four hours a seed, three seeds). **Colab:** notebook 01 ran and matches the local build
-(ticked); the clean-clone pipeline has been running in the same VM since 18:01
-(`scripts/clean_clone_run.sh`; `PICKUP.md` section 4 says how to read its log; owner item 28 is
-how its files come back), and the full-catalog RL studies next to it since 18:49 (simulated data;
-three cells finished by 22:05). All of it is committed and pushed (last: `f58f9fc`).
+(ticked). **The clean-clone pipeline finished there at 22:30** (same dataset version, 14 of 16
+model rows reproduced; note at the end of Stage 12, sub-item ticked). **It exposed undefined
+tie-breaking in the evaluator's top-k, fixed the same evening** (note at the end of Stage 2;
+`category_affinity` scored again: 0.0006, not 0.0031). **Same-budget tuning (ten trials a neural
+model) runs in the Colab VM since 22:32**; the full-catalog RL studies there (simulated data,
+five cells finished) are paused since 22:47 so that the tuning has the GPU. Drive was not mounted
+(no click within ten minutes), so results come back as zip downloads; `PICKUP.md` section 4 has
+the commands.
 **Image-embedding neighbours are
 done** (13:24 to 14:00 on the CPU; note under Stage 4, ticked). **The review text of all eight
 departments is extracted (finished 18:23), validated and loaded into Postgres** (921,359 reviews
@@ -159,7 +163,7 @@ Next steps, in order:
 | 26 | Publish the demo video, and choose its catalog | `npm run tour` writes `artifacts/tour/tour.mp4` (98 s, 8 MB, captions drawn in, plus `tour.vtt`); nothing is uploaded. Uploading it through GitHub's editor or to a video host is an action on your account. GitHub's documentation (read 2027-01-01) takes `.mp4`, `.mov` and `.webm` uploads up to 10 MB on a free plan and recommends H.264, which this file is; whether a video committed to the repository would play inside the README is not stated there and was not tried. The recording in the README is the made-up demo catalog. A recording of the real catalog exists locally (`artifacts/tour-real/`, 106 s, 14 MB, so above that limit as it is) and looks better, but it shows Amazon product photos and names, so publishing it goes with item 6 (licence posture) | Before the public launch |
 | 27 | Listen to the store with a screen reader | The structure a reader is given is tested (`apps/web/e2e/reading.spec.ts`), but what NVDA or Narrator actually says, and whether it is pleasant to use, can only be judged by someone listening; I cannot hear. Ten minutes on the demo store: home, a product, add to cart, checkout | Before the public launch |
 | 25 | Publish the portfolio entry | A draft page in the format of your other project pages, with CV lines, is in `docs/portfolio-entry.md`. Putting it on your site is a change to your portfolio repository: it needs a picture (`assets/img/project/recommendstore.jpg`), a category (`recommender-systems` is new there) and your reading of the text | When you want it public |
-| 28 | How results leave Colab | **Answered 2027-01-01:** through Google Drive (`MyDrive/RecommendStore/`); you click Google's permission window yourself, and when it is not clicked within 10 minutes that job switches to a zip download. Still open: Drive for desktop is not installed on this laptop, so files on Drive reach it only by a browser download from Drive (which I ask about first) or if you install it. Colab showed 198.12 compute units at 18:39 (about 2.25 an hour on the T4 with high RAM; your earlier screenshot showed 724.98, so say if the lower figure is unexpected). The account accepted one GPU session at a time. | When the first results are on Drive |
+| 28 | How results leave Colab | **Answered 2027-01-01:** through Google Drive (`MyDrive/RecommendStore/`); you click Google's permission window yourself, and when it is not clicked within 10 minutes that job switches to a zip download. Still open: Drive for desktop is not installed on this laptop, so files on Drive reach it only by a browser download from Drive (which I ask about first) or if you install it. Colab showed 198.12 compute units at 18:39 (about 2.25 an hour on the T4 with high RAM; your earlier screenshot showed 724.98, so say if the lower figure is unexpected). The account accepted one GPU session at a time. **22:36 on 2027-01-01:** the GPU notebook (first Colab tab) asked for Drive; the window was not clicked within 10 minutes and the mount failed, so that VM's results will come as zip files into your Downloads folder (tuning results first, when the first models finish). If you would rather have Drive, say so and I run the mount cell again for you to click. | When the first results are on Drive |
 
 ## Decisions log
 
@@ -387,7 +391,7 @@ Test-period results (50,000 users, fitted on train+validation):
 | Category popularity | 0.0055 | 0.0085 | 0.002 |
 | Text-embedding neighbours (content only) | 0.0043 | 0.0070 | 0.682 |
 | Most popular | 0.0040 | 0.0059 | 0.000 |
-| Category affinity (content only) | 0.0031 | 0.0051 | 0.563 |
+| Category affinity (content only; scored again 2027-01-01 under the tie rule, note at the end of this stage: 0.0031, 0.0051 and 0.563 before) | 0.0006 | 0.0013 | 0.023 |
 | Random | 0.0001 | 0.0002 | 1.000 |
 
 The table is regenerated from `artifacts/eval/test/*.json`; the Lab leaderboard shows the same
@@ -445,6 +449,49 @@ All 15 values are equal or differ by one unit in the last place of a 64-bit floa
   relevant items. RecTools' own ItemKNN was not fitted.
 - Unit test on a toy export (`tests/unit/test_crosscheck.py`); the RecTools step is not in CI,
   which has no second environment.
+
+**2027-01-01: equal scores at the top-k cut (a result that depended on the machine).**
+
+- Found by the clean-clone run in Colab (Stage 12 note of the same day): `category_affinity`
+  scored test NDCG@10 0.0021 there and 0.0031 on the laptop, from the same catalog version
+  (`41a308703b3f`), the same code and the same settings. Every other classical row agreed to the
+  printed digits.
+- Cause: `reco/eval/evaluator.py::top_k` took the k best with `np.argpartition` and then ordered
+  them by score and item number. When the k-th score is shared with items left out, which of them
+  `argpartition` returns is not defined; it differs with the NumPy build and the CPU. This model
+  scores every item of a category the same, so thousands tie at the cut. The rule "lower item
+  number first" inside the cut made it worse than arbitrary: item numbers inside a department
+  follow popularity (Spearman -0.954 between number and training interactions), so a model that
+  claims to ignore popularity was handed a popularity prior by the evaluator.
+- Fix: `top_k` orders equal scores by `tie_keys`, a fixed key per item (SplitMix64 of the item
+  number: the same on every machine, all keys distinct, unrelated to popularity), and rows with a
+  tie through the cut are completed from all tied items. Checked against a full sort on random
+  matrices with and without ties, and with a patched `argpartition` that returns a different valid
+  set (`tests/unit/test_classical_models.py`, three tests). Cost: 0.14 s for a 512 x 48,000 batch
+  without ties, 1.7 s when every score ties.
+- Effect, validation period, 15,000 users, train-only models, old order against new
+  (`artifacts/logs/tie-study.log`): `category_affinity` NDCG@10 0.00381 to 0.00051, recall@10
+  0.00596 to 0.00099, coverage@10 0.363 to 0.021. The 17 other models compared (popular, trending,
+  category_popular, copurchase, itemknn, rp3beta, ease, als, bpr, twotower, multvae, lightgcn,
+  sasrec, gru4rec, sasrec_sampled, sasrec_gbce, hstu) moved by at most 0.00001 in NDCG@10 and
+  0.0003 in coverage. Not compared: `ltr`, `ltr_lite`, `text_emb`, `image_emb`, `semantic_ids`.
+- `category_affinity` was tuned and scored again under the rule (10 trials; the best validation
+  NDCG@10 is 0.0006, every trial between 0.0005 and 0.0006, so its two settings do not matter to
+  this metric): test NDCG@10 0.0006 [0.0005, 0.0008], recall@10 0.0013, coverage@10 0.023. The
+  earlier row (0.0031, 0.0051, 0.563) is kept in `artifacts/backup/category_affinity-before-tie-rule`.
+  The low coverage is the fixed key choosing the same tied items for everyone, not a property of
+  the model; the store samples among its candidates. The test period was read a second time for
+  this one model because the first reading was a measurement fault. The other rows were computed
+  under the old order and stand.
+- The same undefined cut was in three serving-side places, where the documented rule is "lower
+  item number first" and stays so: the candidate cut of a retriever (`reco/rank/candidates.py`,
+  `top_n` and `top_n_rows`), the default `similar_items`, and the neighbour tables
+  (`topk_sparse`). All now go through `best_k` (`reco/models/base.py`), which collects every item
+  at or above the cut before ordering. A table or a candidate list built from the same scores is
+  now the same on every machine; saved models were not rebuilt (the Colab run reproduced the
+  neighbour models' rows to the printed digits, so the effect on them is below that).
+  `reco/eval/coldstart.py` and `reco/serving/export.py` already handled the cut.
+- Full suite without the torch tests: exit 0. The notebooks that carry the evaluator were rebuilt.
 
 ### Stage 3: Storefront, API, event logging (2026-12-25, deployment open)
 
@@ -2177,3 +2224,73 @@ role; after that one line was changed the visual file passed (12 of 12, baseline
 `reading.spec.ts` on the real catalog, 4 passed; the line
 under the chart seen on a real product page (14,603 against 248,127). **Not done, and not
 claimed:** a session with a screen reader ("Needs the user" item 27).
+
+**2027-01-01: the pipeline from a clean clone, on a second machine (Colab).** One script,
+`scripts/clean_clone_run.sh`, run in a fresh Colab VM (T4, 8 virtual CPUs, 50 GB of memory, Linux)
+on a fresh `git clone` of commit `7613e78`; nothing was copied from the laptop. Log times are UTC
+(local time is 5 h 30 min later).
+
+| Stage | Started | Took |
+| --- | --- | --- |
+| install (`uv sync --frozen --group train`; torch 2.14.1 from the CUDA 12.6 index replaced the CPU build) | 12:31:39 | 42 s |
+| `reco data all` (ratings, candidates, metadata stream, build) | 12:32:21 | 11 min 55 s |
+| `reco data validate` | 12:44:16 | 6 s |
+| classical models, `reco eval run` (tuned settings from `configs/models/`) | 12:44:22 | 19 min |
+| neural, one trial: sasrec, gru4rec, sasrec_sampled, sasrec_gbce, hstu | 13:03:24 | 2 h 43 min |
+| neural, four trials: twotower, bpr | 15:46:42 | 1 h 14 min |
+| summary | 17:00:28 | |
+
+The neural stages shared the GPU with up to six workers of the full-catalog RL studies, so their
+durations are not timings of the models.
+
+- **Data: the same.** Dataset version `41a308703b3f` on both machines; 48,000 items, 919
+  categories, 986,359 users, 9,369,167 interactions on both. The catalog was rebuilt from the
+  source files, not copied.
+- **Evaluation: the same users.** The `random` row is identical to six digits (0.000102, 0.000183,
+  0.999958), so the user sample, the split and the exclusion of seen items agree.
+- **Classical models** (test NDCG@10, recall@10, coverage@10; laptop in brackets where it differs):
+
+| Model | Colab | Against the laptop |
+| --- | --- | --- |
+| `popular` | 0.004014, 0.005918, 0.000313 | identical to six digits |
+| `trending` | 0.007341, 0.013232, 0.000271 | identical |
+| `category_popular` | 0.005536, 0.008484, 0.002188 | identical |
+| `als` | 0.006162, 0.010187, 0.067437 | identical |
+| `itemknn` | 0.006471, 0.010392, 0.695562 | accuracy identical; coverage 0.695458 |
+| `rp3beta` | 0.008150, 0.013003, 0.686833 | accuracy identical; coverage 0.686792 |
+| `copurchase` | 0.007627, 0.012120, 0.339021 | 0.007635, 0.012132, 0.338750 |
+| `ease` | 0.007462, 0.011874, 0.241958 | 0.007470, 0.011879, 0.241583 |
+| `category_affinity` | 0.002092, 0.003522, 0.571271 | 0.003064, 0.005069, 0.563042 |
+
+  Eight rows agree to the four digits the documents print. The differences in the last four are
+  equal scores at the top-k cut, which the evaluator resolved by whatever `argpartition` returned
+  on each machine. `category_affinity`, where thousands of items tie, differed by a third. That was
+  a fault in the evaluator, found by this run and fixed the same day (note at the end of Stage 2);
+  the Colab clone ran the code from before the fix.
+- **Neural models** (one fit each on a different GPU; the laptop's 95% interval on NDCG@10 in
+  brackets):
+
+| Model | Colab NDCG@10, recall@10, coverage@10 | Laptop | Inside the interval |
+| --- | --- | --- | --- |
+| `sasrec` | 0.0127, 0.0202, 0.125 | 0.0127 [0.0121, 0.0133], 0.0207, 0.176 | yes |
+| `hstu` | 0.0124, 0.0201, 0.163 | 0.0124 [0.0118, 0.0131], 0.0196, 0.167 | yes |
+| `sasrec_gbce` | 0.0120, 0.0196, 0.118 | 0.0121 [0.0115, 0.0127], 0.0195, 0.131 | yes |
+| `gru4rec` | 0.0114, 0.0178, 0.154 | 0.0112 [0.0106, 0.0118], 0.0177, 0.100 | yes |
+| `sasrec_sampled` | 0.0111, 0.0175, 0.080 | 0.0124 [0.0118, 0.0130], 0.0198, 0.196 | **no, below** |
+| `twotower` | 0.0104, 0.0169, 0.211 | 0.0104 [0.0098, 0.0109], 0.0170, 0.131 | yes |
+| `bpr` | 0.0078, 0.0128, 0.140 | 0.0078 [0.0073, 0.0083], 0.0126, 0.141 | yes |
+
+  Six of seven are inside the laptop's interval. Training on a GPU is not bit-reproducible across
+  cards, and early stopping then picks a different epoch: the Colab log has the best validation
+  epoch of `sasrec_sampled` at 4 and of `gru4rec` at 7, the laptop's result files record 10 and 4
+  epochs. Accuracy is stable to
+  that for six models; coverage is not (0.100 against 0.154 for GRU4Rec, 0.131 against 0.211 for
+  the two-tower model), and the sampled-softmax SASRec loses a tenth of its NDCG. What this says
+  about the report: with one fit a model, the order of sasrec_sampled, sasrec_gbce and hstu is not
+  settled (the report says so already), and the coverage column of the neural rows is one draw.
+- **Not in the run:** Mult-VAE, LightGCN, the two learned rankers, the text and image embedding
+  models, the semantic-ID retriever, the complement model and everything of Stages 6 to 11. The
+  plan item is ticked for what ran; a sub-item stays open for the rest.
+- The Colab files are still in the VM (`/content/rs`, log `/content/cc.log`; a copy of the
+  evaluation files as they were at the end of this run in `/content/cc_eval`). The same VM now
+  tunes the neural models with ten trials each (Stage 4 item "same-budget tuning").

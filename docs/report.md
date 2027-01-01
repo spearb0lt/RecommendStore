@@ -133,6 +133,15 @@ Detail: [data-card.md](data-card.md).
 - **Users.** One fixed sample of 50,000 test users, the same for every model (the full test set
   is 368,539 users with history).
 - **Uncertainty.** 95% bootstrap intervals over users on every row.
+- **Ties.** Equal scores are ordered by a fixed pseudo-random key per item, the same on every
+  machine and unrelated to popularity. Without a rule the cut through a tie is whatever the
+  sorting routine leaves, which differs between machines, and the catalog's item numbers follow
+  popularity, so "lower number first" would hand a popularity prior to any model whose scores tie.
+  It matters for one row: `category_affinity` ties thousands of items, scored 0.0031 on the laptop
+  and 0.0021 on a Colab machine from the same files before the rule (2027-01-01), and scores
+  0.0006 with it. Seventeen other models were compared on validation under both orders and none
+  moved by more than 0.00001, so their rows were not scored again; the two rankers, the two
+  embedding models and the semantic-ID retriever were not compared.
 - **A second implementation.** Recall, precision, NDCG, MRR and hit rate at 10, 20 and 50 were
   recomputed by RecTools 0.19.0 from ItemKNN's exported lists for 10,000 test users and agree to
   within one unit in the last place. One definition needed a switch: RecTools' default NDCG divides by the ideal of k
@@ -178,7 +187,7 @@ in anyone's top 10.
 | `text_emb` | Text-embedding neighbours, no interactions | 0.0043 | 0.0040 to 0.0047 | 0.0070 | 0.682 | 4 |
 | `popular` | Most interactions in training | 0.0040 | 0.0036 to 0.0044 | 0.0059 | 0.0003 | 1 |
 | `image_emb` | Photo-embedding neighbours (CLIP), no interactions | 0.0036 | 0.0032 to 0.0039 | 0.0056 | 0.638 | 4 |
-| `category_affinity` | Category match, ranks new items | 0.0031 | 0.0028 to 0.0034 | 0.0051 | 0.563 | 10 |
+| `category_affinity` | Category match, ranks new items | 0.0006 | 0.0005 to 0.0008 | 0.0013 | 0.023 | 10 |
 | `random` | Floor | 0.0001 | 0.0001 to 0.0001 | 0.0002 | 1.000 | 1 |
 
 What the table supports:

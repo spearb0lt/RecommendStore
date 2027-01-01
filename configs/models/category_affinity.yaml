@@ -1,8 +1,8 @@
 model: category_affinity
 params:
-  dept_weight: 0.8631789223498866
-  recency_decay: 0.8165844880996367
+  dept_weight: 0.7296554464299441
+  recency_decay: 0.6702622482410235
 selected_by: ndcg@10 on validation
-validation_score: 0.0020501499407854034
+validation_score: 0.0006164599952472738
 trials: 10
 dataset_version: 41a308703b3f

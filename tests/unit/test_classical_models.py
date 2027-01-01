@@ -6,8 +6,8 @@ import numpy as np
 import pytest
 
 from reco.data.store import VAL
-from reco.eval.evaluator import EvalConfig, evaluate, top_k
-from reco.models.base import HistoryBatch
+from reco.eval.evaluator import EvalConfig, evaluate, tie_keys, top_k
+from reco.models.base import HistoryBatch, best_k, topk_sparse
 from reco.models.neighbors import EASE, CoPurchase, ItemKNN, RP3beta
 from reco.models.popularity import CategoryPopular, MostPopular, RandomRecommender, Trending
 
@@ -18,9 +18,86 @@ def _ndcg(model, ds) -> float:
     return evaluate(model.fit(ds, upto=0), ds, CFG).metrics["ndcg@10"]["value"]
 
 
-def test_top_k_orders_and_breaks_ties_by_index():
+def test_top_k_orders_by_score_and_breaks_ties_by_a_fixed_key():
+    keys = tie_keys(5)
     scores = np.array([[0.1, 0.9, 0.9, -np.inf, 0.5]], dtype=np.float32)
-    np.testing.assert_array_equal(top_k(scores, 3), [[1, 2, 4]])
+    first, second = (1, 2) if keys[1] < keys[2] else (2, 1)
+    np.testing.assert_array_equal(top_k(scores, 3), [[first, second, 4]])
+    # no ties: the plain order by score
+    rng = np.random.default_rng(0)
+    scores = rng.random((50, 400)).astype(np.float32)
+    np.testing.assert_array_equal(top_k(scores, 10), np.argsort(-scores, axis=1, kind="stable")[:, :10])
+
+
+def test_top_k_with_ties_at_the_cut_does_not_depend_on_how_numpy_partitions(monkeypatch):
+    rng = np.random.default_rng(1)
+    scores = rng.integers(0, 3, (40, 600)).astype(np.float32)  # about 200 items share the best score
+    scores[:, :20] = -np.inf
+    keys = tie_keys(600)
+    expected = np.stack([np.lexsort((keys, -row))[:10] for row in scores])
+    np.testing.assert_array_equal(top_k(scores, 10), expected)
+
+    # another machine's argpartition returns a different, equally valid set of tied items
+    real = np.argpartition
+
+    def other_machine(a, kth, axis=-1):
+        part = real(a[:, ::-1], kth, axis=axis)
+        return a.shape[1] - 1 - part
+
+    monkeypatch.setattr(np, "argpartition", other_machine)
+    np.testing.assert_array_equal(top_k(scores, 10), expected)
+
+
+def test_best_k_and_the_neighbour_tables_keep_the_lower_index_of_equal_scores(monkeypatch):
+    import scipy.sparse as sp
+
+    rng = np.random.default_rng(3)
+    row = rng.integers(0, 4, 300).astype(np.float32)
+    index = np.arange(300)
+    assert best_k(row, 40).tolist() == index[np.lexsort((index, -row))[:40]].tolist()
+    assert best_k(row, 500).tolist() == index[np.lexsort((index, -row))].tolist()
+    assert best_k(row, 0).tolist() == []
+
+    counts = rng.integers(0, 4, (60, 60)).astype(np.float32)  # co-occurrence counts tie all the time
+    np.fill_diagonal(counts, 9.0)
+
+    def expected(r: int) -> list[int]:
+        others = np.delete(index[:60], r)
+        others = others[counts[r, others] > 0]
+        return others[np.lexsort((others, -counts[r, others]))[:7]].tolist()
+
+    def check():
+        for table in (topk_sparse(counts, 7), topk_sparse(sp.csr_matrix(counts), 7)):
+            for r in range(60):
+                kept = table.indices[table.indptr[r] : table.indptr[r + 1]]
+                assert sorted(kept.tolist()) == sorted(expected(r))
+        sparse = topk_sparse(sp.csr_matrix(counts), 7)  # this path also stores the row best first
+        assert all(
+            sparse.indices[sparse.indptr[r] : sparse.indptr[r + 1]].tolist() == expected(r) for r in range(60)
+        )
+
+    check()
+    real = np.argpartition
+
+    def other_machine(a, kth, axis=-1):  # a different, equally valid set of tied items
+        if a.ndim == 1:
+            return len(a) - 1 - real(a[::-1], kth)
+        return a.shape[1] - 1 - real(a[:, ::-1], kth, axis=axis)
+
+    monkeypatch.setattr(np, "argpartition", other_machine)
+    check()
+
+
+def test_tie_keys_are_distinct_fixed_and_unrelated_to_the_index():
+    keys = tie_keys(48_000)
+    assert len(np.unique(keys)) == 48_000
+    assert keys[:2].tolist() == [16294208416658607535, 10451216379200822465]  # the same on every machine
+    # a catalog numbered from most to least popular: the first tenth of the order is spread over it
+    first = np.argsort(keys)[:4800]
+    assert 0.4 < (first < 24_000).mean() < 0.6
+    # an all-tied row: every user gets the same ten items, none of them favoured by a low index
+    top = top_k(np.zeros((3, 48_000), dtype=np.float32), 10)
+    assert (top == top[0]).all() and top[0].min() > 100
 
 
 def test_score_shapes_and_empty_history(tiny_ds):

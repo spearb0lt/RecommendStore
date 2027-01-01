@@ -2,7 +2,7 @@
 
 Written for a new session (any model) that has none of the previous conversation. Read this file
 top to bottom, then `CLAUDE.md` (rules, commands, machine limits), then the "Resume here" section
-of `PROGRESS.md`. `PLAN.md` section 16 is the checklist. Last update: 2027-01-01, 19:12 local. The owner stopped the session on 2026-12-26 at 10:00 ("stop
+of `PROGRESS.md`. `PLAN.md` section 16 is the checklist. Last update: 2027-01-01, 22:50 local. The owner stopped the session on 2026-12-26 at 10:00 ("stop
 now store everything") and started it again on 2027-01-01 ("continue ... keep the auto resume
 script and everything from the past session and run").
 
@@ -111,6 +111,18 @@ that created it. A new session creates it again (tool `CronCreate`, loaded throu
   checks and were stopped at 22:10. To start them again:
   `uv run --no-sync python -m uvicorn recoapi.main:app --host 127.0.0.1 --port 8000` and, in
   `apps/web`, `npm run build` then `npx next start --port 3010`.
+- **Equal scores at a top-k cut: fixed and written up on 2027-01-01 (about 22:20 to 22:50).** The
+  Colab clean-clone run scored `category_affinity` 0.0021 where the laptop had 0.0031: the
+  evaluator's `top_k` cut ties with a bare `np.argpartition`, which differs between machines.
+  `reco/eval/evaluator.py` now orders ties by `tie_keys` (a fixed neutral key per item); the
+  serving-side cuts (`reco/rank/candidates.py`, `similar_items`, `topk_sparse`) go through
+  `best_k` in `reco/models/base.py` (lower item number first, also through the cut).
+  `category_affinity` was tuned and scored again (test NDCG@10 0.0006; the old files are in
+  `artifacts/backup/category_affinity-before-tie-rule`), `docs/report.md`, `docs/model-cards.md`
+  and `CLAUDE.md` are updated, the note is at the end of Stage 2 in `PROGRESS.md`. Full suite
+  without torch: exit 0 (`artifacts/logs/tests-unit.log`, started 22:37). Nothing is owed here;
+  the other leaderboard rows were computed under the old order and stand (they moved by at most
+  0.00001 on validation).
 - **Colab** (the owner, 2027-01-01: "run whatver you want in notebook, keep session awake", "run
   as many as you want", "close a session when req and start a new one when the time is perffect";
   results come back through **Google Drive**, which the owner allowed and clicks themselves, and
@@ -118,64 +130,72 @@ that created it. A new session creates it again (tool `CronCreate`, loaded throu
   are open in the extension's tab group; never close any of them.
   - **The account runs one GPU session at a time** (a second GPU notebook answers "Too many
     sessions"; a CPU session next to it was accepted). So everything on the GPU shares one VM.
-  - **Tab 1, notebook 01, T4 with high RAM, the one GPU VM** (started 17:43). Its notebook ran to
-    the end in 6 minutes ("matches the reference build: True", ticked). Since 18:01 an added cell
-    runs the clean-clone pipeline (`/content/rs`, `bash scripts/clean_clone_run.sh`, log
-    `/content/cc.log`); that cell stays "executing" until the script ends, so **the kernel is
-    busy and Drive cannot be mounted in this VM until then**. Read logs in the Terminal panel
-    (button bottom left; click inside the terminal before typing, and do not click the x next to
-    the word Terminal): `tail -n 12 /content/cc.log | cut -c1-100`. At 18:39 the classical stage
-    was done and agreed with the laptop to the printed digits (popular 0.0040 / 0.0059, item-kNN
-    0.0065 / 0.0104, RP3beta 0.0081 / 0.0130, EASE 0.0075 / 0.0119, ALS 0.0062 / 0.0102 for test
-    NDCG@10 / recall@10) and SASRec was training at about 88 s an epoch (261 s on the laptop).
-    When the summary is printed, compare every model with `artifacts/eval/test/<model>.json`
-    here and the dataset version with `41a308703b3f`, write a note under Stage 12 and tick
-    "The full pipeline ... from a clean clone".
-  - **In the same VM since 18:49 (13:19 UTC): the full-catalog RL studies** (SIMULATED DATA),
-    started from the terminal: `cd /content/rs && nohup bash scripts/clean_clone_run.sh rl >
-    /content/rl.log 2>&1 &` (world, presets in nine variants, ratio, modes, preset models for
-    serving, report; hours). Its files are in `/content/rs/artifacts/{rl,lab,models,sim}`.
-    The fits there are bound by one CPU core each (the VM has eight), so at 19:11 (13:41 UTC)
-    five more processes were started next to it from the terminal, each with the same settings
+  - **Tab 1, notebook 01, T4 with high RAM, the one GPU VM** (started 17:43 local; a Colab Pro VM
+    lives 24 hours at most). Read and type in the Terminal panel (tab "Terminal" in the right
+    panel; click inside the terminal before typing; never click the x next to the word Terminal).
+    **Do not type into notebook cells with the keyboard**: this Colab has single-key shortcuts and
+    stray keys created cells and opened the Gemini panel. Put text into a cell through the page's
+    Monaco editor instead (`window.monaco.editor.getEditors()`, pick the editor inside a `.cell`,
+    `executeEdits`), then click the cell's run button.
+  - **The clean-clone pipeline finished at 22:30 local (17:00:28 UTC), every stage.** Written up
+    at the end of Stage 12 in `PROGRESS.md`, plan sub-item ticked, a new sub-item open for the
+    models the script does not run. Log `/content/cc.log`; a copy of its evaluation files and
+    model settings is in `/content/cc_eval` and `/content/cc_configs`.
+  - **Drive was not mounted.** The mount cell ran at 22:36 and showed Google's permission window;
+    nobody clicked it within ten minutes, the cell failed by itself ("mount failed"), and the
+    stale window was closed with "No thanks". By the owner's rule the results of this VM come back
+    as **zip downloads through the browser** (the owner approved that fallback; the file lands in
+    the owner's Downloads folder). Do it at milestones: in the terminal
+    `cd /content/rs && zip -qr /content/results.zip artifacts/eval artifacts/lab artifacts/rl artifacts/models configs/models /content/*.log`
+    (leave out `artifacts/models` if only numbers are needed), `touch /content/stop` to end the
+    keep-alive cell, then a cell `from google.colab import files; files.download('/content/results.zip')`,
+    then `rm /content/stop` and run the keep-alive cell again. If the owner is at the machine,
+    running the mount cell again and having them click is still the better route
+    (`/content/sync.sh` then copies everything to `MyDrive/RecommendStore/colab/` every five
+    minutes; do not run it before the mount, it would create the folder locally).
+  - **A keep-alive cell runs since 22:47** (`!... while [ ! -f /content/stop ]; do sleep 60; done`):
+    a running cell keeps the session from idling out while the jobs run from the terminal. Still
+    act in the page every 10 to 20 minutes (a status command in the terminal is enough).
+  - **Same-budget tuning runs in the terminal since 22:32 local (17:02:18 UTC)**, log
+    `/content/tune.log`: one model after another, ten trials each, in this order: sasrec, hstu,
+    gru4rec, sasrec_gbce, sasrec_sampled, twotower, bpr, multvae, lightgcn
+    (`reco train run --models <m> --trials 10 --max-minutes 90`; a failed model prints
+    `FAILED <m>` and the loop goes on; `ALLDONE` at the end). Each finished model rewrites its
+    `configs/models/<m>.yaml`, `artifacts/eval/{val,test}/<m>.json` and `artifacts/models/<m>` in
+    the VM. Progress: `grep -a 'trial\|===\|FAILED\|test:' /content/tune.log | tail`. The clone
+    is at commit `7613e78` (the evaluator before the tie rule; for these models the two orders
+    agree to 0.00001). When a model is done and downloaded: copy its three things into the
+    laptop's tree, run `reco eval leaderboard` and `reco eval cards`, update `docs/report.md`
+    (table and the "One rule is not met yet" paragraph) and `docs/model-cards.md`, and tick
+    `PLAN.md` "Same-budget tuning for every model" when all nine are in.
+  - **The full-catalog RL studies (SIMULATED DATA) are paused since 22:47 local (17:17:31 UTC).**
+    Six `reco rl` processes were started from the terminal at 18:49 and 19:11 local: the main run
+    (`bash scripts/clean_clone_run.sh rl`, log `/content/rl.log`: world, presets in nine variants,
+    ratio, modes, preset models for serving, report) and five helpers with the same settings
     (`--items 0 --sessions 400000 --device cuda`): `presets --eval-sessions 50000 --variants
     drift,price_sensitive` (`/content/rl_h1.log`), `--variants noisy_taste,redundancy`
-    (`rl_h2.log`), `--variants single_choice,cascade` (`rl_h3.log`), `ratio` (`rl_ratio.log`)
-    and `modes` (`rl_modes.log`). Every finished cell is a file under
-    `/content/rs/artifacts/rl/cells/`, so the main run reads the helpers' cells back when it
-    reaches those variants and writes the complete `r2_presets.json`; if a helper's summary was
-    written last, run `reco rl presets --items 0 --sessions 400000 --eval-sessions 50000 --device
-    cuda` once more at the end (it only reads cells then). `grep -a "done in" /content/rl*.log`
-    shows progress.
-    **The five helpers are paused since 19:36 (14:06:48 UTC)**: with seven processes on one T4
-    the GRU4Rec refit of the clean-clone run took 682 s an epoch instead of about 147 s (the GPU
-    is shared by time slices), so the helper workers were stopped with `SIGSTOP` (`ps -eo
-    stat,args | grep sqn_job` shows them in state `T`; the main run's worker, job folder
-    `/tmp/tmppu_9kk76`, runs on). They keep their state. Wake them with `pkill -CONT -f sqn_job`
-    when the clean-clone run has printed its summary, a few at a time if tuning runs too: the
-    one GPU is the limit, not the eight cores. Two helper scripts exist in the VM:
-    `bash /content/st.sh` (one screen of status) and `/content/sync.sh` (copies results to
-    `MyDrive/RecommendStore/colab/` every five minutes until `/content/stop` exists).
-  - **Next in that VM, as soon as the clean-clone cell has ended:** add a cell
-    `from google.colab import drive; drive.mount('/content/drive')`, tell the owner that the
-    permission window is waiting (10 minutes, then zip download), then run `!bash
-    /content/sync.sh` as a cell: it keeps copying results to Drive and, being a running cell,
-    keeps the session from idling out while the jobs run from the terminal.
-    Then same-budget tuning in the terminal, one command per model group so that a failure costs
-    one group: `cd /content/rs && nohup uv run --no-sync python -m reco train run --models
-    sasrec,gru4rec,hstu --trials 10 --max-minutes 90 > /content/tune1.log 2>&1 &`, then
-    `sasrec_gbce,sasrec_sampled,twotower,bpr`, then `multvae,lightgcn` (`PLAN.md` Stage 4,
-    "Same-budget tuning for every model"; classical models had 10 trials).
+    (`rl_h2.log`), `--variants single_choice,cascade` (`rl_h3.log`), `ratio` (`rl_ratio.log`) and
+    `modes` (`rl_modes.log`). Five cells were finished at 22:47 (main 1, h2 2, ratio 2; `bash
+    /content/st.sh` counts them; every finished cell is a file under
+    `/content/rs/artifacts/rl/cells/`). A cell is about one hour of fits and fifty minutes of
+    evaluation on the CPU. With five RL workers on the GPU a SASRec tuning epoch took 510 s
+    instead of 88 s, so the five workers (`sqn_job`) were stopped with `pkill -STOP -f sqn_job`;
+    they keep their state and the parents wait. **Wake them with `pkill -CONT -f sqn_job` when the
+    tuning is done**, or earlier one at a time (`kill -CONT <pid>`) if a tuning epoch stays near
+    its solo time. If the VM ends first, the finished cells are what the zip carries; a new VM
+    reads them back from `artifacts/rl/cells/` if they are put there before the commands are
+    started again. If a helper's summary was written last, run `reco rl presets --items 0
+    --sessions 400000 --eval-sessions 50000 --device cuda` once more at the end (it only reads
+    cells then).
   - Tab 2 (a second notebook 01, CPU): ran with the Drive mount at 18:32 to 18:42, saved the
     dataset to `MyDrive/RecommendStore/processed/` (7 files, "matches the reference build: True")
     and the fitted world to `MyDrive/RecommendStore/artifacts/sim/world_41a308703b3f_seed0.npz`;
     its runtime was deleted at 18:48 to free a session. Nothing is owed there.
   - Tab 3 (notebook 05 at commit `e6890d8`, edited in Colab to `TRIALS = 10` and
-    `MODELS = ["sasrec", "gru4rec", "hstu"]`): not started, "Too many sessions". It can start
-    only when tab 1's VM is gone; the terminal route above replaces it until then. Notebooks 05
-    and 06 now keep results on Drive as they go (`keep()` after each model; RL results written
-    to Drive directly).
+    `MODELS = ["sasrec", "gru4rec", "hstu"]`): not started, "Too many sessions". The terminal
+    route above replaces it.
   - Drive for desktop is not installed on this laptop: files on Drive reach it only by a browser
-    download (ask the owner first) or if the owner installs it.
+    download or if the owner installs it.
   - Colab's Resources panel at 18:39: 198.12 compute units, about 2.25 an hour.
 - Finished 2027-01-01, 16:05 (commit `91bd74f`; note "What counting the rails found, and a rule
   for promotions" under Stage 4 in `PROGRESS.md`; `docs/mlops.md` section 1): a promotion now

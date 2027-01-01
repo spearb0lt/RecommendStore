@@ -1090,7 +1090,8 @@ Durations are my estimates for part-time work and will move **[D]**. Stages over
   - [ ] A session with a real screen reader (NVDA or Narrator): nobody has listened to the store. "Needs the user" item 27.
 - [ ] Final reproducibility run from a clean clone on a second machine or Colab.
   - [x] The store starts from a clean clone on a made-up catalog (`reco serve demo`, `docs/demo.md`); CI does exactly that for the browser tests.
-  - [ ] The full pipeline (data, training, evaluation) from a clean clone on a second machine or Colab.
+  - [x] The pipeline (data, validation, nine classical and seven neural models, evaluation) from a clean clone on a second machine: `scripts/clean_clone_run.sh` in a Colab VM, 2027-01-01, 4 h 29 min. Same dataset version and counts; the `random` row identical to six digits; eight classical rows agree to four digits, the ninth exposed undefined tie-breaking in the evaluator (fixed the same day); six of seven neural rows inside the laptop's 95% interval, `sasrec_sampled` below it. Note at the end of Stage 12 in `PROGRESS.md`.
+  - [ ] The rest in the same way: Mult-VAE, LightGCN, the learned rankers, the embedding models, the semantic-ID retriever.
 - [ ] Portfolio entry and a write-up.
 
 **Exit:** the success criteria in section 1 are all met and checked off.

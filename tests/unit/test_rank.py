@@ -38,6 +38,34 @@ def test_row_wise_top_n_matches_the_single_row_rule():
     assert np.isfinite(vals[2]).sum() == 5
 
 
+def test_a_tie_through_the_cut_goes_to_the_lower_index_however_numpy_partitions(monkeypatch):
+    rng = np.random.default_rng(2)
+    scores = rng.integers(0, 3, (30, 400)).astype(np.float32)  # about 130 items share the best score
+    scores[4, 6:] = -np.inf  # fewer finite scores than n
+    index = np.arange(400)
+    expected = np.stack([np.lexsort((index, -row))[:25] for row in scores])
+
+    def check():
+        ids, vals = C.top_n_rows(scores, 25)
+        for row in range(len(scores)):
+            finite = min(25, int(np.isfinite(scores[row]).sum()))  # the padding after it is not read
+            assert ids[row][:finite].tolist() == expected[row][:finite].tolist()
+            assert vals[row][:finite].tolist() == scores[row, expected[row][:finite]].tolist()
+            assert np.isneginf(vals[row][finite:]).all()
+            assert C.top_n(scores[row], 25).tolist() == expected[row][:finite].tolist()
+
+    check()
+    real = np.argpartition
+
+    def other_machine(a, kth, axis=-1):  # a different, equally valid set of tied items
+        if a.ndim == 1:
+            return len(a) - 1 - real(a[::-1], kth)
+        return a.shape[1] - 1 - real(a[:, ::-1], kth, axis=axis)
+
+    monkeypatch.setattr(np, "argpartition", other_machine)
+    check()
+
+
 def test_no_evidence_rule_and_reciprocal_rank_fusion_by_hand():
     assert np.isneginf(C.clean(np.array([0.5, 0.0, -1.0]), "item-item")[1:]).all()
     assert np.isfinite(C.clean(np.array([0.5, 0.0, -1.0]), "latent")).all()

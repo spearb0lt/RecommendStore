@@ -162,6 +162,9 @@ Gotchas measured on this machine:
   under `reco/`, rebuild them (`build_train_notebooks`, `build_rl_notebooks`,
   `build_multitask_notebook`, `build_data_notebooks`) or CI fails on the drift tests; the commit
   hook `notebooks-current` checks it.
+- A bare `np.argpartition` cut is not reproducible when scores tie at the cut (it differs between
+  machines; found 2027-01-01). The evaluator orders ties by `tie_keys` (neutral: item numbers
+  follow popularity), serving code by the lower item number through `best_k`. Use one of the two.
 - Evaluation rule: tune on VAL (fit on TRAIN), refit on TRAIN+VAL, score TEST once, and save that
   same fitted model for serving (`reco/eval/runner.py`).
 

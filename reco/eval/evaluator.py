@@ -68,12 +68,49 @@ class EvalResult:
         }
 
 
+_TIE_KEYS: dict[int, np.ndarray] = {}
+
+
+def tie_keys(n: int) -> np.ndarray:
+    """A fixed pseudo-random key per item index (SplitMix64 of the index, all keys distinct).
+
+    Equal scores are ordered by this key. It is arithmetic on integers, so it is the same on every
+    machine and NumPy version, and it is unrelated to the item index, which in this catalog runs
+    from the most to the least popular item of each department.
+    """
+    keys = _TIE_KEYS.get(n)
+    if keys is None:
+        with np.errstate(over="ignore"):
+            z = np.arange(n, dtype=np.uint64) + np.uint64(0x9E3779B97F4A7C15)
+            z = (z ^ (z >> np.uint64(30))) * np.uint64(0xBF58476D1CE4E5B9)
+            z = (z ^ (z >> np.uint64(27))) * np.uint64(0x94D049BB133111EB)
+            keys = z ^ (z >> np.uint64(31))
+        _TIE_KEYS[n] = keys
+    return keys
+
+
 def top_k(scores: np.ndarray, k: int) -> np.ndarray:
-    """Indices of the k highest scores per row, best first. Ties broken by item index (stable)."""
-    k = min(k, scores.shape[1])
+    """Indices of the k highest scores per row, best first; equal scores in the order of `tie_keys`.
+
+    `argpartition` alone is not enough: when the k-th score is shared with items it left out, which
+    of them it returns depends on the NumPy build and the CPU (measured 2027-01-01: a model whose
+    scores tie by the thousand scored NDCG@10 0.0031 on one machine and 0.0021 on another). Rows
+    with such a tie at the cut are completed here from all tied items by key.
+    """
+    n = scores.shape[1]
+    k = min(k, n)
+    keys = tie_keys(n)
     part = np.argpartition(-scores, k - 1, axis=1)[:, :k]
     part_scores = np.take_along_axis(scores, part, axis=1)
-    order = np.lexsort((part, -part_scores), axis=1)
+    kth = part_scores.min(axis=1, keepdims=True)
+    tied_inside = (part_scores == kth).sum(axis=1)
+    tied_in_all = (scores == kth).sum(axis=1)
+    for row in np.flatnonzero(tied_in_all > tied_inside):
+        tied = np.flatnonzero(scores[row] == kth[row, 0])
+        chosen = tied[np.argsort(keys[tied], kind="stable")[: tied_inside[row]]]
+        part[row] = np.concatenate([part[row][part_scores[row] > kth[row, 0]], chosen])
+    part_scores = np.take_along_axis(scores, part, axis=1)
+    order = np.lexsort((keys[part], -part_scores), axis=1)
     return np.take_along_axis(part, order, axis=1)
 
 

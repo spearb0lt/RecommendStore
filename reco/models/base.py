@@ -122,9 +122,7 @@ class Recommender(ABC):
         """Item-to-item neighbours. Default: score a one-item history."""
         scores = self.score(HistoryBatch(items=[np.array([item], dtype=np.int32)]))[0].copy()
         scores[item] = -np.inf
-        k = min(k, self.n_items - 1)
-        top = np.argpartition(-scores, k - 1)[:k]
-        top = top[np.argsort(-scores[top])]
+        top = best_k(scores, min(k, self.n_items - 1))
         return top.astype(np.int32), scores[top].astype(np.float32)
 
     # -- persistence ---------------------------------------------------------------
@@ -179,8 +177,30 @@ def _jsonable(x: Any) -> Any:
 # --------------------------------------------------------------------------------------
 
 
+def best_k(scores: np.ndarray, k: int) -> np.ndarray:
+    """Indices of the k largest scores of one row, best first; of equal scores the lower index first.
+
+    The rule holds at the cut too. `argpartition` alone returns an arbitrary choice among the items
+    that share the k-th score, and which ones depends on the NumPy build and the CPU, so every item
+    at or above the cut is collected first and the order decides.
+    """
+    k = min(int(k), len(scores))
+    if k <= 0:
+        return np.empty(0, dtype=np.int64)
+    if len(scores) > k:
+        cut = -np.partition(-scores, k - 1)[k - 1]
+        cand = np.flatnonzero(scores >= cut)
+    else:
+        cand = np.arange(len(scores))
+    return cand[np.lexsort((cand, -scores[cand]))[:k]]
+
+
 def topk_sparse(mat: sp.spmatrix | np.ndarray, k: int, drop_diagonal: bool = True) -> sp.csr_matrix:
-    """Keep the k largest entries of each row of an item x item matrix. Returns CSR float32."""
+    """Keep the k largest entries of each row of an item x item matrix. Returns CSR float32.
+
+    Of equal entries the lower column is kept and comes first (`best_k`), so a table built from the
+    same counts is the same table on every machine.
+    """
     if sp.issparse(mat):
         mat = mat.tocsr().astype(np.float32)
         n = mat.shape[0]
@@ -195,9 +215,10 @@ def topk_sparse(mat: sp.spmatrix | np.ndarray, k: int, drop_diagonal: bool = Tru
             a, b = mat.indptr[row], mat.indptr[row + 1]
             data, idx = mat.data[a:b], mat.indices[a:b]
             if len(data) > k:
-                keep = np.argpartition(-data, k - 1)[:k]
+                cut = -np.partition(-data, k - 1)[k - 1]
+                keep = data >= cut
                 data, idx = data[keep], idx[keep]
-            order = np.argsort(-data, kind="stable")
+            order = np.lexsort((idx, -data))[:k]
             cols.append(idx[order])
             vals.append(data[order])
             indptr.append(indptr[-1] + len(order))
@@ -217,9 +238,12 @@ def topk_sparse(mat: sp.spmatrix | np.ndarray, k: int, drop_diagonal: bool = Tru
     k = min(k, dense.shape[1] - 1)
     idx = np.argpartition(-dense, k - 1, axis=1)[:, :k]
     val = np.take_along_axis(dense, idx, axis=1)
-    order = np.argsort(-val, axis=1, kind="stable")
+    order = np.lexsort((idx, -val), axis=1)
     idx = np.take_along_axis(idx, order, axis=1)
     val = np.take_along_axis(val, order, axis=1)
+    for row in np.flatnonzero((dense >= val[:, -1:]).sum(axis=1) > k):  # a tie through the cut
+        idx[row] = best_k(dense[row], k)
+        val[row] = dense[row, idx[row]]
     val[~np.isfinite(val)] = 0.0
     rows = np.repeat(np.arange(n), k)
     out = sp.csr_matrix((val.ravel(), (rows, idx.ravel())), shape=dense.shape, dtype=np.float32)
@@ -294,9 +318,7 @@ class EmbeddingModel(Recommender):
         norms = np.linalg.norm(emb, axis=1) + 1e-9
         sims = (emb @ emb[item]) / (norms * norms[item])
         sims[item] = -np.inf
-        k = min(k, self.n_items - 1)
-        top = np.argpartition(-sims, k - 1)[:k]
-        top = top[np.argsort(-sims[top])]
+        top = best_k(sims, min(k, self.n_items - 1))
         return top.astype(np.int32), sims[top].astype(np.float32)
 
     def _save(self, path: Path) -> None:

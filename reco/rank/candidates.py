@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import numpy as np
 
+from reco.models.base import best_k
+
 RRF_K = 60
 
 # For these families a score of zero (or less) means "no evidence", not "ranked last": an
@@ -17,14 +19,12 @@ NO_EVIDENCE_AT_ZERO = ("item-item", "baseline")
 
 
 def top_n(scores: np.ndarray, n: int) -> np.ndarray:
-    """Indices of the n largest finite scores, best first. Ties break on the lower index."""
+    """Indices of the n largest finite scores, best first. Ties break on the lower index, also
+    where a tie runs through the cut (`best_k`): the list is the same on every machine."""
     valid = np.flatnonzero(np.isfinite(scores))
     if len(valid) == 0:
         return valid
-    if len(valid) > n:
-        part = np.argpartition(-scores[valid], n - 1)[:n]
-        valid = valid[part]
-    return valid[np.lexsort((valid, -scores[valid]))]
+    return valid[best_k(scores[valid], n)]
 
 
 def clean(scores: np.ndarray, family: str) -> np.ndarray:
@@ -45,7 +45,14 @@ def top_n_rows(scores: np.ndarray, n: int) -> tuple[np.ndarray, np.ndarray]:
     part = np.argpartition(-scores, n - 1, axis=1)[:, :n]
     vals = np.take_along_axis(scores, part, axis=1)
     order = np.lexsort((part, -vals), axis=1)
-    return np.take_along_axis(part, order, axis=1), np.take_along_axis(vals, order, axis=1)
+    ids, vals = np.take_along_axis(part, order, axis=1), np.take_along_axis(vals, order, axis=1)
+    # A tie through the cut: redo the row. A row that ends in -inf has all its finite scores in the
+    # list already, and nobody reads its padding.
+    cut = vals[:, -1:]
+    for row in np.flatnonzero(np.isfinite(cut[:, 0]) & ((scores >= cut).sum(axis=1) > n)):
+        ids[row] = best_k(scores[row], n)
+        vals[row] = scores[row, ids[row]]
+    return ids, vals
 
 
 def rrf_merge(lists: list[tuple[float, np.ndarray]]) -> tuple[np.ndarray, np.ndarray]:
