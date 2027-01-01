@@ -198,6 +198,22 @@ def test_max_bytes_stops_the_stream_early(processed, monkeypatch):
     assert len(consumed) == 10 and stats["bytes_read"] == 10_000 and stats["complete"] is False
     assert stats["kept"] == 10
 
+    def again(**kw):
+        return reviews.extract_department(
+            DEPT_BY_SLUG["home"], root=tmp / "processed", parts_dir=tmp / "parts", **kw
+        )
+
+    # the same limit, or a smaller one, is answered by the saved part
+    assert again(max_bytes=10_000) == stats and again(max_bytes=4_000) == stats and len(consumed) == 10
+    # a larger limit reads again, and so does a run without one: a prefix is not the whole file
+    further = again(max_bytes=30_000)
+    assert further["bytes_read"] == 30_000 and further["kept"] == 20 and len(consumed) == 40
+    whole = again()
+    assert whole["complete"] is True and whole["kept"] == 20 and len(consumed) == 140
+    assert again() == whole and again(max_bytes=5_000) == whole and len(consumed) == 140
+    # another selection is another question
+    assert again(per_item=5)["kept"] == 5 and len(consumed) == 240
+
 
 def test_merge_refuses_invalid_parts(processed):
     tmp, _ = processed

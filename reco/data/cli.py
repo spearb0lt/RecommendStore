@@ -165,7 +165,7 @@ def reviews(
     min_chars: int = typer.Option(20, help="shortest review text kept"),
     max_chars: int = typer.Option(2000, help="review text is cut at this length"),
     max_bytes: int = typer.Option(0, help="stop each file after this many compressed bytes (0 = whole file)"),
-    force: bool = typer.Option(False, help="re-read departments that already have a part file"),
+    force: bool = typer.Option(False, help="re-read departments whose part file already answers this call"),
 ) -> None:
     """Stream the review files, keep reviews of catalog items, write data/processed/reviews.parquet."""
     from reco.data import reviews as reviews_mod

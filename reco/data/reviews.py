@@ -187,6 +187,18 @@ def _wanted(root: Path, dept: str | None = None) -> dict[str, int]:
     return dict(zip(df["parent_asin"].to_list(), df["item_idx"].to_list(), strict=True))
 
 
+def answers(saved: dict[str, Any], params: dict[str, int], max_bytes: int | None) -> bool:
+    """Whether a saved part can stand in for a new read: same selection, and read at least as far.
+
+    A part cut short by `max_bytes` must not be taken for the whole file by a later unbounded run.
+    """
+    if saved.get("params") != params:
+        return False
+    if saved.get("complete"):
+        return True
+    return max_bytes is not None and int(saved.get("bytes_read") or 0) >= max_bytes
+
+
 def extract_department(
     dept: Department,
     root: Path | None = None,
@@ -202,8 +214,11 @@ def extract_department(
     parts_dir = Path(parts_dir or PARTS_DIR)
     parts_dir.mkdir(parents=True, exist_ok=True)
     out_path, stats_path = parts_dir / f"{dept.slug}.parquet", parts_dir / f"{dept.slug}.stats.json"
+    params = {"per_item": per_item, "min_chars": min_chars, "max_chars": max_chars}
     if out_path.is_file() and stats_path.is_file() and not force:
-        return json.loads(stats_path.read_text(encoding="utf-8"))
+        saved = json.loads(stats_path.read_text(encoding="utf-8"))
+        if answers(saved, params, max_bytes):
+            return saved
     wanted = _wanted(root, dept.slug)
     url = reviews_url(dept.amazon_category)
     total = remote_size(url)
@@ -236,7 +251,7 @@ def extract_department(
         "bytes_read": read,
         "complete": max_bytes is None or (total is not None and read >= total),
         "items_wanted": len(wanted),
-        "params": {"per_item": per_item, "min_chars": min_chars, "max_chars": max_chars},
+        "params": params,
         **counters,
         "seconds": round(time.time() - t0, 1),
         "finished_at": datetime.now(UTC).isoformat(timespec="seconds"),
