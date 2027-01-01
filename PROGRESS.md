@@ -6,7 +6,7 @@ what was measured, where the build deviated from the plan, and what is still ope
 ## Resume here
 
 Kept current so that a new session can continue without re-reading everything. Last update:
-2027-01-01, 14:07 local. **`PICKUP.md` in the project root is the detailed handover** (work in
+2027-01-01, 15:40 local. **`PICKUP.md` in the project root is the detailed handover** (work in
 flight, uncommitted files, exact commands); this section is the summary.
 
 Both Stage 11 training runs finished on 2026-12-26: the semantic-ID retriever at 08:08
@@ -25,7 +25,11 @@ Lighthouse gate was measured on a quiet machine, missed on mobile, worked on and
 2027-01-01 at the end of Stage 12, with one caveat). **The official GRU4Rec check has been
 running on the GPU since 13:17** (`artifacts/logs/gru4rec-official.log`; 6 to 7 hours expected;
 it can be restarted and keeps finished validation results). **Image-embedding neighbours are
-done** (13:24 to 14:00 on the CPU; note under Stage 4, ticked). `PICKUP.md` section 6 has the
+done** (13:24 to 14:00 on the CPU; note under Stage 4, ticked). **The review text of all eight
+departments has been streaming since 14:15** (`artifacts/logs/reviews.log`; five departments done
+at 15:37). Also finished on 2027-01-01 and committed: the RecTools cross-check on real data (Stage
+2), the recorded tour and the screen-reader structure test (Stage 12), and the similar-items rail
+with description and photo neighbours (Stage 4, commit `9d06e84`). `PICKUP.md` section 6 has the
 order of what comes next.
 
 Constrained policy learning (Stage 11) is finished, written up and ticked (note under Stage 11).
@@ -86,10 +90,10 @@ Next steps, in order:
 
 1. Done 2026-12-26: ablation and cold-start tables in the Stage 5 note, `docs/model-cards.md`,
    README results; all 18 surfaces served by their own default on the real models
-   (`reco ops measure-profile --profile local`: no fallback, p95 1 to 40 ms, 1.2 GB resident). The
-   ranker's contributions come back from the real engine for every item of the home feed (checked
-   in a script); seeing them in the Lab inspector in a browser with the real ranker is still owed
-   before that roadmap line is ticked.
+   (`reco ops measure-profile --profile local`: no fallback, p95 1 to 40 ms, 1.2 GB resident;
+   1.3 GB with 19 models on 2027-01-01). The ranker's contributions were seen in the Lab
+   inspector in a browser with the real ranker on 2026-12-26 at 03:06 (note under Stage 5) and
+   that roadmap line is ticked.
 2. Done 2026-12-26: `reco pipeline run refresh` on the real dataset (`docs/mlops.md`, section 10).
 3. Done 2027-01-01: the dependency sync (`uv sync --group train --group mlops`, 2026-12-26) and
    then every test suite on the synced environment: 1,073 passed and 2 skipped without torch
@@ -101,7 +105,8 @@ Next steps, in order:
    item 20 decides whether they are served) and the full RetailRocket benchmark.
 5. The official GRU4Rec check on the GPU, alone:
    `uv run --no-sync python -m reco train check-gru4rec --repo artifacts/external/GRU4Rec_PyTorch_Official`
-   (hours; the clone is in the gitignored `artifacts/external/`). No result yet.
+   (hours; the clone is in the gitignored `artifacts/external/`). Running since 13:17 on
+   2027-01-01; both parameter files are scored on validation, the refit is in progress.
 6. Serving image: built, checked and measured locally (`docs/deploy.md`). What is left needs the
    owner's accounts ("Needs the user" item 21).
 7. Stage 11 (done: learned position-bias model, off-policy evaluation at catalog scale,
