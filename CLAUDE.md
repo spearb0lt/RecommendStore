@@ -82,7 +82,10 @@ Reviews 2023, eight departments. Store name: RecommendStore. Folder name stays `
   Grafana image is 2 GB; `apps/web/.next/dev` grows to 0.5 GB and can be deleted; leftover
   `next dev` node processes must be stopped by hand.
 - About 20 GB free disk. Stream and filter raw data; never store the 26 GB review files locally.
-- Docker Desktop must be started manually; it is not always running.
+- Docker Desktop must be started manually; it is not always running. **Stop it when its containers
+  are not in use** (`docker compose ... stop`, then `docker desktop stop`): left running for 13
+  hours with only Postgres and Valkey up it held 8.5 GB of C: (disk file, pagefile, WSL swap),
+  which came back within a minute of the stop (2027-01-02; C: had fallen to 0.7 GB).
 
 ## Layout
 

@@ -63,19 +63,21 @@ that created it. A new session creates it again (tool `CronCreate`, loaded throu
   Postgres and for the store (`docker desktop start`, then
   `docker compose -f infra/compose/docker-compose.yml --profile core up -d`).
 - **C: was at 0.68 GB free at 01:05 on 2027-01-02** (10.75 GB at 23:17), with 30.4 of 34.9 GB of
-  memory committed. Where about 8 GB of it went in those two hours was not found (the pagefile
-  grew by 1.5 GB to 19.7 GB; Docker's disk file is 36.6 GB and was the only large file written;
-  `%TEMP%` holds 10.7 GB, none of it new). Freed: the project's own
-  `artifacts/backup/reviews-before-reclean` (426 MB) and `apps/web/.next/dev` (211 MB), and
-  Docker stopped; 1.3 GB free and 28.4 GB committed at 01:17. **Start nothing heavy on the laptop
-  until the benchmark ends** (no torch test, no server, no image build); check with
-  `powershell -NoProfile -Command "(Get-PSDrive C).Free/1GB"`. Because of this the Lab page
-  `/lab/docs/rl` with the R4 sections was **not looked at in a browser** (its document was read
-  as JSON and is checked by `test_rl_report.py`); do that when there is room. What the owner
-  could free (shown, not touched): the uv cache (`AppData/Local/uv`, 38 GB; `uv cache prune`
-  removes what no environment uses), Docker's build cache (12 GB reclaimable, and the disk file
-  then needs the compaction of `CLAUDE.md`), Claude's old session scratch folders under
-  `%TEMP%/claude` (6.8 GB), `%TEMP%/fastembed_cache` (2.1 GB), the hibernation file (6.1 GB).
+  memory committed. **The cause was Docker Desktop left running** (13 hours, only Postgres and
+  Valkey up): within a minute of `docker desktop stop` C: had 9.8 GB free again. Measured around
+  the stop: Docker's disk file 39.3 GB before and 36.6 GB after, the pagefile 21.2 GB and 19.2 GB;
+  the remaining 4 GB were not identified (WSL's swap file is the likely one). Also freed, the
+  project's own: `artifacts/backup/reviews-before-reclean` (426 MB) and `apps/web/.next/dev`
+  (211 MB). At 01:20: 9.8 GB free, 28.3 of 34.5 GB committed, the RetailRocket benchmark running
+  on the GPU. **Stop Docker Desktop whenever its containers are not in use** (`CLAUDE.md`).
+  The Lab page `/lab/docs/rl` with the R4 sections was **not looked at in a browser** yet (its
+  document was read as JSON and is checked by `test_rl_report.py`): it needs Docker, the API and
+  the web server, so do it when the benchmark is done or with 10 GB free, and stop all three
+  after. What the owner could free for good (shown, not touched): the uv cache
+  (`AppData/Local/uv`, 38 GB; `uv cache prune` removes what no environment uses), Docker's build
+  cache (12 GB reclaimable, and the disk file then needs the compaction of `CLAUDE.md`), Claude's
+  old session scratch folders under `%TEMP%/claude` (6.8 GB), `%TEMP%/fastembed_cache` (2.1 GB),
+  the hibernation file (6.1 GB).
 - The resume job of section 3 exists again in the session of 2027-01-01 (it dies with that
   session; a later session creates it again).
 - **Committed and pushed at 17:59 on 2027-01-01 (`7b94e95`, then `7613e78` and `be9daeb` for the
