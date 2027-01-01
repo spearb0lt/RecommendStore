@@ -943,7 +943,7 @@ Durations are my estimates for part-time work and will move **[D]**. Stages over
 
 - [x] Metrics, slices, bootstrap intervals, the leaderboard file format.
 - [x] Popularity, trending, category popularity, random, ItemKNN.
-- [ ] Cross-check metrics against RecTools on ItemKNN.
+- [x] Cross-check metrics against RecTools on ItemKNN. (2027-01-01: recall, precision, NDCG, MRR and hit rate at 10, 20 and 50 on 10,000 test users agree with RecTools 0.19.0 to 2e-18; RecTools' default NDCG has a different denominator and needs `divide_by_achievable=True`. `reco eval export-crosscheck`, `scripts/rectools_crosscheck.py`.)
 - [x] MLflow tracking wired in; every run logged.
 - [x] Unit tests for metrics on hand-computed examples.
 

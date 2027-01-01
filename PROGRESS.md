@@ -235,7 +235,7 @@ rest in Colab) and is not loaded into Postgres yet (`reco serve load-reviews`); 
 month; the Open Bandit Dataset; the model-based sequential test; `config.BENCH` points at
 `data/bench` while the loaders write to `data/benchmarks` (to reconcile).
 
-### Stage 2: Evaluation harness and baselines (2026-12-25, partly open)
+### Stage 2: Evaluation harness and baselines (2026-12-25; cross-check 2027-01-01)
 
 Built: `reco/eval` (metrics with bootstrap intervals, slices by history length, target popularity,
 cold items and department; the tuner; the runner; the leaderboard files in `artifacts/lab/`).
@@ -285,7 +285,40 @@ artifacts under `artifacts/mlartifacts`. Tests run with tracking off.
 Deviations from "same budget for every model": ALS had 8 trials (each takes minutes), the neural
 models 1 to 4 trials inside a wall-clock limit. The tuning files record the trials actually run.
 
-Open: RecTools cross-check on ItemKNN.
+**Metric cross-check against RecTools (2027-01-01, 14:12).** The metric code is checked
+against a second implementation, in two steps so that RecTools never enters this project's
+environment (it would bring its own pins):
+
+1. `reco eval export-crosscheck` scores the saved `itemknn` through the evaluator's own user
+   selection (`evaluation_users`, 10,000 test users, seen items excluded) and writes the top 50 of
+   every user (`reco.csv`), the relevant items (`interactions.csv`, 23,201 pairs) and this
+   project's values (`ours.json`) to `artifacts/eval/checks/rectools/`.
+2. `uv run scripts/rectools_crosscheck.py` reads only those files, in an environment uv builds
+   from the script's own header (`rectools==0.19.0`), and fails on any difference above 1e-9.
+
+| Metric | @10, ours | @10, RecTools | Largest difference over @10, @20, @50 |
+|---|---:|---:|---:|
+| Recall | 0.008681291 | 0.008681291 | 1.7e-18 |
+| Precision | 0.002320000 | 0.002320000 | 0 |
+| NDCG | 0.005706084 | 0.005706084 | 1.7e-18 |
+| MRR | 0.007864563 | 0.007864563 | 1.7e-18 |
+| Hit rate | 0.021400000 | 0.021400000 | 0 |
+
+All 15 values are equal or differ by one unit in the last place of a 64-bit float.
+
+- **One definition differs between the libraries, as the plan warned.** RecTools' NDCG divides by
+  the ideal DCG of k relevant items unless `divide_by_achievable=True` is set; this project
+  divides by the ideal over min(relevant, k). With RecTools' default the same lists score 0.00256
+  at 10 instead of 0.00571, and the value falls as k grows (0.00146 at 50). The comparison above
+  uses `divide_by_achievable=True`. Numbers from a library on its defaults are therefore not
+  comparable with this leaderboard's NDCG.
+- The 0.0057 here is not the leaderboard's 0.0065 for `itemknn`: this is 10,000 users, the
+  leaderboard row 50,000.
+- What this checks: the metric arithmetic on real lists. It does not check the split, the user
+  selection or the exclusion of seen items; both sides are given the same lists and the same
+  relevant items. RecTools' own ItemKNN was not fitted.
+- Unit test on a toy export (`tests/unit/test_crosscheck.py`); the RecTools step is not in CI,
+  which has no second environment.
 
 ### Stage 3: Storefront, API, event logging (2026-12-25, deployment open)
 

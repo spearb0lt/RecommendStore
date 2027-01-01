@@ -126,6 +126,11 @@ Detail: [data-card.md](data-card.md).
 - **Users.** One fixed sample of 50,000 test users, the same for every model (the full test set
   is 368,539 users with history).
 - **Uncertainty.** 95% bootstrap intervals over users on every row.
+- **A second implementation.** Recall, precision, NDCG, MRR and hit rate at 10, 20 and 50 were
+  recomputed by RecTools 0.19.0 from ItemKNN's exported lists for 10,000 test users and agree to
+  within one unit in the last place. One definition needed a switch: RecTools' default NDCG divides by the ideal of k
+  relevant items, this report's by the ideal of min(relevant, k), which more than halves the
+  number at 10 (0.0026 against 0.0057 on those lists).
 - **Beyond accuracy.** Coverage, novelty and diversity at 10 are reported next to NDCG and recall,
   with slices by history length, target popularity and department.
 
