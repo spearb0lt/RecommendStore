@@ -2,7 +2,7 @@
 
 Written for a new session (any model) that has none of the previous conversation. Read this file
 top to bottom, then `CLAUDE.md` (rules, commands, machine limits), then the "Resume here" section
-of `PROGRESS.md`. `PLAN.md` section 16 is the checklist. Last update: 2027-01-02, 02:41 local. The owner stopped the session on 2026-12-26 at 10:00 ("stop
+of `PROGRESS.md`. `PLAN.md` section 16 is the checklist. Last update: 2027-01-02, 03:51 local. The owner stopped the session on 2026-12-26 at 10:00 ("stop
 now store everything") and started it again on 2027-01-01 ("continue ... keep the auto resume
 script and everything from the past session and run").
 
@@ -201,6 +201,12 @@ that created it. A new session creates it again (tool `CronCreate`, loaded throu
     Lab files, eleven finished full-catalog RL cells, `artifacts/rl/r2_ratio.json`, settings, every
     log; no models), unpacked in `artifacts/colab/20270102-0236/`. The download cell's text is now
     `files.download('/content/small2.zip')`: set it to the new zip's name each time.
+    **Third one at 03:50: `/content/m1.zip`** (104,766,999 bytes: the same plus
+    `artifacts/models/sasrec*`, that is the tuned SASRec and the one-trial `sasrec_gbce` and
+    `sasrec_sampled`), unpacked in `artifacts/colab/20270102-0350/`. After the download the first
+    command typed into the terminal did not arrive (the page had the focus); a second click into
+    the terminal and the same command worked. **Take a screenshot after every typed command and
+    read that it ran.**
     The saved models are 291 MB (`du -sh artifacts/models`), so a zip with them is fine too.
     **The VM started at 17:43 local on 2027-01-01 and Colab ends it after 24 hours at the latest:
     take a zip with `artifacts/models` after every model the tuning finishes, and the last one
@@ -222,8 +228,14 @@ that created it. A new session creates it again (tool `CronCreate`, loaded throu
     a running cell keeps the session from idling out while the jobs run from the terminal. Still
     act in the page every 10 to 20 minutes (a status command in the terminal is enough).
   - **Same-budget tuning runs in the terminal since 22:32 local (17:02:18 UTC)**, log
-    `/content/tune.log` (SASRec: trials 0 to 8 done at 02:21 local, best 0.0135 in trial 4; trial
-    9 at epoch 10 at 02:46, about 148 s an epoch; the refit and the test score follow): one model after another, ten trials each, in this order: sasrec, hstu,
+    `/content/tune.log`. **SASRec is done (03:46 local, 22:16:22 UTC; 5 h 14 min for ten trials,
+    the refit and the test score):** best trial 4 (d 96, 3 layers, dropout 0.34, learning rate
+    0.0005, 12 epochs), validation NDCG@10 0.0137 after the refit rule, **test NDCG@10 0.0132
+    [0.0125, 0.0139]**, recall@10 0.0211, coverage@10 0.172; the laptop's one-trial model has
+    0.0127 [0.0121, 0.0133], so ten trials bought 0.0005 inside overlapping intervals. Its files
+    are on the laptop in `artifacts/colab/20270102-0350/` (not yet put into `artifacts/` or
+    `configs/`: all nine come in together, see below). **HSTU started at 03:46** (929,074 training
+    sequences). The loop: one model after another, ten trials each, in this order: sasrec, hstu,
     gru4rec, sasrec_gbce, sasrec_sampled, twotower, bpr, multvae, lightgcn
     (`reco train run --models <m> --trials 10 --max-minutes 90`; a failed model prints
     `FAILED <m>` and the loop goes on; `ALLDONE` at the end). **How the tuned models come into
@@ -278,7 +290,7 @@ that created it. A new session creates it again (tool `CronCreate`, loaded throu
     on the pids of `ps -eo pid,stat,etime,args | grep '[s]qn_job'` (state `T` = asleep). Seven
     cells were finished at 00:04 (`ls /content/rs/artifacts/rl/cells`) and eleven at 02:36
     (presets: base 2, drift 1, noisy_taste 3, single_choice 1; modes: base 1; ratio: base 3). Twelve
-    at 02:46.
+    at 02:46, thirteen at 03:47.
     **The ratio sweep is complete** (its summary `r2_ratio.json` was saved at 01:51 local) **and
     written up** (`docs/rl.md` under "Finished on 2026-12-26", `PROGRESS.md` end of Stage 7, both
     dated 2027-01-02); the plan item stays open for the presets (27 cells), the modes (3), the

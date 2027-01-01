@@ -6,7 +6,7 @@ what was measured, where the build deviated from the plan, and what is still ope
 ## Resume here
 
 Kept current so that a new session can continue without re-reading everything. Last update:
-2027-01-02, 02:41 local. **`PICKUP.md` in the project root is the detailed handover** (work in
+2027-01-02, 03:51 local. **`PICKUP.md` in the project root is the detailed handover** (work in
 flight, uncommitted files, exact commands); this section is the summary.
 
 Both Stage 11 training runs finished on 2026-12-26: the semantic-ID retriever at 08:08
@@ -49,7 +49,11 @@ more than this VM's 24 hours (it ends at 17:43 on 2027-01-02 at the latest): dow
 finished model. **The full-catalog ratio sweep ended at 01:51 on 2027-01-02, came to the laptop at
 02:36 (`artifacts/colab/20270102-0236/`) and is written up** (last note of Stage 7; simulated
 data); eleven full-catalog RL cells were finished then. **Seed 0 of the RetailRocket benchmark
-ended at 02:05 and passed the export check**; seeds 1 and 2 follow, about four hours each.
+ended at 02:05 and passed the export check**; seeds 1 and 2 follow, about four hours each. **The first
+tuned model is back from Colab: SASRec, ten trials, ended 03:46** (test NDCG@10 0.0132 [0.0125,
+0.0139] against 0.0127 [0.0121, 0.0133] with one trial; files in `artifacts/colab/20270102-0350/`,
+not yet adopted: the nine tuned models come into the repository together, `PICKUP.md` has the
+steps). HSTU is being tuned since 03:46.
 **Image-embedding neighbours are
 done** (13:24 to 14:00 on the CPU; note under Stage 4, ticked). **The review text of all eight
 departments is extracted (finished 18:23), validated and loaded into Postgres** (921,359 reviews
