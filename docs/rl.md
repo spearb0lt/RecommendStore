@@ -11,8 +11,9 @@ world restricted to its 3,000 most popular items (of 48,000), three seeds. Inter
 intervals over the three seeds, so they are wide and say so. The studies that were first cut for memory
 (R3 in the remaining simulator variants, the presets in all nine, the ratio sweep, SQN against SAC, and a
 reduced RetailRocket run) were finished on 2026-12-26; their results are under "Finished on 2026-12-26".
-The full-catalog runs and the full RetailRocket benchmark need the GPU and have not been run; the commands
-are at the end. Constrained policy learning (Stage 11) was added on 2026-12-26 at the same scale
+The full-catalog runs and the full RetailRocket benchmark need the GPU; the commands are at the end. Of the
+full-catalog runs the ratio sweep is finished (2027-01-02, under "Finished on 2026-12-26"); the presets, SQN
+against SAC and the benchmark were still running when this was written. Constrained policy learning (Stage 11) was added on 2026-12-26 at the same scale
 and has its own section. The Decision Transformer (R4) was added on 2027-01-02 at the same scale.
 
 ## What was built
@@ -571,6 +572,48 @@ overlap, and purchases per session in the simulator do not move (0.027 to 0.029)
 is cost clicks: at 20 the click hit rate is 0.139 against 0.212 at 1, with intervals that do not overlap,
 and the shopper clicks 0.44 times a session instead of 0.53.
 
+**The same sweep at the full catalog (simulated data; run on Colab, ended 2027-01-02, 01:51).** The whole
+fitted world of 48,000 items, 400,000 logged sessions a seed (about 380,000 clicks and 52,000 purchases,
+against 29,500 and 1,500 at 3,000 items), 20,000 evaluation sessions, three seeds, the same trainer and the
+same twelve passes. The two tables are different worlds, so the levels do not compare across them (a session
+has 1.0 clicks here and 0.5 there); what compares is the shape. "Click reward only" is the reference model
+of the sweep (the engagement preset under the same training rule).
+
+| Ratio | Purchase HR@10 | Click HR@10 | Purchases per session | Clicks per session | Mean price of the top 10 | Top 10 shared with "click reward only" |
+|---:|---:|---:|---:|---:|---:|---:|
+| click reward only | 0.229 [0.211, 0.247] | 0.188 [0.178, 0.198] | 0.144 [0.134, 0.155] | 1.043 [1.027, 1.060] | 35.8 [35.4, 36.2] | |
+| 1 | 0.237 [0.225, 0.249] | 0.185 [0.179, 0.191] | 0.144 [0.137, 0.150] | 1.049 [1.034, 1.063] | 31.5 [30.1, 32.8] | 51% |
+| 2 | 0.237 [0.228, 0.245] | 0.182 [0.178, 0.186] | 0.149 [0.144, 0.154] | 1.048 [1.029, 1.068] | 29.5 [27.8, 31.2] | 47% |
+| 5 | 0.236 [0.218, 0.253] | 0.170 [0.165, 0.176] | 0.151 [0.138, 0.164] | 1.042 [1.024, 1.059] | 26.5 [25.0, 28.0] | 40% |
+| 10 | 0.205 [0.194, 0.216] | 0.136 [0.131, 0.142] | 0.147 [0.139, 0.155] | 0.997 [0.979, 1.015] | 25.2 [24.0, 26.4] | 32% |
+| 20 | 0.136 [0.120, 0.152] | 0.091 [0.087, 0.095] | 0.131 [0.126, 0.137] | 0.850 [0.834, 0.867] | 27.3 [25.8, 28.8] | 21% |
+
+The logging policy of the same sessions: 0.129 [0.124, 0.134] purchases and 0.954 [0.941, 0.967] clicks.
+
+With 35 times the purchases in the log the intervals of the hit rates are much narrower (purchase HR@10 at a
+ratio of 1: plus or minus 0.012, against 0.162 in the small run), and the reading of the small run holds and
+gets sharper:
+
+- **A larger purchase reward still buys no purchases.** The most purchases per session are at a ratio of 5
+  (0.151), inside the intervals of 1 and 2 and of the model with no purchase reward at all (0.144). Accuracy
+  on purchases is flat from 1 to 5 (0.237, 0.237, 0.236) and not separated from the reference (0.229).
+- **It costs clicks, and from a ratio of 5 already.** Click HR@10 falls at every step; at 5 it is apart from
+  1 (0.170 [0.165, 0.176] against 0.185 [0.179, 0.191]), which the small run could not show. At 10 the
+  shopper clicks less (0.997 against 1.049, intervals apart).
+- **At 20 it costs purchases too**, which the small run did not show: 0.131 a session, below every smaller
+  ratio with intervals that do not overlap (against a ratio of 1 by a hair: 0.1368 against 0.1373), and not
+  separated from the logging policy. Purchase HR@10 is 0.136 against 0.237.
+- **The reward does move the lists, toward cheaper products.** The mean price of the top 10 falls from 35.8
+  with no purchase reward to 31.5 at a ratio of 1 and 26.5 at 5, every ratio apart from the reference.
+  In this simulator the chance of a cart and of a purchase falls with a product's price above the shopper's
+  reference (`reco/sim/behavior.py`), so cheaper products are where the purchase reward was collected in the
+  log. The share of the catalog the lists reach falls as well (3.3% at 1, 1.7% at 20, intervals apart).
+  Cheaper lists did not turn into more purchases per session.
+
+The result file is `artifacts/colab/20270102-0236/artifacts/rl/r2_ratio.json` on the laptop (not in git; the
+laptop's own `artifacts/rl/r2_ratio.json` is the 3,000-item run and is what the Lab page shows until the
+other full-catalog studies have ended).
+
 **SQN against SAC** (the same four presets under both rules). Under SQN the lists stay close to the
 supervised model's (overlap 0.49 to 0.51 for every preset); under SAC, which re-weights the supervised
 loss by the Q-value, they move further for the revenue preset (0.42 [0.36, 0.48]) and its click accuracy
@@ -872,7 +915,7 @@ sessions now stay in the denominator, and a test holds the estimator to the logg
   simulators. R1 has all nine variants and three seeds. R3 has three seeds in the three variants that differ
   from the base for a one-slot click policy (base, noisy taste, drifting appeal), for both logs. The presets
   (R2) have three seeds in all nine variants; the ratio sweep and SQN against SAC have three seeds in the
-  base variant only. The first runs were cut when the laptop ran out of memory (see "Three failures worth
+  base variant only (the ratio sweep also at the full catalog, 2027-01-02). The first runs were cut when the laptop ran out of memory (see "Three failures worth
   knowing about") and were finished on 2026-12-26 from the saved cells.
 - **SAC weights are clipped at zero and divided by their batch mean** in the preset runs, so the size of the
   reward does not act as a learning rate. The released code of Xin et al. uses the raw Q-value. The
@@ -982,7 +1025,8 @@ uv run --no-sync python -m reco rl r4 --logging narrow --variants base
 uv run --no-sync python -m reco rl report
 ```
 
-Full scale, GPU (not yet run; also notebook `06_rl_reward_presets.ipynb`):
+Full scale, GPU (also notebook `06_rl_reward_presets.ipynb`; the ratio sweep was run on Colab and ended on
+2027-01-02, the others were still running then):
 
 ```bash
 uv run --no-sync python -m reco rl presets --items 0 --sessions 400000 --eval-sessions 50000 --device cuda

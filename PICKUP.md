@@ -2,7 +2,7 @@
 
 Written for a new session (any model) that has none of the previous conversation. Read this file
 top to bottom, then `CLAUDE.md` (rules, commands, machine limits), then the "Resume here" section
-of `PROGRESS.md`. `PLAN.md` section 16 is the checklist. Last update: 2027-01-02, 00:58 local. The owner stopped the session on 2026-12-26 at 10:00 ("stop
+of `PROGRESS.md`. `PLAN.md` section 16 is the checklist. Last update: 2027-01-02, 02:41 local. The owner stopped the session on 2026-12-26 at 10:00 ("stop
 now store everything") and started it again on 2027-01-01 ("continue ... keep the auto resume
 script and everything from the past session and run").
 
@@ -109,7 +109,9 @@ that created it. A new session creates it again (tool `CronCreate`, loaded throu
   `artifacts/logs/rl-benchmark-full.log` (nothing is printed while a seed trains; four lines a
   seed, then the summary and `EXIT <code>`; `ls artifacts/rl/jobs/*/models | grep -c report`
   counts finished fits of the seed in work, 16 a seed; about four hours a seed on this GPU, so
-  about twelve hours). Every finished seed is kept in
+  about twelve hours). **Seed 0 ended at 02:05 on 2027-01-02 and passed the export check**
+  (purchase HR@10 / click HR@10: GRU 0.5580 / 0.3232, GRU-SQN 0.5728 / 0.3274, GRU-SAC 0.5202 /
+  0.2965, tuned GRU4Rec 0.7517 / 0.3932); seed 1 started then. Every finished seed is kept in
   `artifacts/rl/cells/retailrocket__all__e20__s<seed>.json`. If it stopped, run the same command
   again. The reduced result of 2026-12-26 (old trainer) is `artifacts/rl/retailrocket.reduced.json`
   and is what `artifacts/rl/retailrocket.json` holds until the full run ends; the Lab page says
@@ -158,6 +160,11 @@ that created it. A new session creates it again (tool `CronCreate`, loaded throu
   - **Tab 1, notebook 01, T4 with high RAM, the one GPU VM** (started 17:43 local; a Colab Pro VM
     lives 24 hours at most). Read and type in the Terminal panel (tab "Terminal" in the right
     panel; click inside the terminal before typing; never click the x next to the word Terminal).
+    **Look before typing that the right panel shows "Terminal" and not "Resources"** (its tab label
+    is at about x 859, y 112 in a 1,000-wide screenshot): at about 02:30 on 2027-01-02 the panel
+    had switched to Resources, the keys of a command went to the page and nothing ran (the
+    notebook was checked afterwards: unchanged, 12 code cells). One click on the tab brings the
+    terminal back with its history.
     **Do not type into notebook cells with the keyboard**: this Colab has single-key shortcuts and
     stray keys created cells and opened the Gemini panel. Put text into a cell through the page's
     Monaco editor instead (`window.monaco.editor.getEditors()`, pick the editor inside a `.cell`,
@@ -185,6 +192,10 @@ that created it. A new session creates it again (tool `CronCreate`, loaded throu
     `executeEdits` over `getModel().getFullModelRange()`), then one click into its code and
     `ctrl+Enter`; the keep-alive cell is `cell-66_M3SFeNOQM`, started again the same way (click
     into its code, `ctrl+Enter`; `scrollIntoView` first and read the place from a screenshot).
+    **Second one at 02:36 on 2027-01-02:** `/content/small2.zip` (254,609 bytes; evaluation files,
+    Lab files, eleven finished full-catalog RL cells, `artifacts/rl/r2_ratio.json`, settings, every
+    log; no models), unpacked in `artifacts/colab/20270102-0236/`. The download cell's text is now
+    `files.download('/content/small2.zip')`: set it to the new zip's name each time.
     The saved models are 291 MB (`du -sh artifacts/models`), so a zip with them is fine too.
     **The VM started at 17:43 local on 2027-01-01 and Colab ends it after 24 hours at the latest:
     take a zip with `artifacts/models` after every model the tuning finishes, and the last one
@@ -259,7 +270,12 @@ that created it. A new session creates it again (tool `CronCreate`, loaded throu
     `ALLDONE` appears in `/content/tune.log` wakes all and gives them every core. Nothing to do by
     hand; if it is gone (`pgrep -af gov.sh`), start it again or use `kill -STOP` / `kill -CONT`
     on the pids of `ps -eo pid,stat,etime,args | grep '[s]qn_job'` (state `T` = asleep). Seven
-    cells were finished at 00:04 (`ls /content/rs/artifacts/rl/cells`). If the VM ends first, the finished cells are what the zip carries; a new VM
+    cells were finished at 00:04 (`ls /content/rs/artifacts/rl/cells`) and eleven at 02:36
+    (presets: base 2, drift 1, noisy_taste 3, single_choice 1; modes: base 1; ratio: base 3).
+    **The ratio sweep is complete** (its summary `r2_ratio.json` was saved at 01:51 local) **and
+    written up** (`docs/rl.md` under "Finished on 2026-12-26", `PROGRESS.md` end of Stage 7, both
+    dated 2027-01-02); the plan item stays open for the presets (27 cells), the modes (3), the
+    preset models for serving and the Lab page from full-catalog files. If the VM ends first, the finished cells are what the zip carries; a new VM
     reads them back from `artifacts/rl/cells/` if they are put there before the commands are
     started again. If a helper's summary was written last, run `reco rl presets --items 0
     --sessions 400000 --eval-sessions 50000 --device cuda` once more at the end (it only reads

@@ -6,7 +6,7 @@ what was measured, where the build deviated from the plan, and what is still ope
 ## Resume here
 
 Kept current so that a new session can continue without re-reading everything. Last update:
-2027-01-02, 00:58 local. **`PICKUP.md` in the project root is the detailed handover** (work in
+2027-01-02, 02:41 local. **`PICKUP.md` in the project root is the detailed handover** (work in
 flight, uncommitted files, exact commands); this section is the summary.
 
 Both Stage 11 training runs finished on 2026-12-26: the semantic-ID retriever at 08:08
@@ -46,7 +46,10 @@ in `artifacts/colab/20270101-2333/`); the tuning has cores 0-3 and the RL studie
 GPU workers awake, kept so by a watchdog (`/content/gov.sh`); eight full-catalog RL cells were
 finished at 00:36. SASRec had four of its ten trials done at 00:36 (about 25 minutes a trial), so the nine models need
 more than this VM's 24 hours (it ends at 17:43 on 2027-01-02 at the latest): download after every
-finished model.
+finished model. **The full-catalog ratio sweep ended at 01:51 on 2027-01-02, came to the laptop at
+02:36 (`artifacts/colab/20270102-0236/`) and is written up** (last note of Stage 7; simulated
+data); eleven full-catalog RL cells were finished then. **Seed 0 of the RetailRocket benchmark
+ended at 02:05 and passed the export check**; seeds 1 and 2 follow, about four hours each.
 **Image-embedding neighbours are
 done** (13:24 to 14:00 on the CPU; note under Stage 4, ticked). **The review text of all eight
 departments is extracted (finished 18:23), validated and loaded into Postgres** (921,359 reviews
@@ -1477,6 +1480,34 @@ Nothing from it is served. The PLAN sub-item is ticked. The Lab page `/lab/docs/
 browser at 01:18 (the three R4 sections, both tables, the chart with three flat lines and the
 logging policy's reference line, the "Simulated data" badge); the R4 tables scroll sideways by 200
 pixels, as the other wide tables of the Lab do.
+
+**2027-01-02: the purchase-to-click ratio sweep at the full catalog (SIMULATED DATA, first of the
+full-catalog studies to end).** Run in the Colab VM (`reco rl ratio --items 0 --sessions 400000
+--device cuda`; log `/content/rl_ratio.log`: seeds ended 15:32, 17:06 and 20:21 UTC, the last one
+01:51 local), brought to the laptop as `small2.zip` at 02:36 and unpacked in
+`artifacts/colab/20270102-0236/` (not merged into `artifacts/rl/`: the file names are those of the
+3,000-item run). 48,000 items, 400,000 sessions a seed (about 380,000 clicks, 52,000 purchases),
+20,000 evaluation sessions, three seeds.
+
+| Ratio | Purchase HR@10 | Click HR@10 | Purchases per session | Clicks per session | Mean price of the top 10 |
+|---:|---:|---:|---:|---:|---:|
+| click reward only | 0.229 [0.211, 0.247] | 0.188 [0.178, 0.198] | 0.144 [0.134, 0.155] | 1.043 | 35.8 |
+| 1 | 0.237 [0.225, 0.249] | 0.185 [0.179, 0.191] | 0.144 [0.137, 0.150] | 1.049 | 31.5 |
+| 2 | 0.237 [0.228, 0.245] | 0.182 [0.178, 0.186] | 0.149 [0.144, 0.154] | 1.048 | 29.5 |
+| 5 | 0.236 [0.218, 0.253] | 0.170 [0.165, 0.176] | 0.151 [0.138, 0.164] | 1.042 | 26.5 |
+| 10 | 0.205 [0.194, 0.216] | 0.136 [0.131, 0.142] | 0.147 [0.139, 0.155] | 0.997 | 25.2 |
+| 20 | 0.136 [0.120, 0.152] | 0.091 [0.087, 0.095] | 0.131 [0.126, 0.137] | 0.850 | 27.3 |
+
+The reading of the 3,000-item run holds and is sharper: a larger purchase reward buys no purchases
+(the most, 0.151 at a ratio of 5, is inside the interval of the model with no purchase reward); it
+costs click accuracy from a ratio of 5 on (intervals apart from 1) and clicks per session from 10;
+at 20 it costs purchases as well (0.131, below every smaller ratio, level with the logging policy's
+0.129). New at this scale: the reward does move the lists, toward cheaper products (35.8 to 26.5,
+intervals apart), which is where the simulator's shoppers buy more readily, and that did not become
+more purchases per session. Written into `docs/rl.md` under "Finished on 2026-12-26", next to the
+small table. **Still open for the plan item "The same at the full 48,000-item catalog":** the
+presets in nine variants (27 cells; 7 finished at 02:36), SQN against SAC (1 of 3), the preset
+models for serving (`reco rl export-presets`) and the Lab page built from the full-catalog files.
 
 ### Stage 8: MLOps (2026-12-25 and 2026-12-26, partly open)
 
