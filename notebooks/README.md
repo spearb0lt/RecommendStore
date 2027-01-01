@@ -42,6 +42,36 @@ Notes
    `configs/models/` from `MyDrive/RecommendStore/` (or from the zip) over the local folders, then run
    `uv run --no-sync python -m reco eval leaderboard`.
 
+## What running them in Colab showed (2027-01-01)
+
+Measured on a Google AI Pro account, not taken from Colab's documentation:
+
+- **One GPU session at a time.** A second GPU notebook answers "Too many sessions" while one is
+  connected; a CPU session next to the GPU one was accepted. Run GPU jobs one after another, or in
+  one VM (see the script below).
+- **Opening a notebook right after a push can show the previous version.** Pin the commit in the
+  address (`.../blob/<commit>/notebooks/<name>.ipynb`) when a change was just pushed.
+- **Mounting Drive asks for permission once per session**, in a Colab dialog and then a Google
+  window. Nothing is copied before it is answered.
+- Notebook 01 on a T4 runtime with high RAM: 6 minutes for the build cell, the same counts as the
+  local build. On a CPU runtime: about 10 minutes. A T4 with high RAM drew about 2.2 compute units an
+  hour.
+- Notebooks 05 and 06 keep their results on Drive as they go (05 after each model, 06 after each
+  cell of a study), so a session that ends early loses little.
+
+**The same pipeline without a notebook.** `scripts/clean_clone_run.sh` runs the repository itself
+from a clean clone (install from the lock file, build the catalog, evaluate the classical models,
+train the neural ones, print the test scores; `rl` as an extra stage). In a Colab VM, from a code
+cell or the Terminal panel:
+
+```bash
+cd /content && git clone https://github.com/spearb0lt/RecommendStore.git rs && cd rs
+nohup bash scripts/clean_clone_run.sh > /content/cc.log 2>&1 &     # then: tail /content/cc.log
+```
+
+A cell that starts it stays "executing" until the script ends, and other cells (a Drive mount
+among them) wait behind it: start it from the Terminal panel when the kernel is needed meanwhile.
+
 ## Adding a notebook
 
 Append one row to the table. Keep the columns: notebook, purpose, input data, output, runtime type, hardware
