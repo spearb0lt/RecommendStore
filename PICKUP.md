@@ -168,7 +168,22 @@ that created it. A new session creates it again (tool `CronCreate`, loaded throu
     `cd /content/rs && zip -qr /content/results.zip artifacts/eval artifacts/lab artifacts/rl artifacts/models configs/models /content/*.log`
     (leave out `artifacts/models` if only numbers are needed), `touch /content/stop` to end the
     keep-alive cell, then a cell `from google.colab import files; files.download('/content/results.zip')`,
-    then `rm /content/stop` and run the keep-alive cell again. If the owner is at the machine,
+    then `rm /content/stop` and run the keep-alive cell again. **Done once, at 23:33 on
+    2027-01-01, and it works:** `/content/small.zip` (evaluation files, model settings, the six
+    finished full-catalog RL cells, every log; no models; 307,494 bytes) arrived in Downloads and
+    is unpacked in `artifacts/colab/20270101-2333/` (not merged into `artifacts/`: the RL cell
+    files there have the names of the laptop's 3,000-item cells). How it was done without typing
+    into a cell: the download cell is the former mount cell, `cell-uiTkCxdHNHz1`; its text is set
+    with `window.monaco.editor.getEditors()` (the editor whose `.closest('.cell').id` is that id,
+    `executeEdits` over `getModel().getFullModelRange()`), then one click into its code and
+    `ctrl+Enter`; the keep-alive cell is `cell-66_M3SFeNOQM`, started again the same way (click
+    into its code, `ctrl+Enter`; `scrollIntoView` first and read the place from a screenshot).
+    The saved models are 291 MB (`du -sh artifacts/models`), so a zip with them is fine too.
+    **The VM started at 17:43 local on 2027-01-01 and Colab ends it after 24 hours at the latest:
+    take a zip with `artifacts/models` after every model the tuning finishes, and the last one
+    before 16:30 on 2027-01-02.** Ten trials of SASRec take about four hours (20 to 28 minutes a
+    trial), so the nine models do not fit into this VM; what is left goes to a new VM (script
+    stages `install data`, then the loop for the remaining models). If the owner is at the machine,
     running the mount cell again and having them click is still the better route
     (`/content/sync.sh` then copies everything to `MyDrive/RecommendStore/colab/` every five
     minutes; do not run it before the mount, it would create the folder locally).
