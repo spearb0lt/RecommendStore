@@ -2,7 +2,7 @@
 
 Written for a new session (any model) that has none of the previous conversation. Read this file
 top to bottom, then `CLAUDE.md` (rules, commands, machine limits), then the "Resume here" section
-of `PROGRESS.md`. `PLAN.md` section 16 is the checklist. Last update: 2027-01-01, 17:18 local. The owner stopped the session on 2026-12-26 at 10:00 ("stop
+of `PROGRESS.md`. `PLAN.md` section 16 is the checklist. Last update: 2027-01-01, 18:05 local. The owner stopped the session on 2026-12-26 at 10:00 ("stop
 now store everything") and started it again on 2027-01-01 ("continue ... keep the auto resume
 script and everything from the past session and run").
 
@@ -62,65 +62,80 @@ that created it. A new session creates it again (tool `CronCreate`, loaded throu
   `docker compose -f infra/compose/docker-compose.yml --profile core up -d`).
 - The resume job of section 3 exists again in the session of 2027-01-01 (it dies with that
   session; a later session creates it again).
-- **Finished 16:55 on 2027-01-01: the official GRU4Rec check** (`EXIT 0`; result
-  `artifacts/eval/checks/gru4rec_official.json`): official code with its published settings
-  0.0102 [0.0097, 0.0109] NDCG@10 on test, this project's `gru4rec` 0.0112 [0.0106, 0.0118], not
-  separated. Written into `PROGRESS.md` Stage 5, `docs/report.md` section 4, the model card
-  (`reco eval cards`, then `reco eval export-markdown model_cards --out docs/model-cards.md`) and
-  ticked in `PLAN.md`. NOT committed yet at 17:04 (it goes in with the shuffle test below).
-- **Running since 17:00 on 2027-01-01 on the GPU: the full RetailRocket benchmark** (Stage 7):
+- **Committed and pushed at 17:59 on 2027-01-01 (`7b94e95`, then `7613e78` and `be9daeb` for the
+  clean-clone script):** the official GRU4Rec check (finished 16:55; not separated from this
+  project's model; Stage 5 note, ticked), the shuffle test with the trained models (finished 17:48,
+  `artifacts/eval/seqshuffle.json`; Stage 1 note of 2027-01-01 with the table; no model is on the
+  sequential side), the lint exclusion fix, the per-seed saving of the benchmark, and the trainer
+  fix below. The full suite ran on that tree: exit 0, 1,130 passed and 1 skipped without torch
+  (`artifacts/logs/tests-unit.log`); `tests/unit/test_rl_sqn.py` 10 of 10 with torch.
+- **A fault in the R2 trainer, found at 17:46 and fixed** (`PROGRESS.md` Stage 7, note of
+  2027-01-01): `sqn_losses` left the second copy of the network in evaluation mode, so every SQN
+  and SAC fit before this date was trained without dropout. `jobs.TRAINER_REVISION = 2` is part of
+  the saved settings, so old cells under `artifacts/rl/cells/` are not read back. `docs/rl.md` and
+  `docs/report.md` carry a dated warning. **Owed: the laptop-scale studies again**, one after the
+  other on the CPU once the review job has ended (about 4.5 hours in all on 2026-12-26):
+  `uv run --no-sync python -m reco rl presets --variants all --eval-sessions 10000 --device cpu --in-process`,
+  `uv run --no-sync python -m reco rl ratio --device cpu`,
+  `uv run --no-sync python -m reco rl modes --device cpu`, then `reco rl report`, then rewrite the
+  R2 sections of `docs/rl.md` ("Reward presets and R2", "Finished on 2026-12-26") and the two
+  entries under "What did not" in `docs/report.md` section 7 from the new numbers, remove the
+  warnings and tick the new `PLAN.md` sub-item ("The preset, ratio and SQN-against-SAC studies
+  again with the corrected trainer").
+- **Running since 17:50 on 2027-01-01 on the GPU: the full RetailRocket benchmark, second start**
+  (the first stopped at 17:46 on the fault above; its log is
+  `artifacts/logs/rl-benchmark-full.failed-1701.log`):
   `uv run --no-sync python -m reco rl benchmark --epochs 20 --seeds 0,1,2 --device cuda`, log
-  `artifacts/logs/rl-benchmark-full.log` (four lines a seed, then the summary and `EXIT <code>`).
-  Duration unknown (the reduced run took 97 minutes on the CPU for 8% of the data). New on
-  2027-01-01: every finished seed is kept in `artifacts/rl/cells/retailrocket__all__e20__s<seed>.json`
-  and read back by the same command, so a stopped run continues at the seed it was in (a seed that
-  was cut short starts again). The reduced result of 2026-12-26 is kept as
-  `artifacts/rl/retailrocket.reduced.json`; the full run overwrites `artifacts/rl/retailrocket.json`.
-  When it ends: `uv run --no-sync python -m reco rl report`, then `docs/rl.md` (the section
-  "R2 benchmark" says the full run is owed), `PROGRESS.md` Stage 7, `docs/report.md` ("Not built or
-  not run"), and the `PLAN.md` sub-item "The full run (all sequences, several seeds ...)".
+  `artifacts/logs/rl-benchmark-full.log` (nothing is printed while a seed trains; four lines a
+  seed, then the summary and `EXIT <code>`; `nvidia-smi` shows whether it works). 16 fits a seed;
+  a supervised GRU fit took 6.5 to 12.5 minutes in the first start, so expect 2.5 to 3.5 hours a
+  seed (estimate). Every finished seed is kept in
+  `artifacts/rl/cells/retailrocket__all__e20__s<seed>.json` and read back by the same command. The
+  reduced result of 2026-12-26 (made by the faulty trainer) is kept as
+  `artifacts/rl/retailrocket.reduced.json`. When it ends: `uv run --no-sync python -m reco rl report`,
+  then `docs/rl.md` ("R2 benchmark"), `PROGRESS.md` Stage 7, `docs/report.md` ("Not built or not
+  run"), and the `PLAN.md` sub-item "The full run (all sequences, several seeds ...)".
 - **Running since 14:15 on 2027-01-01, on the CPU and the network: the review text of all eight
   departments** (Stage 1's open item): `uv run --no-sync python -m reco data reviews`, log
-  `artifacts/logs/reviews.log` (one line per finished department, then `EXIT <code>`). It streams
-  27.3 GB (1.65 MB a second measured at 14:16, so about 4.5 hours) and keeps up to 20 reviews per
-  catalog item; nothing raw is stored. It can be restarted with the same command: a finished
-  department is kept in `data/interim/reviews/<dept>.parquet` with `<dept>.stats.json`, and a
-  department cut short by an earlier `--max-bytes` run (`games` was) is now read again. When it
-  ends with `EXIT 0`: `data/processed/reviews.manifest.json` must say `"complete": true`; then
+  `artifacts/logs/reviews.log` (one line per finished department, then `EXIT <code>`). Seven of
+  eight departments were done at 17:46; `home` was streaming. It can be restarted with the same
+  command (finished departments are kept in `data/interim/reviews/`). When it ends with `EXIT 0`:
+  `data/processed/reviews.manifest.json` must say `"complete": true`; then
   `uv run --no-sync python -m reco serve load-reviews` (Postgres of the `core` profile), look at a
-  product page of a department other than games, update `docs/data-card.md` (`reco data card` if
-  it has the review counts), "Needs the user" item 12 in `PROGRESS.md` (the review half is then
-  no longer owed), the Stage 1 note and the `PLAN.md` Stage 1 line about review text.
-- **In flight at 17:04, NOT committed yet: the model-based shuffle test** (Stage 1's open item).
-  New: `reco/eval/seqshuffle.py`, `tests/unit/test_seqshuffle.py`, command `reco eval seq-shuffle`,
-  `EvalConfig.history_transform` in `reco/eval/evaluator.py`, the audit reads
-  `artifacts/eval/seqshuffle.json` (`reco/data/audit.py`, `shuffle_path`) and the data card has a
-  subsection and a Lab section for it (`reco/data/datacard.py`). Also in the tree: `pyproject.toml`
-  now excludes `./data` and `./artifacts` from ruff (the bare `data` had hidden `reco/data` from
-  the format check; three files there were formatted), the per-seed saving of the RetailRocket
-  benchmark (`reco/rl/benchmark.py`, `tests/unit/test_rl_benchmark.py`), the GRU4Rec write-up, and
-  rebuilt notebooks. The unit tests of the new code pass; the full suite has not been run on this
-  tree. **Running since 17:16: the study itself**,
-  `uv run --no-sync python -m reco eval seq-shuffle --max-users 100000 --shuffles 5`, log
-  `artifacts/logs/seqshuffle.log` (one line per model, about six minutes each, then
-  `EXIT <code>`; seven models fitted on the training period alone, validation period, CPU). It
-  writes its file only at the end; if it was stopped, start it again. It scores two targets from
-  the same lists: every item of the validation period (the project's) and the next item only (the
-  paper's; checked against the paper's text on 2027-01-01, which holds out the last interaction
-  and reads a change above -10% with Jaccard@10 above 1/3 as weak). Two earlier passes were
-  stopped to add Jaccard@10 and then the next-item target; on the period target they gave
-  HitRate@10 changes of -5.4% (`sasrec`), -7.4% (`hstu`) and -9.4% (`gru4rec`).
-  After `EXIT 0`: run the full test suite, write the numbers into `PROGRESS.md` Stage 1 (the
-  "Open:" line there names this test) and `docs/report.md` section 2 ("The model-based version of
-  this test has not been run"), commit and push. The data card itself is regenerated by
-  `reco data audit` once the review job has ended (it reads the same processed folder), so that
-  one run picks up both.
-- At 16:05 the review job had finished games, office, toys, phones, sports and beauty (12.5 GB
-  of 27.3 GB in 110 minutes; two departments to go). The GRU4Rec check had scored both parameter
-  files on validation (`retailrocket_bprmax_shared_best` NDCG@10 0.0107, recall@10 0.0169;
-  `rees46_xe_shared_best` 0.0097 and 0.0156, finished 15:10:53), chosen the first, and was
-  refitting it on training + validation: 5 of 10 epochs done, 546 to 786 s each. Then the
-  test period and the comparison, into `artifacts/eval/checks/gru4rec_official.json`.
+  product page of a department other than games, run `uv run --no-sync python -m reco data audit`
+  (it writes `docs/data-card.md` and the Lab document, and now also takes the shuffle study from
+  `artifacts/eval/seqshuffle.json`; look at the new section on the Lab data-card page in a
+  browser, its chart has negative bars that have not been seen yet), then "Needs the user" item
+  12 in `PROGRESS.md`, the Stage 1 note and the `PLAN.md` Stage 1 line about review text.
+- **Colab, since 17:43 on 2027-01-01** (the owner connected the Chrome extension and said "run
+  whatver you want in notebook, keep session awake"). One Colab tab is open in the extension's tab
+  group (never close it): notebook 01 from the public repository, runtime T4 GPU with high RAM.
+  - Notebook 01 ran to the end in 6 minutes and printed "matches the reference build: True"
+    (ticked, note under Stage 1). Two edits were made in Colab only: `SAVE_TO_DRIVE = False` and
+    the zip download replaced by a print. Nothing was mounted or downloaded: **mounting Drive and
+    downloading a file both need the owner's yes**, and neither has been given.
+  - In the same VM, since 18:01: the clean-clone run (`PLAN.md` Stage 12, "The full pipeline ...
+    from a clean clone"). An added cell cloned the repository to `/content/rs` and runs
+    `bash scripts/clean_clone_run.sh` in the background with its log in `/content/cc.log`
+    (stages install, data, classical, neural, summary). That cell stays "executing" until the
+    script ends, so other cells queue behind it; read the log in Colab's Terminal panel (bottom
+    left, "Terminal"; click the prompt line first or the typing lands in a notebook cell):
+    `tail -n 12 /content/cc.log | cut -c1-100`. The first start installed the CUDA build of torch
+    into Colab's system Python instead of the clone's `.venv`; it was put right by hand in the
+    terminal at 18:04 (`2.14.1+cu126 True`) before the neural stage, and the script is fixed
+    (`be9daeb`). When the summary is printed, compare each model's test NDCG@10 and recall@10
+    with `artifacts/eval/test/<model>.json` here (the classical ones should agree to many digits,
+    the neural ones within their intervals) and the dataset version with `41a308703b3f`, write a
+    note under Stage 12 and tick the sub-item if they agree.
+  - Then, in the same VM: `cd /content/rs && nohup bash scripts/clean_clone_run.sh rl > /content/rl.log 2>&1 &`
+    from the terminal (SIMULATED DATA: the preset studies at the whole catalog and the preset
+    models for serving, hours on the T4). Its result files can only come back through Drive or a
+    download, which is the owner's decision (`PROGRESS.md`, "Needs the user"); the headline
+    numbers can be read from the log.
+  - Colab's Resources panel at 18:01: 199.39 compute units available, about 2.17 units an hour
+    for this runtime. Keep the session alive by acting in the page at least every 20 minutes (the
+    resume job's interval); release the runtime (Runtime > Disconnect and delete runtime is the
+    owner's to click, or let it idle out) when nothing is left to run.
 - Finished 2027-01-01, 16:05 (commit `91bd74f`; note "What counting the rails found, and a rule
   for promotions" under Stage 4 in `PROGRESS.md`; `docs/mlops.md` section 1): a promotion now
   also compares how often the challenger policy and the champion fill the surface
@@ -198,19 +213,14 @@ Motion package), `components/layout/photo-host-hint.tsx`, and `npm test`.
 2. Done 2027-01-01, 16:55: the official GRU4Rec check (section 4). To repeat it:
    `uv run --no-sync python -m reco train check-gru4rec --repo artifacts/external/GRU4Rec_PyTorch_Official`
    (3.6 hours on the GPU; the clone stays in the gitignored `artifacts/external/`).
-3. Stage 7 leftovers on the GPU, one after the other: the full RetailRocket benchmark
-   (**running**, section 4), then the full-catalog RL runs and `reco rl export-presets`
-   (commands at the end of `docs/rl.md`, "Full scale, GPU").
-4. Same-budget tuning (Colab, notebook 05; Colab has not been run yet, and mounting Drive there
-   needs the owner's click). A Colab step that needs no Drive and was about to be tried on
-   2027-01-01 at 17:21, when the Chrome extension answered "not connected": open
-   `https://colab.research.google.com/github/spearb0lt/RecommendStore/blob/main/notebooks/01_data_stream_filter.ipynb`
-   in a NEW tab, CPU runtime, set `SAVE_TO_DRIVE = False` in the second code cell, run the cells
-   up to and including "Check" (not "Save": it starts a download), and read the line "matches
-   the reference build". True there verifies the unticked Stage 1 line about the Colab notebook
-   (20 to 40 minutes, no GPU units). Notebook 05 cannot follow in the same way: it needs the
-   files of 01, which only Drive (the owner's consent click) or an upload carries across. Done 2027-01-01: Stage 4 image-embedding neighbours and the Stage 2
-   RecTools cross-check.
+3. Stage 7 on the GPU, one after the other: the full RetailRocket benchmark (**running**, section
+   4); the laptop-scale preset studies again on the CPU (section 4, the trainer fault); then the
+   full-catalog RL runs and `reco rl export-presets` (in Colab through `scripts/clean_clone_run.sh rl`,
+   or here: commands at the end of `docs/rl.md`, "Full scale, GPU").
+4. Same-budget tuning (`PLAN.md` Stage 5, "Equal tuning budgets"): not started. It can run in the
+   Colab VM of section 4 after the clean-clone run (`uv run --no-sync python -m reco train run
+   --models <name> --trials N` in `/content/rs`); the chosen settings are small text
+   (`configs/models/<name>.yaml`) and can be read from the terminal, the refit then runs here.
 4a. **Running** (started 14:15 on 2027-01-01): the review text of all departments, see section 4.
 4b. Done 2027-01-01, 16:37: the promotion check sees a rail's fill; `reco eval similar --surface`
    measures the wishlist's "Cheaper alternatives" and the home page's "Because you viewed", and
@@ -219,8 +229,8 @@ Motion package), `components/layout/photo-host-hint.tsx`, and `npm test`.
    `reco eval similar`). The Linux visual baseline of the Lab overview was not regenerated; if
    CI's visual test fails on `lab-*-linux.png`, run the CI workflow by hand with `update_visual`
    (its comment in `.github/workflows/ci.yml` says how), look at the images and commit them.
-5. Stage 12, what is left: the clean-clone run of the full pipeline on a second machine or
-   Colab. The recorder and preview exist (publishing the video is the owner's, item 26); the
+5. Stage 12, what is left: the clean-clone run of the full pipeline (**running in Colab**,
+   section 4). The recorder and preview exist (publishing the video is the owner's, item 26); the
    accessibility tree is tested (a session with a screen reader is the owner's, item 27); the
    portfolio entry is drafted (`docs/portfolio-entry.md`, item 25).
 6. Waiting for the owner ("Needs the user" in `PROGRESS.md`): deployment accounts, gate thresholds,

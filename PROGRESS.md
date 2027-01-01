@@ -6,7 +6,7 @@ what was measured, where the build deviated from the plan, and what is still ope
 ## Resume here
 
 Kept current so that a new session can continue without re-reading everything. Last update:
-2027-01-01, 17:04 local. **`PICKUP.md` in the project root is the detailed handover** (work in
+2027-01-01, 18:05 local. **`PICKUP.md` in the project root is the detailed handover** (work in
 flight, uncommitted files, exact commands); this section is the summary.
 
 Both Stage 11 training runs finished on 2026-12-26: the semantic-ID retriever at 08:08
@@ -23,11 +23,16 @@ The owner stopped the session on 2026-12-26 at about 10:00 and started it again 
 12:14. Since then: all test suites pass on the synced environment (step 3 below), and the
 Lighthouse gate was measured on a quiet machine, missed on mobile, worked on and ticked (note of
 2027-01-01 at the end of Stage 12, with one caveat). **The official GRU4Rec check finished at
-16:55** (not separated from this project's model; note under Stage 5, ticked). **The full
-RetailRocket benchmark has been running on the GPU since 17:00**
-(`artifacts/logs/rl-benchmark-full.log`; three seeds, each kept when it finishes). **The
-model-based shuffle test** (Stage 1's open item) is written and its study has been running on
-the CPU since 17:03 (`artifacts/logs/seqshuffle.log`). **Image-embedding neighbours are
+16:55** (not separated from this project's model; note under Stage 5, ticked). **The shuffle
+test with the trained models finished at 17:48** (no model is on the sequential side; note under
+Stage 1). **A fault in the R2 trainer was found at 17:46 and fixed** (SQN and SAC fits had run
+without dropout; note under Stage 7; the laptop-scale preset studies are owed again). **The full
+RetailRocket benchmark runs on the GPU again since 17:50** (`artifacts/logs/rl-benchmark-full.log`;
+three seeds, each kept when it finishes). **Colab:** notebook 01 ran and matches the local build
+(ticked); the clean-clone pipeline has been running in the same VM since 18:01
+(`scripts/clean_clone_run.sh`; `PICKUP.md` section 4 says how to read its log; owner item 28 is
+how its files come back). All of it is committed and pushed (`7b94e95`, `7613e78`, `be9daeb`).
+**Image-embedding neighbours are
 done** (13:24 to 14:00 on the CPU; note under Stage 4, ticked). **The review text of all eight
 departments has been streaming since 14:15** (`artifacts/logs/reviews.log`; five departments done
 at 15:37). Also finished on 2027-01-01 and committed: the RecTools cross-check on real data (Stage
@@ -150,6 +155,7 @@ Next steps, in order:
 | 26 | Publish the demo video, and choose its catalog | `npm run tour` writes `artifacts/tour/tour.mp4` (98 s, 8 MB, captions drawn in, plus `tour.vtt`); nothing is uploaded. Uploading it through GitHub's editor or to a video host is an action on your account. GitHub's documentation (read 2027-01-01) takes `.mp4`, `.mov` and `.webm` uploads up to 10 MB on a free plan and recommends H.264, which this file is; whether a video committed to the repository would play inside the README is not stated there and was not tried. The recording in the README is the made-up demo catalog. A recording of the real catalog exists locally (`artifacts/tour-real/`, 106 s, 14 MB, so above that limit as it is) and looks better, but it shows Amazon product photos and names, so publishing it goes with item 6 (licence posture) | Before the public launch |
 | 27 | Listen to the store with a screen reader | The structure a reader is given is tested (`apps/web/e2e/reading.spec.ts`), but what NVDA or Narrator actually says, and whether it is pleasant to use, can only be judged by someone listening; I cannot hear. Ten minutes on the demo store: home, a product, add to cart, checkout | Before the public launch |
 | 25 | Publish the portfolio entry | A draft page in the format of your other project pages, with CV lines, is in `docs/portfolio-entry.md`. Putting it on your site is a change to your portfolio repository: it needs a picture (`assets/img/project/recommendstore.jpg`), a category (`recommender-systems` is new there) and your reading of the text | When you want it public |
+| 28 | How results leave Colab | Since 2027-01-01 a Colab VM (T4, high RAM) runs the clean-clone pipeline and can run the full-catalog RL studies. Its result files and models can only reach this machine in two ways, and both are yours to allow: mounting your Google Drive in the notebook (a Google consent screen; the notebooks then copy to `MyDrive/RecommendStore/`) or a browser download of a zip (`recommendstore_rl.zip`, from the Colab VM, size known when it is made; it lands in your Downloads folder). Until you say which, only numbers read from the log come back, and a run whose files are needed is repeated here on the laptop GPU. Colab showed 199.39 compute units available at 18:01 (about 2.17 an hour on this runtime; your screenshot of the subscription showed 724.98 earlier, so say if the lower figure is unexpected). | Any time; sooner saves laptop GPU hours |
 
 ## Decisions log
 
