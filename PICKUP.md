@@ -74,7 +74,13 @@ that created it. A new session creates it again (tool `CronCreate`, loaded throu
   committed of 33.6, C: 6.9 GB free (14.4 GB two minutes earlier: the pagefile grew by the
   difference while one torch test file ran). All processes together account for 20 GB (python
   7.8, Chrome 3.3, VS Code 3.3); the other 10 GB belong to no process that can be listed. Start
-  nothing heavy on the laptop until the benchmark has ended.
+  nothing heavy on the laptop until the benchmark has ended. At 04:14: 31.9 GB committed of
+  33.6, C: 6.3 GB free; 11.5 GB of the commit is in no process's private memory and not on the
+  GPU (1.6 GB dedicated, 0.1 GB shared), and the total rises by about 1 GB an hour. **Rule for
+  the wait: measure at every check; if C: falls under 2.5 GB free while the benchmark runs, stop
+  the benchmark and start the same command again** (finished fits and seeds are kept in
+  `artifacts/rl/jobs/` and `artifacts/rl/cells/`, so it loses the fit in work) and read whether
+  the commit came back.
   The Lab page `/lab/docs/rl` with the R4 sections was looked at in a browser at 01:18
   (Docker, the API and the built web app were started for it at 01:16 and stopped at 01:20).
   What the owner could free for good (shown, not touched): the uv cache
@@ -235,7 +241,7 @@ that created it. A new session creates it again (tool `CronCreate`, loaded throu
     0.0127 [0.0121, 0.0133], so ten trials bought 0.0005 inside overlapping intervals. Its files
     are on the laptop in `artifacts/colab/20270102-0350/` (not yet put into `artifacts/` or
     `configs/`: all nine come in together, see below). **HSTU started at 03:46** (929,074 training
-    sequences). The loop: one model after another, ten trials each, in this order: sasrec, hstu,
+    sequences; its first trial took 18 minutes, 0.0135 at epoch 4, so about 07:15 for the model). The loop: one model after another, ten trials each, in this order: sasrec, hstu,
     gru4rec, sasrec_gbce, sasrec_sampled, twotower, bpr, multvae, lightgcn
     (`reco train run --models <m> --trials 10 --max-minutes 90`; a failed model prints
     `FAILED <m>` and the loop goes on; `ALLDONE` at the end). **How the tuned models come into
