@@ -6,7 +6,7 @@ what was measured, where the build deviated from the plan, and what is still ope
 ## Resume here
 
 Kept current so that a new session can continue without re-reading everything. Last update:
-2027-01-01, 22:50 local. **`PICKUP.md` in the project root is the detailed handover** (work in
+2027-01-02, 00:58 local. **`PICKUP.md` in the project root is the detailed handover** (work in
 flight, uncommitted files, exact commands); this section is the summary.
 
 Both Stage 11 training runs finished on 2026-12-26: the semantic-ID retriever at 08:08
@@ -39,6 +39,14 @@ model) runs in the Colab VM since 22:32**; the full-catalog RL studies there (si
 five cells finished) are paused since 22:47 so that the tuning has the GPU. Drive was not mounted
 (no click within ten minutes), so results come back as zip downloads; `PICKUP.md` section 4 has
 the commands.
+**R4, the Decision Transformer, is built, measured and written up (2027-01-02, 00:52; note
+under Stage 7, ticked):** the return it is asked for changes nothing in this simulator, a negative
+result reported as one. **Colab since then:** the zip download works (first one at 23:33, unpacked
+in `artifacts/colab/20270101-2333/`); the tuning has cores 0-3 and the RL studies cores 4-7 with two
+GPU workers awake, kept so by a watchdog (`/content/gov.sh`); eight full-catalog RL cells were
+finished at 00:36. SASRec had four of its ten trials done at 00:36 (about 25 minutes a trial), so the nine models need
+more than this VM's 24 hours (it ends at 17:43 on 2027-01-02 at the latest): download after every
+finished model.
 **Image-embedding neighbours are
 done** (13:24 to 14:00 on the CPU; note under Stage 4, ticked). **The review text of all eight
 departments is extracted (finished 18:23), validated and loaded into Postgres** (921,359 reviews
@@ -1421,6 +1429,51 @@ reduced run of 2026-12-26). Tests: a kept folder outlives a failure and its fit 
 folder of another job is not reused, and on a GPU the export difference is under 2e-5 of the scale
 with TF32 off (16 of 16 in `test_rl_sqn.py` and `test_rl_benchmark.py`, GPU test included).
 The benchmark was started a third time at 22:03 (`artifacts/logs/rl-benchmark-full.log`).
+
+**2027-01-02: R4, the return-conditioned Decision Transformer (built 2027-01-01, study ended
+00:52).** Simulated data. The last model of the plan that was not built. `reco/rl/dt.py`: sessions
+as (return still to come, request, shown candidate) tokens, a causal Transformer (width 64, 2
+layers, 2 heads, 122,689 parameters), trained to predict what the log showed; the policy is asked
+for a return and counts it down with every click. A request here is a pool of candidates and not a
+fixed action set, so candidates are encoded by one small network, the request token is a summary
+of its pool and the output scores the pool's candidates (this project's adaptation; the paper's
+sections 1 to 5.4 and Algorithm 1 were read, its appendix was not). Next to it: the same model
+without the return token, and behaviour cloning on the best sessions (the paper's %BC). `rollout`
+now reports each outcome to a policy that keeps a memory of its session. Command `reco rl r4`, Lab
+sections `r4`, `r4_tracking` and `r4_narrow`, notebook 06 carries the module.
+
+Tests (`tests/unit/test_rl_dt.py`, 8, and one in `test_rl_report.py`): on a toy log where the
+actions decide the return the model follows the return it is asked for (above 0.95 for the paying
+candidate when asked for all three clicks, below 0.05 when asked for none) and stops when it has
+arrived; without the return token it equals the log's frequencies; no step reads a later one; the
+probabilities played in the simulator equal those of replaying the session from its log; a study
+cell uses the same log as the R3 cell of the same seed.
+
+Study: the logs, logging policies and seeds of R3 (3,000 items, 10,000 logged sessions, 10,000
+simulator sessions per policy), broad log in three variants and narrow log in the base variant,
+three seeds, on the CPU from 23:09 to 00:52 (about 520 s a cell, twelve cells).
+
+| Broad log | Logging policy | Decision Transformer over asked returns 0 to 1.5 x best | Most the asked return moves it | Cloning the best 10% of steps | Best of R3 |
+|---|---:|---:|---:|---:|---:|
+| Base | 0.295 [0.276, 0.314] | 0.293 to 0.297 | 1.8% | 0.303 [0.284, 0.322] | 0.365 (CQL) |
+| Noisier taste | 0.138 [0.127, 0.149] | 0.134 to 0.141 | 1.4% | 0.141 [0.135, 0.147] | 0.162 (CQL) |
+| Drifting appeal | 0.341 [0.330, 0.351] | 0.338 to 0.345 | 2.5% | 0.361 [0.346, 0.376] | 0.468 (BCQ) |
+
+Narrow log, base: 0.316 to 0.323 against 0.322 [0.291, 0.353] for the logging policy; the asked
+return moves the model by at most 0.7%.
+
+**A negative result, reported as one:** the return is not a dial in this simulator. The model
+earns what the logging policy earns whatever it is asked for; decoding greedily earns what greedy
+cloning earned in R3 (0.323 to 0.328 in the base variant) with the return playing no part; CQL and
+BCQ are 0.02 to 0.13 clicks ahead on the same logs. Measured reason: one session's return has a
+standard deviation of 0.38 to 0.59 clicks under a fixed policy, and the best policy moves the mean
+by 0.02 to 0.13, so a logged session with many clicks is mostly a lucky one. This is the failure
+described by Paster, McIlraith and Ba (2022, arXiv 2205.15967; abstract read). Their remedy and a
+log that mixes policies of different quality were not tried. Importance sampling was accurate for
+the sampled policies (they stay near the log, 72% effective sample) and not for the greedy ones
+(0.3%). Written up in `docs/rl.md` ("R4: Decision Transformer", and the lists of tests,
+deviations, unverified items, commands and references) and `docs/report.md` ("What did not").
+Nothing from it is served. The PLAN sub-item is ticked.
 
 ### Stage 8: MLOps (2026-12-25 and 2026-12-26, partly open)
 

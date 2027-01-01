@@ -1123,7 +1123,7 @@ def _r4_findings(study: dict[str, Any], variant: str) -> list[str]:
             f"{_r4_label(n)} {v['value']:.3f} [{v['ci_low']:.3f}, {v['ci_high']:.3f}]"
             for n, v in refs.items()
         )
-        + f". The strongest of these is {_r4_label(best_ref).lower()}; the logging policy earns {table['logging']['true']['value']:.3f}."
+        + f". The highest of these means is that of {_r4_label(best_ref).lower()}; the logging policy earns {table['logging']['true']['value']:.3f}."
     )
     return out
 

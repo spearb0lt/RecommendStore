@@ -2,7 +2,7 @@
 
 Written for a new session (any model) that has none of the previous conversation. Read this file
 top to bottom, then `CLAUDE.md` (rules, commands, machine limits), then the "Resume here" section
-of `PROGRESS.md`. `PLAN.md` section 16 is the checklist. Last update: 2027-01-01, 23:12 local. The owner stopped the session on 2026-12-26 at 10:00 ("stop
+of `PROGRESS.md`. `PLAN.md` section 16 is the checklist. Last update: 2027-01-02, 00:58 local. The owner stopped the session on 2026-12-26 at 10:00 ("stop
 now store everything") and started it again on 2027-01-01 ("continue ... keep the auto resume
 script and everything from the past session and run").
 
@@ -111,25 +111,14 @@ that created it. A new session creates it again (tool `CronCreate`, loaded throu
   checks and were stopped at 22:10. To start them again:
   `uv run --no-sync python -m uvicorn recoapi.main:app --host 127.0.0.1 --port 8000` and, in
   `apps/web`, `npm run build` then `npx next start --port 3010`.
-- **R4, the Decision Transformer: built on 2027-01-01 (23:00), study running since 23:09.**
-  `reco/rl/dt.py` (model, training, the policy with its session memory), `r4_run` / `r4_study` /
-  `finish_r4` in `reco/rl/experiments.py`, command `reco rl r4`, Lab sections `r4` and
-  `r4_tracking` in `reco/rl/report.py`, tests `tests/unit/test_rl_dt.py` (8, torch) and one in
-  `tests/unit/test_rl_report.py`; `rollout` now reports each outcome to a policy that has
-  `observe`. All committed. **Running on the laptop CPU (SIMULATED DATA):**
-  `uv run --no-sync python -m reco rl r4` (broad log, 3 variants x 3 seeds, about 9 minutes a
-  cell), then `... rl r4 --logging narrow --variants base`; log `artifacts/logs/rl-r4.log`, ends
-  with `EXIT <code>`; every finished cell is kept in `artifacts/rl/cells/r4_*`, so the same
-  commands continue a stopped run. **When it ends:** `uv run --no-sync python -m reco rl report`,
-  then write the results into `docs/rl.md` (section "R4: Decision Transformer", paragraph
-  "Results": table of the base variant from `artifacts/rl/r4_broad.json`, the asked-against-obtained
-  numbers from its `tracking`, the narrow log from `r4_narrow.json`), `docs/report.md` (the
-  "Not built or not run" list still names the Decision Transformer; the RL findings),
-  `PROGRESS.md` (Stage 7 note), tick `PLAN.md` "R4 Decision Transformer", look at the Lab page
-  `/lab/docs/rl`. One trial cell (base, seed 0, an earlier grid of asked returns) gave: logging
-  0.299 clicks a session, behaviour cloning 0.299, cloning on the best 10% of steps 0.310, the
-  model asked for 0 to 7.5 clicks 0.298 to 0.304 (flat), greedy decoding 0.331; R3's CQL and BCQ
-  are at 0.36 on the same logs. Expect a negative result and report it as one.
+- **R4, the Decision Transformer: finished on 2027-01-02 at about 01:00** (built 2027-01-01, study
+  23:09 to 00:52, exit 0). `reco/rl/dt.py`, `reco rl r4`, Lab sections `r4`, `r4_tracking`,
+  `r4_narrow`, tests `tests/unit/test_rl_dt.py`. Results `artifacts/rl/r4_broad.json` and
+  `r4_narrow.json` (log `artifacts/logs/rl-r4.log`). A negative result (the asked return changes
+  nothing; the model clones the log; CQL and BCQ stay ahead), written up in `docs/rl.md` ("R4:
+  Decision Transformer"), `docs/report.md` ("What did not"), `PROGRESS.md` (end of the Stage 7
+  notes); the PLAN sub-item is ticked. Nothing is owed for it. Scratch helpers that made the
+  tables of the document: `.uvtmp/r4_md.py`, `.uvtmp/r4_docs_tables.py` (not in git).
 - **Equal scores at a top-k cut: fixed and written up on 2027-01-01 (about 22:20 to 22:50).** The
   Colab clean-clone run scored `category_affinity` 0.0021 where the laptop had 0.0031: the
   evaluator's `top_k` cut ties with a bare `np.argpartition`, which differs between machines.

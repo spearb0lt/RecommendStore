@@ -67,8 +67,9 @@ What the measurements say, in order of how much weight they carry:
 
 What is not done, in short: the store is not deployed; tuning budgets are unequal; the
 reinforcement-learning studies ran on a 3,000-item restriction on the CPU; nine of fifteen
-language-model providers have never been called for real; and no claim here has been checked on a
-second machine from a clean clone. Section 17 has the full list.
+language-model providers have never been called for real; and only the data build and sixteen
+models have been run again on a second machine from a clean clone (the rankers, the embedding
+models and the semantic-ID retriever have not). Section 17 has the full list.
 
 ## 2. Data
 
@@ -593,6 +594,17 @@ trainer.
 - **From a narrow log, offline RL bought nothing.** Nothing beat the logging policy (0.322), and
   uncorrected double DQN became unstable. The gain in the broad log came from the log's
   exploration, not from the algorithm alone.
+- **A return to ask for (Decision Transformer, added 2027-01-02).** A return-conditioned sequence
+  model (Chen et al., NeurIPS 2021) trained on the same session logs earns what the logging policy
+  earns whatever return it is asked for: 0.293 to 0.297 clicks per session for asked returns from
+  0 to 6.5, against 0.295 for the logging policy, and the same in the two other simulator
+  variants and from the narrow log. The number asked moves at most 2.5% of the model's
+  probability over a candidate pool. One session's return has a standard deviation of 0.55
+  clicks under a fixed policy, while the best offline policy moves the mean by 0.07: a logged
+  session with many clicks is mostly a lucky one, so imitating sessions by their return
+  imitates chance. On a toy log where actions decide the return the same code follows the
+  return it is asked for (a unit test). Conservative and batch-constrained Q-learning are 0.02
+  to 0.13 ahead of it on the same logs.
 - **A policy's own value estimate cannot be trusted.** CQL's Q-values claim 0.69, 2.2 and 3.5
   clicks per session as its conservatism weight grows, for policies worth 0.33 to 0.37.
 - **Estimates from logs could not have picked the best policy.** Importance sampling kept 8 to 25
@@ -904,11 +916,17 @@ The first three were found by running the whole loop end to end, not by a test.
 - Equal tuning budgets. The neural rows are lower bounds.
 - Full-catalog reinforcement-learning runs and the full RetailRocket benchmark (both need the GPU;
   both were running on 2027-01-01).
-- A Decision Transformer (a stretch goal). HSTU at the scale of its paper: the layer was trained
-  at SASRec's size on the laptop only ([hstu.md](hstu.md)).
+- HSTU at the scale of its paper: the layer was trained at SASRec's size on the laptop only
+  ([hstu.md](hstu.md)).
 - Alert delivery, a scheduled refresh job, and more than one API worker.
 - A session with a real screen reader, and a real touch device.
-- A clean-clone run of the full pipeline on a second machine.
+- A clean-clone run of the whole pipeline on a second machine. The data build and sixteen models
+  were run from a fresh clone in a Colab VM on 2027-01-01: the dataset is the same (version,
+  counts), eight of nine classical rows agree to the printed digits (the ninth exposed the tie
+  fault of section 3, since fixed), and six of seven neural models land inside the laptop's
+  interval (`sasrec_sampled` is a tenth lower; coverage of the neural rows is one draw). Not run
+  there: Mult-VAE, LightGCN, the learned rankers, the embedding models, the semantic-ID
+  retriever, and everything after the models.
 
 **Known weaknesses of what exists**
 

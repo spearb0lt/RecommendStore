@@ -13,7 +13,7 @@ intervals over the three seeds, so they are wide and say so. The studies that we
 reduced RetailRocket run) were finished on 2026-12-26; their results are under "Finished on 2026-12-26".
 The full-catalog runs and the full RetailRocket benchmark need the GPU and have not been run; the commands
 are at the end. Constrained policy learning (Stage 11) was added on 2026-12-26 at the same scale
-and has its own section.
+and has its own section. The Decision Transformer (R4) was added on 2027-01-02 at the same scale.
 
 ## What was built
 
@@ -26,10 +26,11 @@ and has its own section.
 | R2 benchmark | `reco/rl/benchmark.py` | training only | RetailRocket (real data) under the protocol of Xin et al.: GRU, GRU-SQN, GRU-SAC and a tuned GRU4Rec |
 | R3 | `reco/rl/offline.py`, `qmodels.py` | no | Behaviour cloning, double DQN, discrete CQL, discrete BCQ and fitted Q evaluation on a small MLP with hand-written gradients |
 | R3 estimators | `reco/rl/seq_ope.py` | no | Per-decision importance sampling, its weighted form, the sequential doubly robust estimator, with effective sample size per step |
+| R4 | `reco/rl/dt.py` | yes | Decision Transformer over sessions of candidate pools: return-to-go, request and shown-candidate tokens, a causal Transformer, the policy that is asked for a return and counts it down; the same model without the return token; behaviour cloning on the best sessions |
 | Constrained | `reco/rl/constrained.py` | no | Policy learning under constraints from a log: the game of Le, Voloshin and Yue (2019) between a price per constraint and a best-response learner, its duality gap, the mixture policy, and a check of how well the log evaluates a constrained signal (added 2026-12-26, see "Constrained policy learning") |
 | Runs | `reco/rl/experiments.py`, `worlds.py` | no | One cell per simulator variant and seed; intervals over seeds; the check for rankings that flip between variants; resumable |
 | Lab | `reco/rl/report.py` | no | The Lab documents `presets` and `rl` |
-| CLI | `reco/rl/cli.py` | no | `reco rl r1 / presets / ratio / modes / r3 / constrained / constrained-check / merge / benchmark / report / export-presets` |
+| CLI | `reco/rl/cli.py` | no | `reco rl r1 / presets / ratio / modes / r3 / r4 / constrained / constrained-check / merge / benchmark / report / export-presets` |
 | Notebook | `scripts/build_rl_notebooks.py`, `notebooks/06_rl_reward_presets.ipynb` | yes | The GPU jobs (presets at full catalog, RetailRocket benchmark), self-contained |
 
 No library for offline RL, off-policy evaluation or simulation was used (no d3rlpy, Open Bandit Pipeline,
@@ -433,8 +434,98 @@ the one click it was asked for has arrived it stops choosing it. So the conditio
 carry information about actions. A step's output does not change when later steps are altered, and the
 policy played in the simulator has exactly the probabilities that replaying its own log gives.
 
-**Results.** The study (`reco rl r4`: broad log, three variants, three seeds; then the narrow log) was
-started on 2027-01-01 at 23:09; its tables are added here when it ends.
+**Results** (run on 2027-01-01 and 2027-01-02; 3,000 items, 10,000 logged sessions and 10,000 simulator
+sessions per policy, three seeds, CPU, about nine minutes a cell; intervals over seeds). Base variant, broad
+log, the same log as R3's:
+
+| Policy | Return asked for | True return | Weighted per-decision IS | Effective sample share |
+|---|---:|---:|---:|---:|
+| Logging policy |  | 0.295 [0.276, 0.314] | 0.292 | 100.0% |
+| Behaviour cloning (all sessions) |  | 0.295 [0.284, 0.306] | 0.290 | 47.4% |
+| Behaviour cloning, best 10% of steps |  | 0.303 [0.284, 0.322] | 0.302 | 37.4% |
+| Behaviour cloning, best 25% of steps |  | 0.304 [0.292, 0.315] | 0.299 | 43.1% |
+| Transformer without the return token |  | 0.288 [0.277, 0.299] | 0.289 | 71.7% |
+| Decision Transformer, asked 0 x best | 0.00 | 0.296 [0.288, 0.303] | 0.290 | 71.2% |
+| Decision Transformer, asked 0.2 x best | 0.87 | 0.293 [0.275, 0.311] | 0.290 | 71.4% |
+| Decision Transformer, asked 0.4 x best | 1.73 | 0.296 [0.281, 0.311] | 0.290 | 71.6% |
+| Decision Transformer, asked 0.6 x best | 2.60 | 0.293 [0.282, 0.305] | 0.291 | 71.7% |
+| Decision Transformer, asked 1 x best | 4.33 | 0.297 [0.282, 0.313] | 0.291 | 71.8% |
+| Decision Transformer, asked 1.5 x best | 6.50 | 0.297 [0.270, 0.323] | 0.292 | 71.7% |
+| Decision Transformer, asked 0 x best, greedy | 0.00 | 0.328 [0.312, 0.345] | 0.279 | 0.3% |
+| Decision Transformer, asked 1 x best, greedy | 4.33 | 0.323 [0.302, 0.344] | 0.297 | 0.3% |
+
+The return asked for is a multiple of the best return in the log (4.33 clicks on average over the seeds;
+one to three sessions in 10,000 reach it). The logged sessions earn 0.29 clicks on average, half of them
+none and nine in ten at most one.
+
+The three variants:
+
+| Variant | Logging policy | Decision Transformer, lowest to highest over the asked returns | Most the asked return moves it | Cloning the best 10% of steps | Decision Transformer, greedy | Best of R3 | Spread of one session's return |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Base | 0.295 [0.276, 0.314] | 0.293 to 0.297 | 1.8% | 0.303 [0.284, 0.322] | 0.323 [0.302, 0.344] | 0.365 [0.353, 0.377] (Discrete CQL (alpha 0.1)) | 0.55 |
+| Noisier taste | 0.138 [0.127, 0.149] | 0.134 to 0.141 | 1.4% | 0.141 [0.135, 0.147] | 0.152 [0.147, 0.157] | 0.162 [0.147, 0.176] (Discrete CQL (alpha 0.1)) | 0.38 |
+| Drifting appeal | 0.341 [0.330, 0.351] | 0.338 to 0.345 | 2.5% | 0.361 [0.346, 0.376] | 0.379 [0.375, 0.382] | 0.468 [0.460, 0.476] (Discrete BCQ (tau 0.3)) | 0.59 |
+
+What this says:
+
+- **The return is not a dial here.** Asked for nothing or for one and a half times the best session ever
+  logged, the model earns the same, and the same as the logging policy, in every variant. It is not that the
+  token is ignored by construction: the toy test above shows the model following it. Here the number asked
+  moves at most 1.4% to 2.5% of the model's probability over a pool (total variation from the same model
+  asked for nothing).
+- **It is a good behaviour cloner and nothing more.** With or without the return token the Transformer
+  reproduces the logging policy (effective sample share 71% to 73% over the variants, against 42% to 55% for
+  the cloning network of R3), and earns what the logging policy earns.
+- **Decoding greedily earns more, and the return has no part in it.** Taking the most likely candidate
+  instead of a draw gives 0.32 to 0.33 in the base variant whether 0 or the best return is asked for, which
+  is what greedy behaviour cloning gave in R3 (0.323). It also leaves the log's support: 0.3% effective
+  sample share, and the importance-sampling estimates of the greedy policies are off by 0.06 on average and
+  cover the truth in 5 of 9 cells.
+- **Cloning only the best sessions helps a little where anything does.** In the base and the noisy variant
+  it is not separated from the logging policy; under drifting appeal it is 0.021 above it, with intervals
+  that just overlap.
+- **The value-based methods of R3 are ahead on the same logs:** 0.070, 0.024 and 0.128 clicks above the
+  logging policy in the three variants, against nothing for the Decision Transformer.
+- **The estimators were right about these policies**, because they stay close to the log: for the sampled
+  Decision Transformer policies the weighted estimator is within 0.007 to 0.010 of the truth on average and
+  its interval covers the truth in 7 to 9 of 9 cells.
+
+**Why.** Return conditioning learns "what did sessions with this return show". That is informative when the
+return is decided by what was shown. Here one session's return under a fixed policy has a standard deviation
+of 0.38 to 0.59 clicks, while the best policy found on these logs moves the mean by 0.02 to 0.13: a session
+with two clicks is mostly a lucky session, and its actions look like everybody's. This is the known failure
+of return-conditioned models where outcomes are random (Paster, McIlraith and Ba, 2022, arXiv 2205.15967;
+only its abstract was read). Their remedy, conditioning on the average return of a cluster of similar
+sessions instead of the session's own, was not built. A log that mixes policies of clearly different
+quality would be the other thing to try, and was not tried.
+
+**From the narrow log** (base variant, three seeds; the logging policy explores little, as in R3):
+
+| Policy | Return asked for | True return | Weighted per-decision IS | Effective sample share |
+|---|---:|---:|---:|---:|
+| Logging policy |  | 0.322 [0.291, 0.353] | 0.326 | 100.0% |
+| Behaviour cloning (all sessions) |  | 0.319 [0.309, 0.329] | 0.316 | 10.4% |
+| Behaviour cloning, best 10% of steps |  | 0.326 [0.309, 0.343] | 0.317 | 9.1% |
+| Behaviour cloning, best 25% of steps |  | 0.323 [0.302, 0.344] | 0.314 | 9.2% |
+| Transformer without the return token |  | 0.322 [0.300, 0.343] | 0.317 | 16.8% |
+| Decision Transformer, asked 0 x best | 0.00 | 0.320 [0.311, 0.329] | 0.317 | 17.6% |
+| Decision Transformer, asked 0.2 x best | 0.80 | 0.321 [0.300, 0.342] | 0.317 | 17.8% |
+| Decision Transformer, asked 0.4 x best | 1.60 | 0.323 [0.301, 0.346] | 0.317 | 17.9% |
+| Decision Transformer, asked 0.6 x best | 2.40 | 0.319 [0.304, 0.333] | 0.317 | 18.0% |
+| Decision Transformer, asked 1 x best | 4.00 | 0.316 [0.300, 0.332] | 0.317 | 18.2% |
+| Decision Transformer, asked 1.5 x best | 6.00 | 0.319 [0.304, 0.334] | 0.317 | 18.4% |
+| Decision Transformer, asked 0 x best, greedy | 0.00 | 0.327 [0.298, 0.355] | 0.327 | 25.2% |
+| Decision Transformer, asked 1 x best, greedy | 4.00 | 0.326 [0.308, 0.344] | 0.327 | 24.8% |
+
+The same picture with less room. The model earns 0.316 to 0.323 whatever it is asked for, the logging policy
+0.322, and the number asked moves at most 0.7% of its probability over a pool. Greedy decoding adds nothing
+here (0.326), because this logging policy is already close to greedy: the greedy policies keep a quarter of
+the effective sample. R3's best policy on this log (BCQ, 0.335 [0.319, 0.351]) was not separated from the
+logging policy either.
+
+**Reading.** In this simulator the Decision Transformer is an expensive way to clone the log. That is a
+statement about logs whose returns are mostly chance, which is what a store's click logs are likely to be,
+and not about the method where outcomes follow from actions. Nothing from it is served.
 
 ## Finished on 2026-12-26
 
@@ -680,6 +771,10 @@ modelled shoppers, not about the store.
   test their claims, which are about real datasets.
 - From a narrow log, offline RL bought nothing over the logging policy, and uncorrected Q-learning became
   unstable.
+- A return to ask for (R4, 2027-01-02). The Decision Transformer earns what the logging policy earns
+  whatever return it is asked for, in all three variants; the value-based methods of R3 are 0.02 to 0.13
+  clicks per session ahead of it on the same logs. A session's clicks in this simulator are mostly chance,
+  and a model that imitates sessions by their return imitates chance.
 - None of the estimators that work from logs alone could have told us which policy was best. Importance
   sampling had a fraction of a percent of effective sample for every policy worth deploying and was
   confidently wrong in the narrow log. Fitted Q evaluation was closest and was biased toward the policy
@@ -718,6 +813,15 @@ before it is relied on; the floors themselves are the owner's to set ("Needs the
   simulator, with sessions of different lengths: both importance-sampling estimators applied to the logging
   policy return the logged return exactly, both land on the true value of another policy, and fitted Q
   evaluation of the logging policy is within 0.03 of its return.
+- **R4** (`test_rl_dt.py`, needs PyTorch): sessions are laid out one row each with the return still to come
+  at every step; the best-sessions subset holds the asked share of steps and whole sessions only; on a log
+  where the return is decided by the actions the model follows the return it is asked for (above 0.95 for
+  the paying candidate when asked for all three clicks, below 0.05 when asked for none, a third and two
+  thirds in between) and stops once the asked return has arrived; the model without the return token equals
+  the log's action frequencies; a step's output does not depend on later steps; the exploration floor holds
+  and a policy asked twice without an outcome in between refuses; the probabilities played in the simulator
+  equal those of replaying the session from its log. In `test_rl_report.py` a small R4 study uses the same
+  log as the R3 cell of the same seed (identical logging and cloning returns) and fills its Lab sections.
 - **Presets and R2** (`test_rl_presets.py`, `test_rl_sqn.py`): the preset names equal the names of the
   rule-based presets; reward values for hand-computed interactions; next-item and list metrics on rankings
   with known answers; the SQN loss equals a hand computation including the double-Q selection and the
@@ -759,6 +863,11 @@ sessions now stay in the denominator, and a test holds the estimator to the logg
   (Huber) Bellman error, not on QR-DQN as in the paper's Atari experiments. BCQ uses a separately fitted
   behaviour-cloning network for the threshold rule instead of a second head of the Q-network, and has no
   penalty on the logits. Both are stated in the module docstrings.
+- **R4 is a Decision Transformer over candidate pools, not over a fixed action set.** The paper embeds an
+  action from a fixed set and a state vector; here a request is a pool of candidates, so candidates are
+  encoded by a shared network, the state token is a summary of the pool, and the output scores the pool's
+  candidates. Width, depth, steps and learning rate are this project's, chosen for a laptop CPU. One slot
+  per request, as R3.
 - **Robustness.** PLAN.md asks for every headline result over several seeds and the misspecified
   simulators. R1 has all nine variants and three seeds. R3 has three seeds in the three variants that differ
   from the base for a one-slot click policy (base, noisy taste, drifting appeal), for both logs. The presets
@@ -791,6 +900,9 @@ sessions now stay in the denominator, and a test holds the estimator to the logg
   duplicate rows, which may be the difference; this was not proven.
 - The reward values 0.2 per click and 1.0 per purchase and the discount 0.5 are the defaults of the released
   code (a Google Drive archive linked from the paper's repository); the paper itself states only the ratio 5.
+- Chen et al. (Decision Transformer): sections 1 to 5.4 and Algorithm 1 were read; the appendix with the
+  paper's hyperparameters and section 7 were not, so nothing here is claimed to match the paper's settings.
+  Paster, McIlraith and Ba (2022): only the abstract was read; the arXiv page names no venue.
 - Colab runtimes and compute units for notebook 06 are estimates; it has only been run locally in its
   self-test mode.
 - Why `CUDA_VISIBLE_DEVICES=-1` crashes PyTorch on the development laptop (see below).
@@ -862,6 +974,14 @@ uv run --no-sync python -m reco rl constrained --seeds 0,1,2                    
 uv run --no-sync python -m reco rl report
 ```
 
+The Decision Transformer (CPU with PyTorch, about nine minutes a cell, twelve cells):
+
+```bash
+uv run --no-sync python -m reco rl r4                                           # broad log, 3 variants x 3 seeds
+uv run --no-sync python -m reco rl r4 --logging narrow --variants base
+uv run --no-sync python -m reco rl report
+```
+
 Full scale, GPU (not yet run; also notebook `06_rl_reward_presets.ipynb`):
 
 ```bash
@@ -901,4 +1021,7 @@ Identifiers and the formulas taken from each paper were checked against the sour
 - Rajapakse, Jannach. Reassessing the Effectiveness of Reinforcement Learning based Recommender Systems for
   Sequential Recommendation. SIGIR 2025, pages 3306-3314. doi 10.1145/3726302.3730322.
 - Chen et al. Decision Transformer: Reinforcement
-  Learning via Sequence Modeling. NeurIPS 2021. arXiv 2106.01345.
+  Learning via Sequence Modeling. NeurIPS 2021. arXiv 2106.01345 (sections 1 to 5.4 and Algorithm 1 read
+  on 2027-01-01).
+- Paster, McIlraith, Ba. You Can't Count on Luck: Why Decision Transformers and RvS Fail in Stochastic
+  Environments. 2022. arXiv 2205.15967 (abstract read on 2027-01-01).

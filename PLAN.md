@@ -1003,7 +1003,7 @@ Durations are my estimates for part-time work and will move **[D]**. Stages over
   - [x] R2 sequence model with a Q-head (supervised, SQN and SAC losses), tested and exported to ONNX with a parity check; measured at 3,000 items in the base simulator.
   - [x] R3 offline RL (behaviour cloning, double DQN, discrete CQL, discrete BCQ, fitted Q evaluation, sequential OPE) with the failure case shown; measured at 3,000 items.
   - [ ] The same at the full 48,000-item catalog (GPU, or notebook 06), and preset models exported for serving.
-  - [ ] R4 Decision Transformer (stretch; not built).
+  - [x] R4 Decision Transformer (stretch): built and tested 2027-01-01, measured on the logs of R3 at 3,000 items (2027-01-02). A negative result: the return asked for changes nothing; CQL and BCQ stay ahead (`docs/rl.md`).
 - [ ] Reward presets (section 8.3) with the per-preset metrics panel.
   - [x] Six presets trained on one simulated log and measured side by side; Lab view with the per-preset and guardrail tables (3,000 items, base simulator).
   - [x] Purchase-to-click ratio sweep and the SQN-against-SAC comparison at study scale (3,000 items, base variant, three seeds; run 2026-12-26).
