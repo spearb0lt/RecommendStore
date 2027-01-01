@@ -70,10 +70,9 @@ that created it. A new session creates it again (tool `CronCreate`, loaded throu
   project's own: `artifacts/backup/reviews-before-reclean` (426 MB) and `apps/web/.next/dev`
   (211 MB). At 01:20: 9.8 GB free, 28.3 of 34.5 GB committed, the RetailRocket benchmark running
   on the GPU. **Stop Docker Desktop whenever its containers are not in use** (`CLAUDE.md`).
-  The Lab page `/lab/docs/rl` with the R4 sections was **not looked at in a browser** yet (its
-  document was read as JSON and is checked by `test_rl_report.py`): it needs Docker, the API and
-  the web server, so do it when the benchmark is done or with 10 GB free, and stop all three
-  after. What the owner could free for good (shown, not touched): the uv cache
+  The Lab page `/lab/docs/rl` with the R4 sections was looked at in a browser at about 01:30
+  (Docker, the API and the built web app were started for it and stopped again right after).
+  What the owner could free for good (shown, not touched): the uv cache
   (`AppData/Local/uv`, 38 GB; `uv cache prune` removes what no environment uses), Docker's build
   cache (12 GB reclaimable, and the disk file then needs the compaction of `CLAUDE.md`), Claude's
   old session scratch folders under `%TEMP%/claude` (6.8 GB), `%TEMP%/fastembed_cache` (2.1 GB),

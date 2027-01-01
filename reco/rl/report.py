@@ -1071,11 +1071,9 @@ R4_COLUMNS = [
     ("asked", "Return asked for", "number"),
     ("true", "True return (simulator)", "ci"),
     ("wpdis", "Weighted per-decision IS", "ci"),
-    ("pdis", "Per-decision IS", "ci"),
-    ("moved", "Moved from the lowest asked return", "percent"),
+    ("moved", "Moved by the asked return", "percent"),
     ("ess", "Effective sample share", "percent"),
-    ("rare", "Probability on rarely logged actions", "percent"),
-    ("length", "Requests per session", "number"),
+    ("rare", "On rarely logged actions", "percent"),
 ]
 
 
@@ -1088,10 +1086,8 @@ def _r4_table(study: dict[str, Any], variant: str) -> list[dict[str, Any]]:
             "policy": _r4_label(name),
             "true": _ci(row["true"]),
             "wpdis": _ci(ex.t_interval([p["estimates"]["wpdis"]["value"] for p in per])),
-            "pdis": _ci(ex.t_interval([p["estimates"]["pdis"]["value"] for p in per])),
             "ess": float(sum(p["ess_share"] for p in per) / len(per)),
             "rare": float(sum(p["mass_on_rare_actions"] for p in per) / len(per)),
-            "length": float(sum(p["length"]["value"] for p in per) / len(per)),
         }
         if "asked" in row:
             out["asked"] = row["asked"]["value"]
@@ -1216,7 +1212,12 @@ def _r4_sections(results_dir: Path | None) -> list[dict[str, Any]]:
                 ld.table(
                     R4_COLUMNS,
                     _r4_table(study, base),
-                    caption=f"Simulated data, base variant, {_scale(study)}. Intervals over seeds.",
+                    caption=(
+                        f"Simulated data, base variant, {_scale(study)}. Intervals over seeds. Moved by the asked "
+                        "return: total variation distance from the same model asked for the least. On rarely "
+                        "logged actions: the policy's probability on candidates the logging policy showed with less "
+                        "than half the uniform probability."
+                    ),
                 )
             ],
         )
