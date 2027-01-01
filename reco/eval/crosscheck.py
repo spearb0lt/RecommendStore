@@ -31,7 +31,7 @@ COMPARED = ("recall", "precision", "ndcg", "mrr", "hitrate")
 
 def export(model: Recommender, ds: Dataset, cfg: EvalConfig, out_dir: Path = OUT_DIR) -> dict[str, Any]:
     """
-    Write `reco.parquet` (user_id, item_id, rank from 1), `interactions.parquet` (user_id, item_id:
+    Write `reco.csv` (user_id, item_id, rank from 1), `interactions.csv` (user_id, item_id:
     the relevant items, one row per pair) and `ours.json` for the users `evaluate` scores under
     `cfg`. The lists come from `rank_users`, the function `evaluate` itself ranks with.
     """
@@ -77,7 +77,7 @@ def export(model: Recommender, ds: Dataset, cfg: EvalConfig, out_dir: Path = OUT
         "ours": ours,
     }
     out_dir.mkdir(parents=True, exist_ok=True)
-    reco.write_parquet(out_dir / "reco.parquet")
-    interactions.write_parquet(out_dir / "interactions.parquet")
+    reco.write_csv(out_dir / "reco.csv")
+    interactions.write_csv(out_dir / "interactions.csv")
     (out_dir / "ours.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
     return summary

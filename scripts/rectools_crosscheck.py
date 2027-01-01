@@ -1,6 +1,6 @@
 # /// script
 # requires-python = ">=3.12,<3.13"
-# dependencies = ["rectools==0.19.0", "pyarrow"]
+# dependencies = ["rectools==0.19.0"]
 # ///
 """Score this project's ranked lists with RecTools and compare with this project's own numbers.
 
@@ -10,7 +10,7 @@ environment does not hold RecTools and is not touched):
     uv run --no-sync python -m reco eval export-crosscheck     # lists, relevant items, our values
     uv run scripts/rectools_crosscheck.py                      # RecTools on the same lists
 
-It reads `artifacts/eval/checks/rectools/{reco,interactions}.parquet` and `ours.json`, and writes
+It reads `artifacts/eval/checks/rectools/{reco,interactions}.csv` and `ours.json`, and writes
 `result.json` next to them. A metric whose definition is the same in both must agree to 1e-9; the
 script exits with 1 when one does not. NDCG is computed both ways RecTools offers, when it offers
 two, because that is where the libraries differ.
@@ -38,8 +38,8 @@ def main(directory: Path = DIR) -> int:
     ours: dict[str, float] = ours_doc["ours"]
     ks: list[int] = ours_doc["ks"]
     names = {"user_id": Columns.User, "item_id": Columns.Item, "rank": Columns.Rank}
-    reco = pd.read_parquet(directory / "reco.parquet").rename(columns=names)
-    interactions = pd.read_parquet(directory / "interactions.parquet").rename(columns=names)
+    reco = pd.read_csv(directory / "reco.csv").rename(columns=names)
+    interactions = pd.read_csv(directory / "interactions.csv").rename(columns=names)
 
     ndcg_options = inspect.signature(NDCG).parameters
     two_ndcgs = "divide_by_achievable" in ndcg_options
@@ -127,4 +127,5 @@ def main(directory: Path = DIR) -> int:
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    # An optional argument names another folder holding the three exported files.
+    raise SystemExit(main(Path(sys.argv[1]) if len(sys.argv) > 1 else DIR))

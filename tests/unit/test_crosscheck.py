@@ -18,8 +18,8 @@ def test_the_export_holds_what_the_evaluator_scored(tiny_ds, tiny_models, tmp_pa
     cfg = EvalConfig(split=TEST, ks=(5, 10), max_users=40, seed=3, n_boot=0)
     summary = crosscheck.export(model, tiny_ds, cfg, out_dir=tmp_path)
 
-    reco = pl.read_parquet(tmp_path / "reco.parquet")
-    interactions = pl.read_parquet(tmp_path / "interactions.parquet")
+    reco = pl.read_csv(tmp_path / "reco.csv")
+    interactions = pl.read_csv(tmp_path / "interactions.csv")
     saved = json.loads((tmp_path / "ours.json").read_text(encoding="utf-8"))
     assert saved == summary
     result = evaluate(model, tiny_ds, cfg)
@@ -50,9 +50,9 @@ def test_the_files_alone_give_the_same_numbers(tiny_ds, tiny_models, tmp_path):
     """What a second implementation does with the files, done here by hand for recall and NDCG."""
     cfg = EvalConfig(split=TEST, ks=(5, 10), max_users=40, seed=3, n_boot=0)
     summary = crosscheck.export(tiny_models.get("itemknn"), tiny_ds, cfg, out_dir=tmp_path)
-    reco = pl.read_parquet(tmp_path / "reco.parquet").sort("user_id", "rank")
+    reco = pl.read_csv(tmp_path / "reco.csv").sort("user_id", "rank")
     relevant: dict[int, set[int]] = {}
-    for user, item in pl.read_parquet(tmp_path / "interactions.parquet").iter_rows():
+    for user, item in pl.read_csv(tmp_path / "interactions.csv").iter_rows():
         relevant.setdefault(user, set()).add(item)
     users = sorted(relevant)
     lists = {
