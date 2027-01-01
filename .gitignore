@@ -50,6 +50,7 @@ Thumbs.db
 .vscode/*
 !.vscode/extensions.json
 .claude/settings.local.json
+.claude/scheduled_tasks.lock
 
 # --- local scratch ---
 /tmp/

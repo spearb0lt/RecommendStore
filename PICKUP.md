@@ -2,8 +2,9 @@
 
 Written for a new session (any model) that has none of the previous conversation. Read this file
 top to bottom, then `CLAUDE.md` (rules, commands, machine limits), then the "Resume here" section
-of `PROGRESS.md`. `PLAN.md` section 16 is the checklist. Last update: 2026-12-26, 10:00 local, **when the owner stopped the session ("stop now store everything")**.
-Nothing was running and nothing was uncommitted at that moment.
+of `PROGRESS.md`. `PLAN.md` section 16 is the checklist. Last update: 2027-01-01, 12:20 local. The owner stopped the session on 2026-12-26 at 10:00 ("stop
+now store everything") and started it again on 2027-01-01 ("continue ... keep the auto resume
+script and everything from the past session and run").
 
 This file is rewritten whenever the state changes. If it disagrees with the working tree, trust
 `git status`, the logs it names and the files on disk, and correct this file.
@@ -27,8 +28,9 @@ All of `CLAUDE.md` applies. The ones a new session trips over first:
   gitignored `.env.local` as `RECO_SECRETS_FILE`.
 - `data/` and `artifacts/` never go into git (the dataset has no stated licence). No Parquet, no
   embeddings, no model weights, no serving pack.
-- In the browser (Colab or the local store): open new tabs, never close the owner's tabs. Never
-  type a key or password into a page.
+- In the browser (Colab or the local store): open new tabs and **never close any tab, including
+  the ones this work opened** (the owner, 2027-01-01: "make sure not to close any tabs in the
+  chrome in case you open it coz it messes my history"). Never type a key or password into a page.
 - Do not delete anything that is not this project's (other Docker images, caches, folders) without
   the owner's explicit instruction. Never use Docker's "Reset to factory defaults".
 - Long-running commands: `uv run --no-sync python -m reco ...`. `uv sync` only with
@@ -55,9 +57,13 @@ that created it. A new session creates it again (tool `CronCreate`, loaded throu
 - Public repository `spearb0lt/RecommendStore`, branch `main`. The last commit holds everything
   described below; run `git status --short` and `git log --oneline -5` to confirm that the tree is
   clean and `gh run list --limit 3` for CI.
-- Servers: none running. Docker Desktop runs the `core` profile only (Postgres, Valkey).
-- Background jobs: none. The resume job of section 3 was cancelled when the owner stopped the
-  session; create it again only when the owner starts the work again.
+- Servers: none running. Docker Desktop was **not running** on 2027-01-01 at 12:14; it is needed
+  only for the integration tests on Postgres (`docker desktop start`, then
+  `docker compose -f infra/compose/docker-compose.yml --profile core up -d`).
+- The resume job of section 3 exists again in the session of 2027-01-01 (it dies with that
+  session; a later session creates it again).
+- Background job at 12:16 on 2027-01-01: the non-training test suite (section 6, step 1), log
+  `artifacts/logs/tests-not-train.log`.
 
 ## 5. What was just finished (2026-12-26, committed in `faa9d3b` and `54b5c64`)
 
@@ -89,8 +95,8 @@ shows there as "0.0%" (the table has one decimal). Nothing is owed for this work
 1. **Full test suites.** The dependency sync was done at 09:50 with no Python job running
    (`uv sync --group train --group mlops`, exit 0; it changed several pinned packages, among them
    protobuf 7 to 6, so the full suites have not yet run on this environment). The non-training
-   suite was started and **stopped by hand at about 29% with no failure so far**, when the owner
-   stopped the session. Start it again from the beginning:
+   suite was stopped by hand at about 29% on 2026-12-26 and **started again from the beginning on
+   2027-01-01 at 12:16**. If it is not running and its log has no summary line, start it again:
    `uv run --no-sync pytest -q -m "not train" -x -p no:cacheprovider > artifacts/logs/tests-not-train.log 2>&1`
    (CI runs the same suite on every push and was green on the commits before the sync, which CI
    does not depend on). Then, one at a time:

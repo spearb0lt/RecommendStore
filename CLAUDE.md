@@ -28,8 +28,9 @@ Reviews 2023, eight departments. Store name: RecommendStore. Folder name stays `
 5. **LLM providers.** Implement every provider named in the secrets file (15), including the ones
    whose key is empty. Providers without a key report "not configured" instead of failing.
 6. **Colab.** Every GPU job also exists as a self-contained notebook in `notebooks/`, with the
-   required Colab runtime settings documented in `notebooks/README.md`. When driving Colab in the
-   browser, never close tabs; open new ones.
+   required Colab runtime settings documented in `notebooks/README.md`. When driving Chrome
+   (Colab or the local store), never close a tab, not even one this work opened (it disturbs the
+   owner's history); open new ones.
 7. **Data never goes into git.** `data/` and `artifacts/` are gitignored. The dataset has no stated
    licence, so nothing derived from it is committed: no Parquet, no embeddings, no model weights.
 
