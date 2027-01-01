@@ -1,8 +1,8 @@
 # Model cards
 
-<!-- Written on 2026-12-26 by `reco eval export-markdown model_cards`. Do not edit by hand: regenerate it. -->
+<!-- Written on 2027-01-01 by `reco eval export-markdown model_cards`. Do not edit by hand: regenerate it. -->
 
-23 models, each with its data, settings, scores and known limits.
+24 models, each with its data, settings, scores and known limits.
 
 *dataset 41a308703b3f*
 
@@ -33,6 +33,7 @@ Every model is evaluated the same way: tuned on the validation period, refitted 
 | category_popular | baseline | 0.0055 [0.0051, 0.0060] | 0.2% |
 | text_emb | content | 0.0043 [0.0040, 0.0047] | 68.2% |
 | popular | baseline | 0.0040 [0.0036, 0.0044] | 0.0% |
+| image_emb | content | 0.0036 [0.0032, 0.0039] | 63.8% |
 | category_affinity | content | 0.0031 [0.0028, 0.0034] | 56.3% |
 | random | baseline | 0.0001 [0.0001, 0.0001] | 100.0% |
 
@@ -846,6 +847,45 @@ Every model is evaluated the same way: tuned on the validation period, refitted 
 > **Note.** Use it for: A fallback when nothing is known about the shopper.
 
 > **Caution.** Watch out for: The same list for everyone; it concentrates exposure on a few items and never shows the tail.
+
+## image_emb
+
+|  |  |
+|---|---|
+| Family | content |
+| What it is | Nearest neighbours of CLIP embeddings of the main product image. |
+| Reference | Radford et al., ICML 2021 |
+| Trained on | amazon_reviews, train + validation periods (the test row) |
+| Tuning | 4 trial(s), selected by ndcg@10 on validation |
+| Settings | recency_decay=0.6, l2_normalize=True |
+| Serving cost | One small matrix product against the item embeddings. |
+| Artifact size | 98.3 MB |
+| Scored on | 50,000 test users, 50,000 validation users |
+| Run notes | content only: no interaction data is used to build the item vectors |
+
+| Metric | Validation | Test |
+|---|---:|---:|
+| NDCG@10 | 0.0032 [0.0029, 0.0035] | 0.0036 [0.0032, 0.0039] |
+| Recall@10 | 0.0052 [0.0047, 0.0057] | 0.0056 [0.0051, 0.0061] |
+| HitRate@10 | 0.0099 [0.0091, 0.0106] | 0.0115 [0.0107, 0.0123] |
+| Recall@50 | 0.0147 [0.0138, 0.0156] | 0.0151 [0.0142, 0.0160] |
+| Coverage@10 | 0.661 | 0.638 |
+| Novelty@10 | 13.541 [13.528, 13.556] | 13.187 [13.174, 13.201] |
+| Diversity@10 | 0.441 [0.438, 0.444] | 0.446 [0.443, 0.449] |
+
+*Full-catalog ranking, seen items excluded. Brackets are 95% bootstrap intervals over users.*
+
+**By history length (test)**
+
+| History | NDCG@10 | Users |
+|---|---:|---:|
+| 1 to 4 items | 0.0045 [0.0039, 0.0052] | 15,616 |
+| 5 to 19 items | 0.0032 [0.0028, 0.0037] | 30,752 |
+| 20 or more | 0.0026 [0.0018, 0.0034] | 3,632 |
+
+> **Note.** Use it for: Visual similarity for 'similar items', and a cold-start signal.
+
+> **Caution.** Watch out for: Looks, not function: visually similar items can be unrelated products.
 
 ## category_affinity
 

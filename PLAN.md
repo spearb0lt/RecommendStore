@@ -967,7 +967,7 @@ Durations are my estimates for part-time work and will move **[D]**. Stages over
 
 ### Stage 4: Classical zoo and the policy pipeline (about 3 weeks; overlaps Stage 3)
 
-- [ ] Co-purchase, RP3beta, EASE, iALS, BPR, Mult-VAE, LightGCN; text and image embedding neighbours.
+- [x] Co-purchase, RP3beta, EASE, iALS, BPR, Mult-VAE, LightGCN; text and image embedding neighbours. (Image neighbours added 2027-01-01: CLIP ViT-B-32 over 47,996 of 48,000 photos, test NDCG@10 0.0036, Lab policy `image_similar`; note under Stage 4 in `PROGRESS.md`.)
 - [x] The policy registry and pipeline (section 7.1); exporters to top-K tables and FAISS indexes. (Exporters run on the final models 2026-12-26; HNSW recall@10 is 0.58 to 0.61 for the softmax-trained sequence models, which serving does not use: it scores exactly.)
 - [x] All surfaces in section 4.2 wired to real policies. (2026-12-26, real models, local profile: each of the 18 surfaces served by its own default policy in 40 of 40 requests, no fallback; `reco ops measure-profile --profile local`, 1.2 GB resident with 18 models.)
 - [x] Lab: policy switcher, inspector, side-by-side, leaderboard, model cards.

@@ -6,7 +6,7 @@ what was measured, where the build deviated from the plan, and what is still ope
 ## Resume here
 
 Kept current so that a new session can continue without re-reading everything. Last update:
-2027-01-01, about 13:25 local. **`PICKUP.md` in the project root is the detailed handover** (work in
+2027-01-01, 14:07 local. **`PICKUP.md` in the project root is the detailed handover** (work in
 flight, uncommitted files, exact commands); this section is the summary.
 
 Both Stage 11 training runs finished on 2026-12-26: the semantic-ID retriever at 08:08
@@ -24,8 +24,9 @@ The owner stopped the session on 2026-12-26 at about 10:00 and started it again 
 Lighthouse gate was measured on a quiet machine, missed on mobile, worked on and ticked (note of
 2027-01-01 at the end of Stage 12, with one caveat). **The official GRU4Rec check has been
 running on the GPU since 13:17** (`artifacts/logs/gru4rec-official.log`; 6 to 7 hours expected;
-it can be restarted and keeps finished validation results). `PICKUP.md` section 6 has the order
-of what comes next.
+it can be restarted and keeps finished validation results). **Image-embedding neighbours are
+done** (13:24 to 14:00 on the CPU; note under Stage 4, ticked). `PICKUP.md` section 6 has the
+order of what comes next.
 
 Constrained policy learning (Stage 11) is finished, written up and ticked (note under Stage 11).
 
@@ -105,8 +106,8 @@ Next steps, in order:
    owner's accounts ("Needs the user" item 21).
 7. Stage 11 (done: learned position-bias model, off-policy evaluation at catalog scale,
    constrained policy learning, HSTU, the semantic-ID retriever, the technical report), Stage 12,
-   and the leftovers listed as "Open" under each stage (RecTools cross-check,
-   image embeddings, deployment, the scheduled refresh job, which needs a live deployment). The
+   and the leftovers listed as "Open" under each stage (RecTools cross-check on the real data,
+   deployment, the scheduled refresh job, which needs a live deployment). The
    Lighthouse gate was measured on a quiet machine and ticked on 2027-01-01.
 
 ## Needs the user
@@ -399,7 +400,43 @@ Added later the same day:
 
 BPR, Mult-VAE and LightGCN final rows are in the Stage 5 table below.
 
-Open: image-embedding neighbours.
+**Image-embedding neighbours (2027-01-01, 13:24 to 14:00).** `reco train embed-images --device cpu
+--batch-size 64` with `OMP_NUM_THREADS=6`, next to the GRU4Rec check on the GPU: OpenCLIP ViT-B-32
+(`laion2b_s34b_b79k`, 512 dimensions) over the main photo of every product. The photos are asked
+for at 320 pixels (`_SL320_`, the size rule of `reco/data/photos.py`; the stored address is the
+second try), held in memory and dropped. **47,996 of 48,000 embedded in 2,025 s** (24 photos a
+second; whether the download or the CPU was the limit was not separated); the four without a
+photo keep a zero vector, which scores 0 against every history. Saved as `image_emb`
+(`artifacts/models/image_emb`, 98 MB), the same history-pooled cosine retriever as `text_emb`.
+
+| | Validation | Test |
+|---|---:|---:|
+| NDCG@10 | 0.0032 [0.0029, 0.0035] | 0.0036 [0.0032, 0.0039] |
+| Recall@10 | 0.0052 | 0.0056 |
+| Coverage@10 | 0.661 | 0.638 |
+
+- Recency decay 0.6 was the best of four values (1.0, 0.9, 0.8, 0.6: 0.0027 to 0.0030 on the
+  tuning sample) and the lowest one tried, so the optimum may lie below it; `text_emb` has the
+  same grid.
+- **Below the text model** (0.0043 [0.0040, 0.0047]; the intervals do not overlap) and below every
+  collaborative model. By history length: 0.0045 for 1 to 4 items, 0.0026 for 20 or more.
+- **Cold start** (`reco eval cold-start --models image_emb --resume`): new users 0.0070 after one
+  event and 0.0108 after five (`text_emb` 0.0093 and 0.0148); recall@10 among new items 0.0360
+  against 0.0528 for text and 0.0030 for a random order; new items are 9.9% of its own top 50
+  (they are 6.9% of the catalog), the highest share of any model.
+- **Indexes** (`reco serve export-faiss --models image_emb`): exact NumPy 0.40 ms a query, FAISS
+  flat 0.14 ms, HNSW 0.06 ms with recall@10 0.983.
+- **Served** as the Lab policy `image_similar` ("Similar by look"). Checked through the local API
+  (`/v1/lab/compare`, surface `pdp_similar`, against `text_similar`, four products): sheet sets
+  for a sheet set, Bluetooth speakers for a shower speaker, globes for a plush globe; 4 ms; 1 to 3
+  of 8 shared with the text list where the product type has more than eight items. Not looked at
+  in a browser.
+- It is in the model cards (24 models), the README table and the report (sections 4 and the
+  cold-start tables). The live profile does not publish it (98 MB).
+
+Deviation from `PLAN.md` section 4.2, row 6, unchanged by this: the default "Similar items" policy
+uses interaction neighbours only (`itemknn`, `rp3beta`); the text and photo neighbours are Lab
+policies, not part of that default. Neither ranker has the photo model among its sources.
 
 ### Stage 5: Neural models, ranker, re-rankers (2026-12-25, partly open)
 

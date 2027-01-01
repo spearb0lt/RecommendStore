@@ -78,6 +78,7 @@ through the same `score()`.
 | `als` | latent | 0.0062 | 0.0058 to 0.0066 | 0.0102 | 6.7% |
 | `text_emb` | content | 0.0043 | 0.0040 to 0.0047 | 0.0070 | 68.2% |
 | `popular` | baseline | 0.0040 | 0.0036 to 0.0044 | 0.0059 | 0.0% |
+| `image_emb` | content | 0.0036 | 0.0032 to 0.0039 | 0.0056 | 63.8% |
 | `random` | baseline | 0.0001 | 0.0001 to 0.0001 | 0.0002 | 100.0% |
 
 - The learned ranker over the merged retrievers is the best single step: as a served policy it
@@ -88,7 +89,7 @@ through the same `score()`.
 - **Not yet equal:** tuning budgets differ between models (1 to 10 trials; each card says how many),
   so the order of close neighbours in this table is not settled.
 
-All 23 models with their settings, validation and test scores and known limits:
+All 24 models with their settings, validation and test scores and known limits:
 [docs/model-cards.md](docs/model-cards.md). The dataset: [docs/data-card.md](docs/data-card.md).
 Everything else that was measured (cold start, off-policy evaluation, experiments, reinforcement
 learning, operations) is summarised in the technical report: [docs/report.md](docs/report.md).

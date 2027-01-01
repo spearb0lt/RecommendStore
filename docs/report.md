@@ -165,6 +165,7 @@ in anyone's top 10.
 | `category_popular` | Popular in the shopper's categories | 0.0055 | 0.0051 to 0.0060 | 0.0085 | 0.002 | 10 |
 | `text_emb` | Text-embedding neighbours, no interactions | 0.0043 | 0.0040 to 0.0047 | 0.0070 | 0.682 | 4 |
 | `popular` | Most interactions in training | 0.0040 | 0.0036 to 0.0044 | 0.0059 | 0.0003 | 1 |
+| `image_emb` | Photo-embedding neighbours (CLIP), no interactions | 0.0036 | 0.0032 to 0.0039 | 0.0056 | 0.638 | 4 |
 | `category_affinity` | Category match, ranks new items | 0.0031 | 0.0028 to 0.0034 | 0.0051 | 0.563 | 10 |
 | `random` | Floor | 0.0001 | 0.0001 to 0.0001 | 0.0002 | 1.000 | 1 |
 
@@ -187,6 +188,10 @@ What the table supports:
   validation (0.0086 against 0.0085) and trails it on test, while covering 0.03% of the catalog.
 - **The rankers narrow the catalog.** Coverage falls from 0.687 (RP3beta) to 0.235 under the full
   ranker, whose most important feature by gain is recent popularity (22.7%).
+- **The product text says more than the photo.** Neighbours of the text embedding score 0.0043
+  and neighbours of the CLIP photo embedding 0.0036, with intervals that do not overlap; both use
+  no interactions and both are below the weakest collaborative model. The photo model is not a
+  source of either ranker. 47,996 of the 48,000 photos could be fetched and embedded.
 
 `gru4rec` is this project's implementation trained with full cross-entropy. An adapter for the
 official implementation exists, but the comparison run was stopped for memory, so that row should
@@ -279,12 +284,13 @@ much of the model's own top 50 over the whole catalog is new items (they are 6.9
 | `semantic_ids` | 0.0706 | 0.009% | writes content codes; searched among the new items for the first column (section 12) |
 | `ltr` | 0.0672 | 0.9% | has the two-tower model among its sources |
 | `text_emb` | 0.0528 | 8.1% | text neighbours |
+| `image_emb` | 0.0360 | 9.9% | neighbours of the main photo |
 | `category_affinity` | 0.0183 | 8.4% | category match |
 | `rp3beta`, `ltr_lite`, `popular` and most others | 0.0028 | 0.0% | know an item only by its interactions |
 
 The second column is the one a shopper feels. Two models that read content still show few new
-items unasked, because items with sales outrank them; only the two models that use no
-interactions at all show new items at about their share of the catalog.
+items unasked, because items with sales outrank them; only the three models that use no
+interactions at all show new items at about their share of the catalog or above it.
 
 One consequence is a known gap of the live profile: its ranker is one of the models at the random
 level, so the only rail that reaches a brand-new item there is "New and noteworthy".

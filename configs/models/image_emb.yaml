@@ -1,0 +1,8 @@
+model: image_emb
+params:
+  recency_decay: 0.6
+  l2_normalize: true
+selected_by: ndcg@10 on validation
+validation_score: 0.0029892903561118903
+trials: 4
+dataset_version: 41a308703b3f

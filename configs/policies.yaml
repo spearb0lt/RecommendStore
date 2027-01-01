@@ -131,6 +131,13 @@ policies:
     family: content
     description: Nearest neighbours of the shopper's recent items in a sentence embedding of the product text, the most recent item counting most. It needs no interactions, so it reaches items nobody has bought yet. Reimers & Gurevych, 2019.
     retrievers: [text_emb]
+  # Not in the live profile's model list (the image vectors are 98 MB), so the live demo never
+  # routes to it.
+  image_similar:
+    name: Similar by look
+    family: content
+    description: Nearest neighbours of the shopper's recent items in a CLIP embedding of the main product photo, the most recent item counting most. It needs no interactions, so it reaches items nobody has bought yet, and it compares looks, not function. Radford et al., 2021.
+    retrievers: [image_emb]
   new_noteworthy:
     name: New and noteworthy
     family: content
