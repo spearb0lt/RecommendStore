@@ -230,7 +230,7 @@ that created it. A new session creates it again (tool `CronCreate`, loaded throu
   - **Same-budget tuning runs in the terminal since 22:32 local (17:02:18 UTC)**, log
     `/content/tune.log`. **SASRec is done (03:46 local, 22:16:22 UTC; 5 h 14 min for ten trials,
     the refit and the test score):** best trial 4 (d 96, 3 layers, dropout 0.34, learning rate
-    0.0005, 12 epochs), validation NDCG@10 0.0137 after the refit rule, **test NDCG@10 0.0132
+    0.0005, 12 epochs), validation NDCG@10 0.0135 while tuning (0.0137 by the evaluator), **test NDCG@10 0.0132
     [0.0125, 0.0139]**, recall@10 0.0211, coverage@10 0.172; the laptop's one-trial model has
     0.0127 [0.0121, 0.0133], so ten trials bought 0.0005 inside overlapping intervals. Its files
     are on the laptop in `artifacts/colab/20270102-0350/` (not yet put into `artifacts/` or
