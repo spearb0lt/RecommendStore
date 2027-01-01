@@ -139,6 +139,28 @@ def cold_start(models: str = "", max_users: int = 20_000, seed: int = 0, resume:
     typer.echo(str(coldstart.write(result)))
 
 
+@app.command("export-crosscheck")
+def export_crosscheck(model: str = "itemknn", max_users: int = 10_000, seed: int = 0) -> None:
+    """Write one model's test-period lists, the relevant items and this project's metric values.
+
+    `uv run scripts/rectools_crosscheck.py` then scores the same lists with RecTools and compares."""
+    from reco.data.store import TEST, Dataset
+    from reco.eval import crosscheck
+    from reco.eval.evaluator import EvalConfig
+    from reco.eval.runner import MODEL_DIR
+    from reco.models import load_model
+
+    summary = crosscheck.export(
+        load_model(MODEL_DIR / model),
+        Dataset.load(),
+        EvalConfig(split=TEST, max_users=max_users or None, seed=seed, n_boot=0),
+    )
+    typer.echo(
+        f"{crosscheck.OUT_DIR}: {summary['model']}, {summary['n_users']:,} users, "
+        f"{summary['relevant_pairs']:,} relevant pairs, ndcg@10 {summary['ours']['ndcg@10']:.6f}"
+    )
+
+
 @app.command("complements")
 def complements_cmd(trials: int = 8, max_tasks: int = 20_000, seed: int = 0) -> None:
     """Tune and save the complement model on basket completion; score every model and the bundle rule."""

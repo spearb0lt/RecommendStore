@@ -106,6 +106,19 @@ def rank_users(
     return out
 
 
+def evaluation_users(n_targets: np.ndarray, hist_len: np.ndarray, cfg: EvalConfig) -> np.ndarray:
+    """
+    The users a run scores, in ascending order: those with a target in the split and a history
+    before it, narrowed to `cfg.users` and subsampled to `cfg.max_users` with the run's seed.
+    """
+    users = np.flatnonzero((n_targets > 0) & (hist_len > 0))
+    if cfg.users is not None:
+        users = np.intersect1d(users, np.asarray(cfg.users, dtype=np.int64))
+    if cfg.max_users is not None and len(users) > cfg.max_users:
+        users = np.sort(np.random.default_rng(cfg.seed).choice(users, cfg.max_users, replace=False))
+    return users
+
+
 def evaluate(model: Recommender, ds: Dataset, cfg: EvalConfig | None = None) -> EvalResult:
     cfg = cfg or EvalConfig()
     t0 = time.time()
@@ -115,13 +128,8 @@ def evaluate(model: Recommender, ds: Dataset, cfg: EvalConfig | None = None) -> 
     n_targets_all = np.asarray(targets.sum(axis=1)).ravel().astype(np.int64)
     hist_len_all = hist.lengths()
 
-    has_target = n_targets_all > 0
-    warm = np.flatnonzero(has_target & (hist_len_all > 0))
-    n_cold_users = int((has_target & (hist_len_all == 0)).sum())
-    if cfg.users is not None:
-        warm = np.intersect1d(warm, np.asarray(cfg.users, dtype=np.int64))
-    if cfg.max_users is not None and len(warm) > cfg.max_users:
-        warm = np.sort(np.random.default_rng(cfg.seed).choice(warm, cfg.max_users, replace=False))
+    warm = evaluation_users(n_targets_all, hist_len_all, cfg)
+    n_cold_users = int(((n_targets_all > 0) & (hist_len_all == 0)).sum())
 
     kmax = max(cfg.ks)
     counts = ds.item_counts(upto)
