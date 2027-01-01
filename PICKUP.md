@@ -62,11 +62,23 @@ that created it. A new session creates it again (tool `CronCreate`, loaded throu
   `docker compose -f infra/compose/docker-compose.yml --profile core up -d`).
 - The resume job of section 3 exists again in the session of 2027-01-01 (it dies with that
   session; a later session creates it again).
-- **Running since 13:31 on 2027-01-01: the official GRU4Rec check on the GPU** (section 6, step
+- **Running since 13:17 on 2027-01-01: the official GRU4Rec check on the GPU** (section 6, step
   2; log `artifacts/logs/gru4rec-official.log`, which ends with `EXIT <code>`). Expect 6 to 7
   hours: the first parameter file took 858 s an epoch in the earlier attempt and has 10 epochs,
   then a second file, then a refit. Nothing else heavy next to it, and no `uv sync`.
   No server is running (ports 8000, 3000 and 3010 are free).
+- **Running since 13:24 on 2027-01-01, on the CPU: the image embeddings** (Stage 4's open item):
+  `OMP_NUM_THREADS=6 uv run --no-sync python -m reco train embed-images --device cpu --batch-size 64`,
+  log `artifacts/logs/embed-images.log` (ends with `EXIT <code>`; about 35 minutes, 23 photos a
+  second in a trial). It fetches each photo at 320 pixels (`reco/data/photos.py`), writes
+  `artifacts/embeddings/image.npy` and then builds, scores and saves the model `image_emb`
+  (`artifacts/models/image_emb`, `configs/models/image_emb.yaml`, leaderboard rows). It has no
+  resume: if it was stopped, start it again. Afterwards: a Lab policy for it in
+  `configs/policies.yaml` (as `text_emb` has), `reco eval cold-start --models image_emb --resume`,
+  `reco eval cards`, `reco eval export-markdown model_cards --out docs/model-cards.md`, the
+  leaderboard document, notebook 04 rebuilt (`scripts/build_train_notebooks.py`), a note under
+  Stage 4 in `PROGRESS.md`, and the Stage 4 tick in `PLAN.md` (line "text and image embedding
+  neighbours").
   Docker Desktop runs the `core` profile (Postgres, Valkey); stop it with
   `docker compose -f infra/compose/docker-compose.yml --profile core down` when memory is needed.
 
@@ -118,7 +130,7 @@ Motion package), `components/layout/photo-host-hint.tsx`, and `npm test`.
    care). To measure again: `bash artifacts/ops/lighthouse/2027-01-01-e/run.sh` with the API on
    port 8000 and `npx next start --port 3010` after `npm run build` in `apps/web`, and nothing
    else using the CPU. `apps/web` now has unit tests: `npm test`.
-2. **Running** (started 13:31 on 2027-01-01): the official GRU4Rec check, alone on the GPU:
+2. **Running** (started 13:17 on 2027-01-01): the official GRU4Rec check, alone on the GPU:
    `uv run --no-sync python -m reco train check-gru4rec --repo artifacts/external/GRU4Rec_PyTorch_Official >> artifacts/logs/gru4rec-official.log 2>&1`.
    If it was stopped, start the same command again: the validation result of each finished
    parameter file is kept in `artifacts/eval/checks/gru4rec_official.partial.json` and reused

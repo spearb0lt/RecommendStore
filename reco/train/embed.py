@@ -19,6 +19,7 @@ import numpy as np
 import yaml
 
 from reco import config
+from reco.data.photos import sized_photo
 from reco.data.store import TEST, VAL, Dataset
 from reco.eval import tracking
 from reco.eval.evaluator import EvalConfig, evaluate
@@ -31,6 +32,7 @@ TEXT_MODEL = "sentence-transformers/all-MiniLM-L6-v2"
 CLIP_MODEL = "ViT-B-32"
 CLIP_PRETRAINED = "laion2b_s34b_b79k"
 RECENCY_GRID = (1.0, 0.9, 0.8, 0.6)
+FETCH_WIDTH = 320  # pixels asked of the photo host; CLIP's input is 224
 
 
 def item_texts(ds: Dataset, max_chars: int = 1200) -> list[str]:
@@ -194,16 +196,19 @@ def run_images(
         url = urls[i]
         if not url:
             return i, None
-        for attempt in range(3):
-            try:
-                resp = client.get(url)
-                if resp.status_code == 200:
-                    return i, preprocess(Image.open(io.BytesIO(resp.content)).convert("RGB"))
-                if resp.status_code in (403, 404):
-                    return i, None
-            except Exception:
-                pass
-            time.sleep(0.5 * (attempt + 1))
+        # The sized address first (the network reads 224 pixels; the stored photo is 500 or 1,500),
+        # then the address as stored.
+        for address in dict.fromkeys([sized_photo(url, FETCH_WIDTH) or url, url]):
+            for attempt in range(3):
+                try:
+                    resp = client.get(address)
+                    if resp.status_code == 200:
+                        return i, preprocess(Image.open(io.BytesIO(resp.content)).convert("RGB"))
+                    if resp.status_code in (403, 404):
+                        break
+                except Exception:
+                    pass
+                time.sleep(0.5 * (attempt + 1))
         return i, None
 
     t0 = time.time()
@@ -235,6 +240,7 @@ def run_images(
             "n_items": int(emb.shape[0]),
             "embedded": int(ok.sum()),
             "attempted": int(n),
+            "fetched_width": FETCH_WIDTH,
             "dataset_version": ds.version,
             "created_at": datetime.now(UTC).isoformat(timespec="seconds"),
         },

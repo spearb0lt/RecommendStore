@@ -6,7 +6,7 @@ what was measured, where the build deviated from the plan, and what is still ope
 ## Resume here
 
 Kept current so that a new session can continue without re-reading everything. Last update:
-2027-01-01, about 13:20 local. **`PICKUP.md` in the project root is the detailed handover** (work in
+2027-01-01, about 13:25 local. **`PICKUP.md` in the project root is the detailed handover** (work in
 flight, uncommitted files, exact commands); this section is the summary.
 
 Both Stage 11 training runs finished on 2026-12-26: the semantic-ID retriever at 08:08
@@ -23,7 +23,7 @@ The owner stopped the session on 2026-12-26 at about 10:00 and started it again 
 12:14. Since then: all test suites pass on the synced environment (step 3 below), and the
 Lighthouse gate was measured on a quiet machine, missed on mobile, worked on and ticked (note of
 2027-01-01 at the end of Stage 12, with one caveat). **The official GRU4Rec check has been
-running on the GPU since 13:31** (`artifacts/logs/gru4rec-official.log`; 6 to 7 hours expected;
+running on the GPU since 13:17** (`artifacts/logs/gru4rec-official.log`; 6 to 7 hours expected;
 it can be restarted and keeps finished validation results). `PICKUP.md` section 6 has the order
 of what comes next.
 
