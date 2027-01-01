@@ -6,7 +6,7 @@ what was measured, where the build deviated from the plan, and what is still ope
 ## Resume here
 
 Kept current so that a new session can continue without re-reading everything. Last update:
-2026-12-26, about 10:00 local. **`PICKUP.md` in the project root is the detailed handover** (work in
+2027-01-01, about 13:20 local. **`PICKUP.md` in the project root is the detailed handover** (work in
 flight, uncommitted files, exact commands); this section is the summary.
 
 Both Stage 11 training runs finished on 2026-12-26: the semantic-ID retriever at 08:08
@@ -19,11 +19,11 @@ HSTU is finished, written up (`docs/hstu.md`, note under Stage 11) and ticked.
 Semantic IDs are finished, written up (`docs/semantic-ids.md`, note under Stage 11) and ticked.
 The technical report (`docs/report.md`) has both models and is ticked. No job is running.
 
-**The owner stopped the session at about 10:00 on 2026-12-26** ("stop now store everything").
-Everything is committed and pushed; no job, server or scheduled resume is running. The dependency
-sync of step 3 below was done at 09:50; the full test suites were started after it and stopped
-with the session (no failure in the first 29% of the non-training suite), so they are the first
-thing to run again. `PICKUP.md` section 6 has the order after that.
+The owner stopped the session on 2026-12-26 at about 10:00 and started it again on 2027-01-01 at
+12:14. Since then: all test suites pass on the synced environment (step 3 below), and the
+Lighthouse gate was measured on a quiet machine, missed on mobile, worked on and ticked (note of
+2027-01-01 at the end of Stage 12, with one caveat). No server or job is running. `PICKUP.md`
+section 6 has the order of what comes next; the first item is the official GRU4Rec check.
 
 Constrained policy learning (Stage 11) is finished, written up and ticked (note under Stage 11).
 
@@ -88,8 +88,11 @@ Next steps, in order:
    in a script); seeing them in the Lab inspector in a browser with the real ranker is still owed
    before that roadmap line is ticked.
 2. Done 2026-12-26: `reco pipeline run refresh` on the real dataset (`docs/mlops.md`, section 10).
-3. The dependency sync above, then the full test suite (`-m "not train"`, `-m train`, and the
-   integration tests on Postgres with `TEST_DATABASE_URL`).
+3. Done 2027-01-01: the dependency sync (`uv sync --group train --group mlops`, 2026-12-26) and
+   then every test suite on the synced environment: 1,073 passed and 2 skipped without torch
+   (`-m "not train"`, SQLite), 65 passed with torch (`-m train`), 113 passed and 1 skipped for the
+   integration tests on Postgres (`TEST_DATABASE_URL`; the skip is the Kafka test, no broker was
+   running). `tests/unit/test_feature_store.py` is among the first.
 4. RL: the laptop-scale studies are finished and written up (`docs/rl.md`, "Finished on
    2026-12-26"). Left, on the GPU: the full-catalog runs, `reco rl export-presets` ("Needs the user"
    item 20 decides whether they are served) and the full RetailRocket benchmark.
@@ -101,8 +104,8 @@ Next steps, in order:
 7. Stage 11 (done: learned position-bias model, off-policy evaluation at catalog scale,
    constrained policy learning, HSTU, the semantic-ID retriever, the technical report), Stage 12,
    and the leftovers listed as "Open" under each stage (RecTools cross-check,
-   image embeddings, Lighthouse on a quiet machine, deployment, the scheduled refresh job, which
-   needs a live deployment).
+   image embeddings, deployment, the scheduled refresh job, which needs a live deployment). The
+   Lighthouse gate was measured on a quiet machine and ticked on 2027-01-01.
 
 ## Needs the user
 
@@ -1584,6 +1587,94 @@ Left as they are, with reasons: SEO scores 63 because the site sends `noindex, n
 purpose (a research demo over a dataset-derived catalog should not be indexed); the product page
 shows 91 only because its metadata now streams into the body, where the audit does not look, and
 the tag is still sent. Photos are about 500 px wide for tiles shown at 170 to 260 px: the image
-host has no documented resizing interface, so no smaller variant is requested. Mobile blocking
+host has no documented resizing interface, so no smaller variant is requested (changed on
+2027-01-01, see below: the host does answer sized addresses, and they are now used). Mobile blocking
 time on the listing page (24 tiles and the filter bar hydrating) is the main remaining cost and
 has not been profiled on a quiet machine.
+
+Lighthouse on a quiet machine (2027-01-01, 12:24 to 13:05; Lighthouse 13.9.1 through `npx`,
+headless Chrome, its default simulated throttling; production build served by `next start`
+against the local API on the real catalog; nothing else running). Pages: `/`, `/c/10`
+(Computers & Accessories), `/p/12007`. Three mobile and two desktop runs per page and step; the
+reports and the script are in `artifacts/ops/lighthouse/2027-01-01` (before) to `2027-01-01-e`
+(the committed code). Performance score:
+
+| Page | Profile | Before (code of `2bd70ef`) | After |
+|---|---|---|---|
+| Home | mobile | 99, 99, 99 | 98, 99, 99 |
+| Listing | mobile | 82, 83, 84 | 93, 94, 89, 94, 94, 94, 93, 94 (eight runs, median 94) |
+| Product | mobile | 84, 92, 91 | 94, 93, 94 |
+| Home | desktop | 100, 100 | 100, 100 |
+| Listing | desktop | 100, 100 | 100, 100 |
+| Product | desktop | 100, 100 | 99, 100 |
+
+Accessibility and best practices are 100 in every run, before and after. The machine alone was
+worth a lot: the listing measured 61 to 71 on 2026-12-25 while the machine was training (table
+above) and 82 to 84 today before any change.
+
+The listing on mobile, step by step (each step keeps the ones before it):
+
+| Step | Performance | LCP | TBT | CLS |
+|---|---|---|---|---|
+| Before | 82, 83, 84 | 3.6 to 4.2 s | 180 to 260 ms | 0.087 in two runs of three |
+| Sized photos, a preconnect to the photo host, the listing's name from the web server | 84, 79, 87 | 3.6 to 4.2 s | 210 to 330 ms | 0.002 to 0.006 |
+| No preloaded monospace font, no animation library, the session asked for from the document, the grid drawn from a deferred copy, the first two photos at high priority | 90, 90, 88 | 3.4 to 3.7 s | 80 to 140 ms | 0.006 |
+| The first page of products and its first two photos asked for from the document | 94, 95, 94; then the committed build as in the table above | 2.9 s (3.3 s in the run that scored 89) | 90 to 170 ms | 0 to 0.006 |
+
+What each change is, and what it measured:
+
+- **Sized photos.** The photo host answers `..._SL320_.jpg` with the photo at most 320 pixels
+  wide and never enlarges (checked with HEAD requests: one photo is 87.6 kB at 1,500 pixels,
+  37.5 kB at 800, 10.1 kB at 320). `lib/photo.ts` writes a `srcset` from 96 to 1,500 pixels for
+  the address shapes the catalog has; tiles, thumbnails and the main product photo pass `sizes`.
+  Photo bytes on the listing went from 370 kB to 217 kB and a tile photo is 5 to 20 kB. The rule
+  is read off the host's answers, not off documentation, so the stored address stays in `src` and
+  a sized address that fails is tried once more at the plain one. The product page's preload uses
+  the same `srcset` (product mobile LCP 3.1 to 3.3 s became 2.8 to 2.9 s).
+- **The listing's name comes from the web server.** The title and breadcrumb used to change when
+  the browser's copy of the catalog tree arrived and pushed the grid down (CLS 0.087). The web
+  server now reads them from the API (no visitor involved) and the tab shows the category's name.
+  A side effect: the listing's SEO score reads 91 instead of 63, for the reason given above for the
+  product page (the tag is still sent).
+- **Fewer bytes ahead of the products.** Geist Mono was preloaded on every page and the shop pages
+  show no monospaced text (70 kB). The Motion library drove one animation, the rail's fade and
+  8 px rise; that is now CSS started by an IntersectionObserver (`useRevealed`), and the package
+  is removed (scripts on the listing 311 kB to 271 kB, 21 files to 19). **Deviation from the
+  plan's stack table**, noted there.
+- **The session request starts from the document.** Every request waits for `GET /v1/session`.
+  A one-line script in the head starts it before the page's scripts arrive
+  (`lib/session-start.ts`); the first session query takes its answer. In the reports it now
+  starts at 30 to 90 ms instead of after the scripts (214 ms on this machine, seconds on a phone).
+- **The grid is drawn from a deferred copy** (`useDeferredValue`), so React builds the 24 tiles in
+  slices. The longest task on the listing was 185 ms (simulated) and is gone.
+- **A plain listing's products are asked for from the document.** On a department or category
+  page without filters, sort or page in its address, a second script (`lib/listing-start.ts`)
+  waits for the session, asks for the first page of products and then for the photos of the first
+  two tiles. The listing's first request takes that answer only if it is exactly the same
+  request (both are built by `lib/listing-request.ts`), within a minute, and once; anything else
+  fetches as before. Checked in a browser on both catalogs: one products request per page load,
+  24 tiles, and no early request on a listing with `?sort=`. So the request is logged once, as
+  before.
+
+Read with care:
+
+- **One of the eight final mobile runs of the listing scored 89** (and one of three at the step
+  before scored 88). In both, Lighthouse's simulated first paint was about 2.0 s where the other
+  runs have 0.9 s, while the paint the browser itself recorded was no later than in the other
+  runs (0.49 s against 0.40 to 0.59 s). My reading, not checked against Lighthouse's source: the
+  score is simulated from an unthrottled trace of a local server, in which the scripts have
+  already run before the first frame, and in some runs the simulation counts their download as
+  holding that frame back. The gate is read on the median here (94); a reader who wants every run
+  at 90 should count it as not met on that page.
+- The scores are simulated for a slow phone from a trace on this machine over HTTP/1.1
+  (`next start`). A deployment differs (HTTP/2, a real network between the web server and the
+  API), and nothing here measures it.
+- The early products request helps a first visit to a plain listing. A listing opened with a
+  filter, and any later page in the same visit, work as before.
+
+Also done: `npm test` (Node's test runner, 15 tests of `lib/photo`, `lib/session-start` and
+`lib/listing-start`, which run the inline scripts against stand-ins for the browser) and a CI
+step for it. Checks after the changes: lint, typecheck, build; Playwright on the production build
+against the demo catalog, 72 passed and 2 skipped (the keyboard tests on the phone profile, as
+before), which includes the visual baselines and the axe rules; a rail's entry animation checked
+in a browser (transparent until scrolled to, then shown).

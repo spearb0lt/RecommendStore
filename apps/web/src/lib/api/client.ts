@@ -49,6 +49,8 @@ import type {
   Wishlist,
   WishlistAdd,
 } from "./types";
+import { takeEarlyListing } from "../listing-start";
+import { SESSION_PATH, takeEarlySession } from "../session-start";
 
 export const API_BASE = "/api/v1";
 
@@ -171,7 +173,9 @@ type Signal = { signal?: AbortSignal };
 // session
 // ----------------------------------------------------------------------------------------------
 
-export const getSession = (o?: Signal) => request<Session>("/session", o);
+/** The first call takes the answer the document's inline script already asked for, if it has one. */
+export const getSession = async (o?: Signal) =>
+  (await takeEarlySession<Session>()) ?? request<Session>(SESSION_PATH, { ...o, base: "" });
 export const signUp = (body: SignUp) => request<Session>("/session/signup", { method: "POST", body });
 export const signIn = (body: SignIn) => request<Session>("/session/signin", { method: "POST", body });
 export const signOut = () => request<Session>("/session/signout", { method: "POST" });
@@ -203,7 +207,18 @@ function filterQuery(filters: ItemFilters): Query {
 export const getDepartments = (o?: Signal) => request<DepartmentOut[]>("/departments", o);
 export const getCategories = (dept?: string, o?: Signal) =>
   request<CategoryNode[]>("/categories", { query: { dept }, ...o });
-export const getItems = (filters: ItemFilters, o?: Signal) =>
+/** Path of the items endpoint as the browser calls it. */
+export const ITEMS_PATH = `${API_BASE}/items`;
+
+/** The query string of an items request, without the `?`. */
+export const itemsQuery = (filters: ItemFilters): string => buildQuery(filterQuery(filters)).slice(1);
+
+/**
+ * A page of products. The first call of a page load takes the answer the document's inline script
+ * already asked for, when that script asked for exactly this request (`lib/listing-start`).
+ */
+export const getItems = async (filters: ItemFilters, o?: Signal) =>
+  (await takeEarlyListing<ItemPage>(`${ITEMS_PATH}?${itemsQuery(filters)}`)) ??
   request<ItemPage>("/items", { query: filterQuery(filters), ...o });
 export const getItem = (id: number, o?: Signal) => request<ItemDetail>(`/items/${id}`, o);
 export const getItemReviews = (id: number, page: number, pageSize: number, o?: Signal) =>

@@ -2,7 +2,6 @@
 
 import { useEffect, useLayoutEffect, type ReactNode } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { MotionConfig } from "motion/react";
 import { ApiError } from "@/lib/api/client";
 import { useCompare } from "@/lib/store/compare";
 import { useRecent } from "@/lib/store/recent";
@@ -50,8 +49,6 @@ export function Providers({ children }: { children: ReactNode }) {
   }, []);
 
   return (
-    <QueryClientProvider client={getQueryClient()}>
-      <MotionConfig reducedMotion="user">{children}</MotionConfig>
-    </QueryClientProvider>
+    <QueryClientProvider client={getQueryClient()}>{children}</QueryClientProvider>
   );
 }

@@ -7,6 +7,7 @@ import type { ItemCard, ItemTrace } from "@/lib/api/types";
 import { formatMoney } from "@/lib/format";
 import { productHref, type RecContext } from "@/lib/rec";
 import { trackClick, useSeenTracking } from "@/lib/tracking";
+import { TILE_SIZES } from "@/lib/photo";
 import { cn } from "@/lib/utils";
 import { useAddToCart } from "@/components/cart/use-add-to-cart";
 import { WhyChip } from "@/components/rec/inspector";
@@ -31,6 +32,8 @@ export interface ProductTileProps {
   onNavigate?: () => void;
   /** Load the photo at once: for the tiles that are on screen when a listing opens. */
   eager?: boolean;
+  /** Fetch the photo ahead of the page's other requests: the first tiles of a listing. */
+  priority?: boolean;
   className?: string;
 }
 
@@ -48,6 +51,7 @@ export function ProductTile({
   confirmAdd = true,
   onNavigate,
   eager,
+  priority,
   className,
 }: ProductTileProps) {
   const ref = useRef<HTMLElement>(null);
@@ -70,6 +74,8 @@ export function ProductTile({
           src={item.image}
           alt=""
           eager={eager}
+          priority={priority}
+          sizes={TILE_SIZES}
           imgClassName="transition-transform duration-200 ease-out group-hover:scale-[1.03]"
         />
         {item.is_new ? (

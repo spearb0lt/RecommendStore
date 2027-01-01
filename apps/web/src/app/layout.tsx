@@ -1,6 +1,6 @@
 import { Suspense } from "react";
 import type { Metadata, Viewport } from "next";
-import { GeistMono } from "geist/font/mono";
+import localFont from "next/font/local";
 import { GeistSans } from "geist/font/sans";
 import { AddedToCartSheet } from "@/components/cart/added-sheet";
 import { CartDrawer } from "@/components/cart/cart-drawer";
@@ -9,8 +9,51 @@ import { ApiStatusBanner, CloseOverlaysOnNavigate, CompareTray, DemoCatalogNotic
 import { SiteFooter } from "@/components/layout/site-footer";
 import { SiteHeader } from "@/components/layout/site-header";
 import { Toaster } from "@/components/ui/toaster";
+import { ITEMS_PATH, itemsQuery } from "@/lib/api/client";
+import { listingRequest } from "@/lib/listing-request";
+import { listingStartScript, type QueryEntry } from "@/lib/listing-start";
+import { HOSTED_PHOTO, PHOTO_WIDTHS, PRIORITY_TILES, TILE_SIZES } from "@/lib/photo";
+import { SESSION_START_SCRIPT } from "@/lib/session-start";
 import { THEME_INIT_SCRIPT } from "@/lib/theme-script";
 import "./globals.css";
+
+/**
+ * Geist Mono, as the `geist` package defines it except that it is not preloaded: the shop pages
+ * have no monospaced text before the Lab is switched on, and a preloaded font is fetched ahead
+ * of the page's own content. It is fetched when something on the page uses it.
+ */
+const GeistMono = localFont({
+  src: "../../node_modules/geist/dist/fonts/geist-mono/GeistMono-Variable.woff2",
+  variable: "--font-geist-mono",
+  weight: "100 900",
+  preload: false,
+  adjustFontFallback: false,
+  fallback: [
+    "ui-monospace",
+    "SFMono-Regular",
+    "Roboto Mono",
+    "Menlo",
+    "Monaco",
+    "Liberation Mono",
+    "DejaVu Sans Mono",
+    "Courier New",
+    "monospace",
+  ],
+});
+
+/** The query of a listing opened without filters, as the API client writes it. */
+const queryOf = (scope: Parameters<typeof listingRequest>[0]): QueryEntry[] => [
+  ...new URLSearchParams(itemsQuery(listingRequest(scope))).entries(),
+];
+
+/** Asks for a plain listing's products and first photos before the page's scripts arrive. */
+const LISTING_START_SCRIPT = listingStartScript({
+  itemsPath: ITEMS_PATH,
+  categoryQuery: queryOf({ kind: "category", categoryId: 0 }),
+  deptQuery: queryOf({ kind: "dept", dept: "-" }),
+  photo: { pattern: HOSTED_PHOTO, widths: PHOTO_WIDTHS, sizes: TILE_SIZES },
+  photoCount: PRIORITY_TILES,
+});
 
 export const metadata: Metadata = {
   title: {
@@ -48,6 +91,10 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       <head>
         {/* Stamps the stored theme on <html> before first paint: no flash of the wrong theme. */}
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
+        {/* Starts the session request before the page's scripts arrive; see `lib/session-start`. */}
+        <script dangerouslySetInnerHTML={{ __html: SESSION_START_SCRIPT }} />
+        {/* On a listing, asks for its products as soon as the session has answered; see `lib/listing-start`. */}
+        <script dangerouslySetInnerHTML={{ __html: LISTING_START_SCRIPT }} />
         {/* Product photos come from another host; opening the connection early saves a round of
             handshakes before the first photo. Set only where the catalog has such a host. */}
         {IMAGE_ORIGIN ? <link rel="preconnect" href={IMAGE_ORIGIN} /> : null}

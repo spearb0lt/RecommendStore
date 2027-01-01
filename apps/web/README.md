@@ -20,6 +20,7 @@ npm run dev                    # http://localhost:3000
 | `npm run start` | Serve the production build. |
 | `npm run lint` | ESLint (`eslint-config-next`, core web vitals + TypeScript). |
 | `npm run typecheck` | `next typegen && tsc --noEmit`. `next typegen` writes the route types (`PageProps`, `LayoutProps`) that the pages use. |
+| `npm test` | Unit tests of the plain modules in `src/lib` (`*.test.mjs`), with Node's own test runner; Node 24 reads the TypeScript files directly. |
 | `npm run e2e` | Playwright tests in `e2e/` against the running site, at desktop and phone size, in the installed Chrome (no browser download). Needs the API on port 8000: the real catalog locally, or the made-up one (`reco serve demo`), which is what CI starts. `e2e/store.ts` holds the few values that differ between the two. Each test is a new anonymous visitor: it shops from search to a demo order and checks that no page scrolls sideways. |
 
 The browser never calls the API host directly. `next.config.ts` rewrites `/api/:path*` to
@@ -32,9 +33,11 @@ simply absent, and a banner says the API is not responding.
 ## Stack
 
 Next.js 16 (App Router, `cacheComponents`), React 19, TypeScript strict, Tailwind CSS v4, Radix
-primitives (the `radix-ui` package) wrapped in `src/components/ui`, Motion, TanStack Query v5,
+primitives (the `radix-ui` package) wrapped in `src/components/ui`, TanStack Query v5,
 Zustand, Geist and Geist Mono from the `geist` package (bundled, no font CDN), Recharts for the
-Lab charts, `lucide-react` icons. No analytics SDK, no UI kit.
+Lab charts, `lucide-react` icons. No analytics SDK, no UI kit, no animation library: the one
+entry animation (a rail fades and rises 8px when scrolled to) is CSS, started by `useRevealed`.
+Geist Mono is not preloaded; it is fetched when a page shows monospaced text.
 
 Because `cacheComponents` is on, each route is a small Server Component `page.tsx` (static
 metadata, a `<Suspense>` boundary) that renders a colocated client view. Client views that read
@@ -121,11 +124,39 @@ Next image optimiser is off) with `loading="lazy"`, `decoding="async"` and
 `referrerPolicy="no-referrer"`, inside a reserved square so nothing shifts. A dead link becomes a
 neutral placeholder.
 
+The image host serves any photo at a smaller size when the address asks for one, and never
+enlarges. `lib/photo.ts` writes those addresses: a tile, a thumbnail and the main product photo
+each pass `sizes` to `ProductImage`, which then offers the browser a `srcset` from 96 to 1500
+pixels, and the browser fetches the width that fits the screen (a tile photo is 5 to 20 KB instead
+of 40 to 90 KB). An address the rule does not recognise (the made-up catalog's inline pictures,
+another host) is used as it is, and a sized address that fails is tried once more at the plain one.
+
 The first four tiles of a grid load their photo at once (they are on screen when a listing
-opens); the rest are lazy. On a product page the web server asks the API for the product's title
-and main photo (`GET /v1/items/{id}/summary`, which takes no visitor) and puts a
-`<link rel="preload">` for the photo in the HTML, so the browser fetches it while the scripts load
-instead of after them. `NEXT_PUBLIC_IMAGE_ORIGIN`, when set, adds a preconnect to the photo host.
+opens) and the first two ask for it at high priority; the rest are lazy. On a product page the web
+server asks the API for the product's title and main photo (`GET /v1/items/{id}/summary`, which
+takes no visitor) and puts a `<link rel="preload">` with the same `srcset` in the HTML, so the
+browser fetches the photo while the scripts load instead of after them. Listing, search and product
+pages add a preconnect to the photo host, which the web server learns from a department's cover
+photo (`PhotoHostHint`); `NEXT_PUBLIC_IMAGE_ORIGIN`, when set, adds it to every page.
+
+## First requests
+
+Every request waits for `GET /v1/session`, which creates the visitor's cookie. A one-line script
+in the document head (`lib/session-start.ts`) starts that request before the page's scripts have
+arrived, and the first session query takes its answer; if it failed, the query fetches as usual.
+
+A second script (`lib/listing-start.ts`) does the same for a listing's products. On a department
+or category page opened without filters, sort or page in its address, it waits for the session,
+asks for the first page of products and then for the photos of the first two tiles, all while the
+page's scripts are still on their way. The listing's first request takes that answer instead of
+fetching, so the products are asked for once (one logged request, as before). The script and the
+listing build the request from the same function (`lib/listing-request.ts`), and the answer is
+handed over only to exactly that request; anything else (a filter, another page) fetches as usual.
+
+Listing and department pages get their name and breadcrumb from the web server (the catalog
+tree, no visitor), so the heading is in the first HTML and nothing moves when the products arrive.
+A listing draws its grid from a deferred copy of the answer (`useDeferredValue`), so React builds
+the 24 tiles in short slices and the page stays responsive meanwhile.
 
 ## Charts
 

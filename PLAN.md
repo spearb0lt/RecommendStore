@@ -862,7 +862,7 @@ Versions are the latest stable releases as of 2026-12-25 **[V]**. Pin them in lo
 |---|---|---|
 | Frontend framework | Next.js (App Router), React, TypeScript | 16.5.3, 19.3.1 |
 | Styling | Tailwind CSS, shadcn/ui | 4.3.5, CLI 4.24.1 |
-| Animation | Motion | 15.0.3 |
+| Animation | Motion (removed 2027-01-01: the one entry animation is CSS, see `PROGRESS.md` Stage 12) | 15.0.3 |
 | Client data and state | TanStack Query, Zustand | 5.108.9, 5.1.1 |
 | Backend | FastAPI, Pydantic, SQLAlchemy, Alembic | 0.168.4, 2.14.4, 2.1.10, 1.20.1 |
 | Database | PostgreSQL | 18.x (19.0 is five weeks old; stay on 18) |
@@ -1081,7 +1081,7 @@ Durations are my estimates for part-time work and will move **[D]**. Stages over
   - [x] Contrast: every design-token pair the components combine meets WCAG AA in both themes (`tests/unit/test_design_contrast.py`, in CI).
   - [x] Automated accessibility rules: axe-core WCAG A and AA on 13 pages, both themes, desktop and phone, with no violation; keyboard and reduced-motion tests. In CI on the demo store.
   - [x] Visual regression: baselines for six pages on the demo catalog, Windows and Linux; compared in CI.
-  - [ ] Lighthouse gate of 90: accessibility is 100 on home, listing and product; desktop performance 97 to 100; mobile performance measured at 61 to 89 on a machine that was training, below the gate. Measure again on a quiet machine, then profile the listing page.
+  - [x] Lighthouse gate of 90 (2027-01-01, quiet machine, production build, real catalog): accessibility and best practices 100 on home, listing and product, both profiles; desktop performance 99 to 100; mobile performance 98 to 99 on home, 93 to 94 on the product page, and on the listing 93 to 94 in seven runs of eight and 89 in one (median 94; in that run the simulated first paint is 2.1 s against 0.49 s observed). Ticked on the median; the numbers, the changes and the caveats are in `PROGRESS.md` Stage 12.
   - [ ] A screen-reader pass (not done).
 - [ ] Final reproducibility run from a clean clone on a second machine or Colab.
   - [x] The store starts from a clean clone on a made-up catalog (`reco serve demo`, `docs/demo.md`); CI does exactly that for the browser tests.

@@ -147,6 +147,10 @@ jobs:
         if: steps.has.outputs.web == 'true'
         working-directory: apps/web
         run: npm run typecheck
+      - name: Unit tests
+        if: steps.has.outputs.web == 'true'
+        working-directory: apps/web
+        run: npm test
       - name: Build
         if: steps.has.outputs.web == 'true'
         working-directory: apps/web

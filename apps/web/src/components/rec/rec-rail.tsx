@@ -1,9 +1,9 @@
 "use client";
 
 import { useId } from "react";
-import { motion } from "motion/react";
 import { useLabState, useRecommendations } from "@/lib/api/hooks";
 import type { RecParams, RecResponse } from "@/lib/api/types";
+import { useRevealed } from "@/lib/use-revealed";
 import { titleCase, cn } from "@/lib/utils";
 import { BundleCard } from "@/components/product/bundle-card";
 import { ProductTile, ProductTileSkeleton } from "@/components/product/product-tile";
@@ -36,6 +36,7 @@ export function RecRail({ rec, size = "default", headingLevel = "h2", confirmAdd
   const headingId = useId();
   const lab = useLabState();
   const { ref, edges, scrollByPage } = useScroller(rec?.request_id);
+  const [sectionRef, revealed] = useRevealed<HTMLElement>();
 
   if (!rec) return null;
   const showBundles = rec.bundles.length > 0;
@@ -46,14 +47,13 @@ export function RecRail({ rec, size = "default", headingLevel = "h2", confirmAdd
   const scrollerSize: ScrollerSize = showBundles ? "wide" : compact ? "compact" : "default";
 
   return (
-    <motion.section
+    <section
+      ref={sectionRef}
       aria-labelledby={headingId}
       // What is in a rail is sampled on every request; the screenshot tests mask rails by this.
       data-rec-surface={rec.surface}
-      initial={{ opacity: 0, y: 8 }}
-      whileInView={{ opacity: 1, y: 0 }}
-      viewport={{ once: true, margin: "0px 0px -40px 0px" }}
-      transition={{ duration: 0.22, ease: "easeOut" }}
+      // Fades and rises 8px the first time it comes into view (`globals.css`).
+      data-reveal={revealed ? "shown" : "waiting"}
       className={cn("min-w-0", className)}
     >
       <div className={cn("flex items-end justify-between gap-4", compact ? "mb-3" : "mb-5 md:mb-7")}>
@@ -99,7 +99,7 @@ export function RecRail({ rec, size = "default", headingLevel = "h2", confirmAdd
               />
             ))}
       </ScrollerList>
-    </motion.section>
+    </section>
   );
 }
 

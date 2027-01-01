@@ -12,6 +12,7 @@ import { readRecContext, type RecContext } from "@/lib/rec";
 import { useRecent } from "@/lib/store/recent";
 import { useDwellTracking } from "@/lib/tracking";
 import { useDocumentTitle } from "@/lib/use-document-title";
+import { MAIN_PHOTO_SIZES, THUMB_SIZES } from "@/lib/photo";
 import { cn, parseId } from "@/lib/utils";
 import { useAddToCart } from "@/components/cart/use-add-to-cart";
 import { CompareButton, toCard } from "@/components/product/compare-button";
@@ -34,7 +35,7 @@ function Gallery({ item }: { item: ItemDetail }) {
   return (
     <div className="flex flex-col gap-3 md:gap-4">
       <div className="rounded-tile bg-surface p-5 sm:p-10">
-        <ProductImage src={current.hires || current.large} alt={item.title} priority />
+        <ProductImage src={current.hires || current.large} alt={item.title} priority sizes={MAIN_PHOTO_SIZES} />
       </div>
       {images.length > 1 ? (
         <ul aria-label="Product photos" className="no-scrollbar relative flex gap-2 overflow-x-auto p-0.5 md:gap-3">
@@ -50,7 +51,7 @@ function Gallery({ item }: { item: ItemDetail }) {
                   index === selected ? "ring-2 ring-ink" : "ring-1 ring-transparent hover:ring-field/60",
                 )}
               >
-                <ProductImage src={image.large || image.hires} alt="" className="rounded-xl" />
+                <ProductImage src={image.large || image.hires} alt="" className="rounded-xl" sizes={THUMB_SIZES} />
               </button>
             </li>
           ))}

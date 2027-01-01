@@ -4,6 +4,7 @@ import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { useDepartments, useHome } from "@/lib/api/hooks";
 import { pluralize } from "@/lib/format";
+import { TILE_SIZES } from "@/lib/photo";
 import { useRecent } from "@/lib/store/recent";
 import { ItemRail } from "@/components/product/item-rail";
 import { ProductImage } from "@/components/product/product-image";
@@ -55,6 +56,7 @@ export function DepartmentTiles() {
                 <ProductImage
                   src={department.image}
                   alt=""
+                  sizes={TILE_SIZES}
                   imgClassName="transition-transform duration-200 ease-out group-hover:scale-[1.03]"
                 />
               ) : (

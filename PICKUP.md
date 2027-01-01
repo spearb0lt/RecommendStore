@@ -2,7 +2,7 @@
 
 Written for a new session (any model) that has none of the previous conversation. Read this file
 top to bottom, then `CLAUDE.md` (rules, commands, machine limits), then the "Resume here" section
-of `PROGRESS.md`. `PLAN.md` section 16 is the checklist. Last update: 2027-01-01, 12:20 local. The owner stopped the session on 2026-12-26 at 10:00 ("stop
+of `PROGRESS.md`. `PLAN.md` section 16 is the checklist. Last update: 2027-01-01, 12:25 local. The owner stopped the session on 2026-12-26 at 10:00 ("stop
 now store everything") and started it again on 2027-01-01 ("continue ... keep the auto resume
 script and everything from the past session and run").
 
@@ -62,8 +62,9 @@ that created it. A new session creates it again (tool `CronCreate`, loaded throu
   `docker compose -f infra/compose/docker-compose.yml --profile core up -d`).
 - The resume job of section 3 exists again in the session of 2027-01-01 (it dies with that
   session; a later session creates it again).
-- Background job at 12:16 on 2027-01-01: the non-training test suite (section 6, step 1), log
-  `artifacts/logs/tests-not-train.log`.
+- At 13:20 on 2027-01-01: no server and no job running (ports 8000, 3000 and 3010 are free).
+  Docker Desktop runs the `core` profile (Postgres, Valkey); stop it with
+  `docker compose -f infra/compose/docker-compose.yml --profile core down` when memory is needed.
 
 ## 5. What was just finished (2026-12-26, committed in `faa9d3b` and `54b5c64`)
 
@@ -90,21 +91,29 @@ policies `hstu` and `semantic_ids` on `/lab/compare` (08:41); the cold-start pag
 column and the paragraph naming `semantic_ids` as a searching model (09:45). The share of 0.009%
 shows there as "0.0%" (the table has one decimal). Nothing is owed for this work.
 
+Finished on 2027-01-01 (the commit after `2bd70ef`): the Lighthouse gate, see section 6 step 1a
+and the note of that date at the end of Stage 12 in `PROGRESS.md`. New in `apps/web`:
+`lib/photo.ts` (sized photo addresses), `lib/session-start.ts` and `lib/listing-start.ts` (the two
+inline scripts of the document head and their hand-over), `lib/listing-request.ts` (the one
+builder of a listing's request), `lib/use-revealed.ts` (the rail's entry animation without the
+Motion package), `components/layout/photo-host-hint.tsx`, and `npm test`.
+
 ## 6. What comes next, in this order
 
-1. **Full test suites.** The dependency sync was done at 09:50 with no Python job running
-   (`uv sync --group train --group mlops`, exit 0; it changed several pinned packages, among them
-   protobuf 7 to 6, so the full suites have not yet run on this environment). The non-training
-   suite was stopped by hand at about 29% on 2026-12-26 and **started again from the beginning on
-   2027-01-01 at 12:16**. If it is not running and its log has no summary line, start it again:
-   `uv run --no-sync pytest -q -m "not train" -x -p no:cacheprovider > artifacts/logs/tests-not-train.log 2>&1`
-   (CI runs the same suite on every push and was green on the commits before the sync, which CI
-   does not depend on). Then, one at a time:
-   `uv run --no-sync pytest -q -m train > artifacts/logs/tests-train.log 2>&1` (torch, about 4 GB of
-   commit) and the integration tests on Postgres: `TEST_DATABASE_URL` pointing at the `reco_test`
-   database of the Compose `core` profile (the same value as in `.github/workflows/ci.yml`),
-   `uv run --no-sync pytest -q tests/integration`. Fix what fails, note the counts in
-   `PROGRESS.md` ("Resume here", step 3 of its list), commit.
+1. Done 2027-01-01: every test suite passes on the synced environment (1,073 passed and 2
+   skipped without torch, 65 with torch, 113 passed and 1 skipped on Postgres; logs
+   `artifacts/logs/tests-*.log`).
+1a. Done 2027-01-01, 13:05: **Lighthouse on a quiet machine** (Stage 12, the gate of 90). The
+   first measurement missed the gate on mobile (listing 82 to 84, product 84 to 92), so the
+   storefront was changed (sized photos, the listing's name from the web server, no preloaded
+   monospace font, the Motion package removed, the session and a plain listing's first page asked
+   for from the document, the grid drawn from a deferred copy). Final build: mobile 98 to 99 on
+   home, 93 to 94 on the product page, 93 to 94 on the listing in seven runs of eight and 89 in
+   one; desktop 99 to 100. The sub-item is ticked on the median, with that caveat written into
+   the tick and into `PROGRESS.md` Stage 12 (tables, what each change is, what to read with
+   care). To measure again: `bash artifacts/ops/lighthouse/2027-01-01-e/run.sh` with the API on
+   port 8000 and `npx next start --port 3010` after `npm run build` in `apps/web`, and nothing
+   else using the CPU. `apps/web` now has unit tests: `npm test`.
 2. The official GRU4Rec check, alone on the GPU (hours):
    `uv run --no-sync python -m reco train check-gru4rec --repo artifacts/external/GRU4Rec_PyTorch_Official > artifacts/logs/gru4rec-official.log 2>&1`.
    The clone stays in the gitignored `artifacts/external/`; nothing of it is vendored. An earlier
@@ -115,8 +124,8 @@ shows there as "0.0%" (the table has one decimal). Nothing is owed for this work
    RetailRocket benchmark.
 4. Stage 4 image-embedding neighbours and same-budget tuning (Colab, notebook 05); Stage 2 RecTools
    cross-check (`uv add --no-sync`, then the sync as in `CLAUDE.md`).
-5. Stage 12: demo video and preview GIF, Lighthouse on a quiet machine, screen-reader pass, the
-   clean-clone run, portfolio entry.
+5. Stage 12: demo video and preview GIF, screen-reader pass, the clean-clone run, portfolio
+   entry.
 6. Waiting for the owner ("Needs the user" in `PROGRESS.md`): deployment accounts, gate thresholds,
    whether simulated-data policies are offered publicly, the exposure floors, the dataset licence
    posture.

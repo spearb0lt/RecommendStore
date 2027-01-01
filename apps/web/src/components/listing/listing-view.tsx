@@ -1,12 +1,13 @@
 "use client";
 
-import { use } from "react";
+import { useDeferredValue, useMemo } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { ChevronRight, SearchX } from "lucide-react";
 import { useCategories, useDepartments, useItems, useSearch } from "@/lib/api/hooks";
-import { SORT_KEYS, type CategoryNode, type ItemFilters, type SortKey } from "@/lib/api/types";
+import { SORT_KEYS, type CategoryNode, type ItemCard, type SortKey } from "@/lib/api/types";
 import { formatInt } from "@/lib/format";
+import { DEFAULT_SORT, listingRequest, type ListingScope } from "@/lib/listing-request";
 import { useDocumentTitle } from "@/lib/use-document-title";
 import { cn, parseId, parseNumber, titleCase } from "@/lib/utils";
 import { ProductGrid, ProductGridSkeleton } from "@/components/product/product-grid";
@@ -17,12 +18,17 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { FilterBar, type FilterChange, type ListingFilters } from "./filter-bar";
 import { Pagination } from "./pagination";
 
-const PAGE_SIZE = 24; // divides evenly into 2, 3 and 4 columns
+/**
+ * What the web server already knows about a listing when it sends the page: its name and, for a
+ * category, the names on the way to it. Used until the browser's own copy of the catalog tree has
+ * arrived, so the heading is the same before and after.
+ */
+export interface KnownListing {
+  title: string;
+  trail?: Array<{ id: number; name: string }>;
+}
 
-export type ListingScope =
-  | { kind: "dept"; dept: string }
-  | { kind: "category"; categoryId: number }
-  | { kind: "search" };
+export type { ListingScope };
 
 const SORT_LABELS: Record<SortKey, string> = {
   recommended: "Recommended",
@@ -76,14 +82,14 @@ function Breadcrumb({ items }: { items: Array<{ label: string; href?: string }> 
  * URL (so a listing can be linked and the back button undoes a filter) and are sent to the API
  * unchanged; the grid shows exactly what the API returns.
  */
-export function ListingView({ scope }: { scope: ListingScope }) {
+export function ListingView({ scope, known }: { scope: ListingScope; known?: KnownListing | null }) {
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
 
   const q = scope.kind === "search" ? (searchParams.get("q") ?? "").trim() : "";
   const sortParam = searchParams.get("sort");
-  const sort: SortKey = isSortKey(sortParam) ? sortParam : "recommended";
+  const sort: SortKey = isSortKey(sortParam) ? sortParam : DEFAULT_SORT;
   const page = parseId(searchParams.get("page")) ?? 1;
   const filters: ListingFilters = {
     brands: searchParams.getAll("brand").filter(Boolean),
@@ -94,24 +100,22 @@ export function ListingView({ scope }: { scope: ListingScope }) {
     dept: scope.kind === "search" ? searchParams.get("dept") || undefined : undefined,
   };
 
-  const request: ItemFilters = {
-    dept: scope.kind === "dept" ? scope.dept : filters.dept,
-    category_id: filters.categoryId ?? (scope.kind === "category" ? scope.categoryId : undefined),
-    brand: filters.brands.length > 0 ? filters.brands : undefined,
-    min_price: filters.minPrice,
-    max_price: filters.maxPrice,
-    min_rating: filters.minRating,
-    sort,
-    page,
-    page_size: PAGE_SIZE,
-    facets: true,
-  };
+  const request = listingRequest(scope, filters, sort, page);
 
   const isSearch = scope.kind === "search";
   const itemsQuery = useItems(request, !isSearch);
   const searchQuery = useSearch({ q, ...request }, isSearch);
   const query = isSearch ? searchQuery : itemsQuery;
   const data = query.data;
+  // The grid is drawn from a deferred copy: React then builds the tiles in short slices between
+  // other work, where an answer drawn at once holds the page for the whole grid.
+  const gridData = useDeferredValue(data);
+  const recFor = useMemo(() => {
+    const requestId = gridData?.request_id;
+    if (!gridData || !requestId) return undefined;
+    const first = (gridData.page - 1) * gridData.page_size;
+    return (_item: ItemCard, index: number) => ({ requestId, position: first + index });
+  }, [gridData]);
 
   const departments = useDepartments();
   const categories = useCategories(undefined, scope.kind === "category");
@@ -120,10 +124,10 @@ export function ListingView({ scope }: { scope: ListingScope }) {
   let title = "Products";
   let crumbs: Array<{ label: string; href?: string }> = [{ label: "Home", href: "/" }];
   if (scope.kind === "dept") {
-    title = departments.data?.find((entry) => entry.slug === scope.dept)?.name ?? titleCase(scope.dept);
+    title = departments.data?.find((entry) => entry.slug === scope.dept)?.name ?? known?.title ?? titleCase(scope.dept);
     crumbs = [...crumbs, { label: title }];
   } else if (scope.kind === "category") {
-    const path = categories.data ? findCategoryPath(categories.data, scope.categoryId) : null;
+    const path = categories.data ? findCategoryPath(categories.data, scope.categoryId) : (known?.trail ?? null);
     if (path) {
       title = path[path.length - 1].name;
       crumbs = [
@@ -133,7 +137,7 @@ export function ListingView({ scope }: { scope: ListingScope }) {
         ),
       ];
     } else {
-      title = data?.items[0]?.category_path.at(-1) ?? "Category";
+      title = known?.title ?? data?.items[0]?.category_path.at(-1) ?? "Category";
       crumbs = [...crumbs, { label: title }];
     }
   } else {
@@ -204,7 +208,6 @@ export function ListingView({ scope }: { scope: ListingScope }) {
 
   const needsQuery = isSearch && q.length === 0;
   const totalPages = data ? Math.max(1, Math.ceil(data.total / Math.max(1, data.page_size))) : 1;
-  const firstPosition = data ? (data.page - 1) * data.page_size : 0;
 
   return (
     <div>
@@ -304,16 +307,11 @@ export function ListingView({ scope }: { scope: ListingScope }) {
             >
               {/* The tiles are level-3 headings; this gives them a level-2 parent under the page title. */}
               <h2 className="sr-only">Products</h2>
-              <ProductGrid
-                items={data.items}
-                label={title}
-                showCompare
-                recFor={
-                  data.request_id
-                    ? (_item, index) => ({ requestId: data.request_id as string, position: firstPosition + index })
-                    : undefined
-                }
-              />
+              {gridData ? (
+                <ProductGrid items={gridData.items} label={title} showCompare recFor={recFor} />
+              ) : (
+                <ProductGridSkeleton count={12} />
+              )}
             </div>
             <Pagination page={data.page} totalPages={totalPages} onPageChange={onPageChange} className="mt-12" />
           </>
@@ -339,13 +337,17 @@ export function ListingFallback() {
   );
 }
 
-export function DepartmentListing({ params }: { params: Promise<{ dept: string }> }) {
-  const { dept } = use(params);
-  return <ListingView scope={{ kind: "dept", dept }} />;
+export function DepartmentListing({ dept, name }: { dept: string; name?: string | null }) {
+  return <ListingView scope={{ kind: "dept", dept }} known={name ? { title: name } : null} />;
 }
 
-export function CategoryListing({ params }: { params: Promise<{ categoryId: string }> }) {
-  const { categoryId } = use(params);
+export function CategoryListing({
+  categoryId,
+  trail,
+}: {
+  categoryId: string;
+  trail?: Array<{ id: number; name: string }> | null;
+}) {
   const id = parseId(categoryId);
   if (id === null) {
     return (
@@ -364,7 +366,8 @@ export function CategoryListing({ params }: { params: Promise<{ categoryId: stri
       </div>
     );
   }
-  return <ListingView scope={{ kind: "category", categoryId: id }} />;
+  const last = trail?.at(-1);
+  return <ListingView scope={{ kind: "category", categoryId: id }} known={last ? { title: last.name, trail: trail ?? undefined } : null} />;
 }
 
 export function SearchListing() {

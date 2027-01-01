@@ -4,6 +4,7 @@ import { useId, useState, type FormEvent, type ReactNode } from "react";
 import { ChevronDown } from "lucide-react";
 import type { Facets, FacetValue, SortKey } from "@/lib/api/types";
 import { formatInt, formatMoney } from "@/lib/format";
+import type { ListingFilters } from "@/lib/listing-request";
 import { cn, parseNumber } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/controls";
@@ -12,16 +13,7 @@ import { Popover, PopoverClose, PopoverContent, PopoverTrigger } from "@/compone
 import { Select, type SelectOption } from "@/components/ui/select";
 
 /** The filters a listing URL can carry. */
-export interface ListingFilters {
-  brands: string[];
-  minPrice?: number;
-  maxPrice?: number;
-  minRating?: number;
-  /** Sub-category chosen with the chip (query param `category_id`). */
-  categoryId?: number;
-  /** Department chosen with the chip; only offered on search. */
-  dept?: string;
-}
+export type { ListingFilters };
 
 export type FilterChange = Partial<Record<keyof ListingFilters, ListingFilters[keyof ListingFilters] | null>>;
 

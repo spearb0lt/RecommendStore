@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
 import { getItemSummary } from "@/lib/api/server";
+import { MAIN_PHOTO_SIZES, photoSrcSet } from "@/lib/photo";
 import { parseId } from "@/lib/utils";
 import { ProductFallback, ProductView } from "./product-view";
 
@@ -25,8 +26,18 @@ async function PreloadMainPhoto({ params }: { params: PageProps<"/p/[id]">["para
   // A real element, not `preload()` from react-dom: called from a server component that resolves
   // after the page shell, that function reaches the browser as a hint inside the React stream and
   // acts only once the scripts run. A <link> in the HTML is seen by the browser's preload scanner.
+  // The same choice of sizes as the <img> makes, or the browser would fetch the photo twice.
+  const srcSet = photoSrcSet(summary.image);
   return (
-    <link rel="preload" as="image" href={summary.image} fetchPriority="high" referrerPolicy="no-referrer" />
+    <link
+      rel="preload"
+      as="image"
+      href={summary.image}
+      imageSrcSet={srcSet}
+      imageSizes={srcSet ? MAIN_PHOTO_SIZES : undefined}
+      fetchPriority="high"
+      referrerPolicy="no-referrer"
+    />
   );
 }
 

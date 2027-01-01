@@ -330,6 +330,14 @@
   }
 }
 
+/* A section that enters when it is scrolled to (`useRevealed`): transparent until then. */
+[data-reveal="waiting"] {
+  opacity: 0;
+}
+[data-reveal="shown"] {
+  animation: var(--animate-rise-in);
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
