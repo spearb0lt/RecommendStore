@@ -2,7 +2,7 @@
 
 Written for a new session (any model) that has none of the previous conversation. Read this file
 top to bottom, then `CLAUDE.md` (rules, commands, machine limits), then the "Resume here" section
-of `PROGRESS.md`. `PLAN.md` section 16 is the checklist. Last update: 2027-01-01, 18:05 local. The owner stopped the session on 2026-12-26 at 10:00 ("stop
+of `PROGRESS.md`. `PLAN.md` section 16 is the checklist. Last update: 2027-01-01, 18:50 local. The owner stopped the session on 2026-12-26 at 10:00 ("stop
 now store everything") and started it again on 2027-01-01 ("continue ... keep the auto resume
 script and everything from the past session and run").
 
@@ -95,47 +95,65 @@ that created it. A new session creates it again (tool `CronCreate`, loaded throu
   `artifacts/rl/retailrocket.reduced.json`. When it ends: `uv run --no-sync python -m reco rl report`,
   then `docs/rl.md` ("R2 benchmark"), `PROGRESS.md` Stage 7, `docs/report.md` ("Not built or not
   run"), and the `PLAN.md` sub-item "The full run (all sequences, several seeds ...)".
-- **Running since 14:15 on 2027-01-01, on the CPU and the network: the review text of all eight
-  departments** (Stage 1's open item): `uv run --no-sync python -m reco data reviews`, log
-  `artifacts/logs/reviews.log` (one line per finished department, then `EXIT <code>`). Seven of
-  eight departments were done at 17:46; `home` was streaming. It can be restarted with the same
-  command (finished departments are kept in `data/interim/reviews/`). When it ends with `EXIT 0`:
-  `data/processed/reviews.manifest.json` must say `"complete": true`; then
-  `uv run --no-sync python -m reco serve load-reviews` (Postgres of the `core` profile), look at a
-  product page of a department other than games, run `uv run --no-sync python -m reco data audit`
-  (it writes `docs/data-card.md` and the Lab document, and now also takes the shuffle study from
-  `artifacts/eval/seqshuffle.json`; look at the new section on the Lab data-card page in a
-  browser, its chart has negative bars that have not been seen yet), then "Needs the user" item
-  12 in `PROGRESS.md`, the Stage 1 note and the `PLAN.md` Stage 1 line about review text.
-- **Colab, since 17:43 on 2027-01-01** (the owner connected the Chrome extension and said "run
-  whatver you want in notebook, keep session awake"). One Colab tab is open in the extension's tab
-  group (never close it): notebook 01 from the public repository, runtime T4 GPU with high RAM.
-  - Notebook 01 ran to the end in 6 minutes and printed "matches the reference build: True"
-    (ticked, note under Stage 1). Two edits were made in Colab only: `SAVE_TO_DRIVE = False` and
-    the zip download replaced by a print. Nothing was mounted or downloaded: **mounting Drive and
-    downloading a file both need the owner's yes**, and neither has been given.
-  - In the same VM, since 18:01: the clean-clone run (`PLAN.md` Stage 12, "The full pipeline ...
-    from a clean clone"). An added cell cloned the repository to `/content/rs` and runs
-    `bash scripts/clean_clone_run.sh` in the background with its log in `/content/cc.log`
-    (stages install, data, classical, neural, summary). That cell stays "executing" until the
-    script ends, so other cells queue behind it; read the log in Colab's Terminal panel (bottom
-    left, "Terminal"; click the prompt line first or the typing lands in a notebook cell):
-    `tail -n 12 /content/cc.log | cut -c1-100`. The first start installed the CUDA build of torch
-    into Colab's system Python instead of the clone's `.venv`; it was put right by hand in the
-    terminal at 18:04 (`2.14.1+cu126 True`) before the neural stage, and the script is fixed
-    (`be9daeb`). When the summary is printed, compare each model's test NDCG@10 and recall@10
-    with `artifacts/eval/test/<model>.json` here (the classical ones should agree to many digits,
-    the neural ones within their intervals) and the dataset version with `41a308703b3f`, write a
-    note under Stage 12 and tick the sub-item if they agree.
-  - Then, in the same VM: `cd /content/rs && nohup bash scripts/clean_clone_run.sh rl > /content/rl.log 2>&1 &`
-    from the terminal (SIMULATED DATA: the preset studies at the whole catalog and the preset
-    models for serving, hours on the T4). Its result files can only come back through Drive or a
-    download, which is the owner's decision (`PROGRESS.md`, "Needs the user"); the headline
-    numbers can be read from the log.
-  - Colab's Resources panel at 18:01: 199.39 compute units available, about 2.17 units an hour
-    for this runtime. Keep the session alive by acting in the page at least every 20 minutes (the
-    resume job's interval); release the runtime (Runtime > Disconnect and delete runtime is the
-    owner's to click, or let it idle out) when nothing is left to run.
+- **Finished 18:23 on 2027-01-01: the review text of all eight departments** (`EXIT 0`; 921,359
+  reviews for 48,000 items, `reviews.manifest.json` says `"complete": true`), loaded into Postgres
+  at 18:31 (`reco serve load-reviews`: 921,359 loaded, none skipped), and `reco data audit` ran at
+  18:34 (`docs/data-card.md` and the Lab document now hold the shuffle test of the trained models;
+  committed in `e6890d8`). **Still to do for it:** look at a product page of a department other
+  than games and at the new section of the Lab data-card page in a browser (its chart has negative
+  bars that have not been seen yet); then "Needs the user" item 12 in `PROGRESS.md`, a Stage 1
+  note, the `PLAN.md` Stage 1 line about review text and "Review text beyond one department" in
+  `docs/report.md`.
+- **Running since 18:25 on the CPU: the laptop-scale preset studies again** (the trainer fault
+  above): log `artifacts/logs/rl-rerun.log` (presets in nine variants, then ratio, modes and
+  `reco rl report`; one line per finished cell, about 5 to 6 minutes each, 27 cells for the
+  presets; `STEP_EXIT <code>` after each step and `EXIT 0` at the end). If it stopped, start the
+  same commands again (they are listed above; finished cells are read back).
+- **Colab** (the owner, 2027-01-01: "run whatver you want in notebook, keep session awake", "run
+  as many as you want", "close a session when req and start a new one when the time is perffect";
+  results come back through **Google Drive**, which the owner allowed and clicks themselves, and
+  "if i dont click drive allow in 10 minutes you should download it instead"). Three Colab tabs
+  are open in the extension's tab group; never close any of them.
+  - **The account runs one GPU session at a time** (a second GPU notebook answers "Too many
+    sessions"; a CPU session next to it was accepted). So everything on the GPU shares one VM.
+  - **Tab 1, notebook 01, T4 with high RAM, the one GPU VM** (started 17:43). Its notebook ran to
+    the end in 6 minutes ("matches the reference build: True", ticked). Since 18:01 an added cell
+    runs the clean-clone pipeline (`/content/rs`, `bash scripts/clean_clone_run.sh`, log
+    `/content/cc.log`); that cell stays "executing" until the script ends, so **the kernel is
+    busy and Drive cannot be mounted in this VM until then**. Read logs in the Terminal panel
+    (button bottom left; click inside the terminal before typing, and do not click the x next to
+    the word Terminal): `tail -n 12 /content/cc.log | cut -c1-100`. At 18:39 the classical stage
+    was done and agreed with the laptop to the printed digits (popular 0.0040 / 0.0059, item-kNN
+    0.0065 / 0.0104, RP3beta 0.0081 / 0.0130, EASE 0.0075 / 0.0119, ALS 0.0062 / 0.0102 for test
+    NDCG@10 / recall@10) and SASRec was training at about 88 s an epoch (261 s on the laptop).
+    When the summary is printed, compare every model with `artifacts/eval/test/<model>.json`
+    here and the dataset version with `41a308703b3f`, write a note under Stage 12 and tick
+    "The full pipeline ... from a clean clone".
+  - **In the same VM since 18:49 (13:19 UTC): the full-catalog RL studies** (SIMULATED DATA),
+    started from the terminal: `cd /content/rs && nohup bash scripts/clean_clone_run.sh rl >
+    /content/rl.log 2>&1 &` (world, presets in nine variants, ratio, modes, preset models for
+    serving, report; hours). Its files are in `/content/rs/artifacts/{rl,lab,models,sim}`.
+  - **Next in that VM, as soon as the clean-clone cell has ended:** add a cell
+    `from google.colab import drive; drive.mount('/content/drive')`, tell the owner that the
+    permission window is waiting (10 minutes, then zip download), then copy results to
+    `MyDrive/RecommendStore/colab/` from the terminal and repeat the copy whenever a job ends.
+    Then same-budget tuning in the terminal, one command per model group so that a failure costs
+    one group: `cd /content/rs && nohup uv run --no-sync python -m reco train run --models
+    sasrec,gru4rec,hstu --trials 10 --max-minutes 90 > /content/tune1.log 2>&1 &`, then
+    `sasrec_gbce,sasrec_sampled,twotower,bpr`, then `multvae,lightgcn` (`PLAN.md` Stage 4,
+    "Same-budget tuning for every model"; classical models had 10 trials).
+  - Tab 2 (a second notebook 01, CPU): ran with the Drive mount at 18:32 to 18:42, saved the
+    dataset to `MyDrive/RecommendStore/processed/` (7 files, "matches the reference build: True")
+    and the fitted world to `MyDrive/RecommendStore/artifacts/sim/world_41a308703b3f_seed0.npz`;
+    its runtime was deleted at 18:48 to free a session. Nothing is owed there.
+  - Tab 3 (notebook 05 at commit `e6890d8`, edited in Colab to `TRIALS = 10` and
+    `MODELS = ["sasrec", "gru4rec", "hstu"]`): not started, "Too many sessions". It can start
+    only when tab 1's VM is gone; the terminal route above replaces it until then. Notebooks 05
+    and 06 now keep results on Drive as they go (`keep()` after each model; RL results written
+    to Drive directly).
+  - Drive for desktop is not installed on this laptop: files on Drive reach it only by a browser
+    download (ask the owner first) or if the owner installs it.
+  - Colab's Resources panel at 18:39: 198.12 compute units, about 2.25 an hour.
 - Finished 2027-01-01, 16:05 (commit `91bd74f`; note "What counting the rails found, and a rule
   for promotions" under Stage 4 in `PROGRESS.md`; `docs/mlops.md` section 1): a promotion now
   also compares how often the challenger policy and the champion fill the surface
