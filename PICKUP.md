@@ -194,6 +194,14 @@ that created it. A new session creates it again (tool `CronCreate`, loaded throu
     running the mount cell again and having them click is still the better route
     (`/content/sync.sh` then copies everything to `MyDrive/RecommendStore/colab/` every five
     minutes; do not run it before the mount, it would create the folder locally).
+  - **The executed notebooks are saved** (the owner asked on 2027-01-02): File > Download >
+    Download .ipynb in each tab that ran cells, then a copy from Downloads into
+    `artifacts/colab/notebooks/` (not in git). There at 02:07 on 2027-01-02: notebook 01 from this
+    GPU VM (12 code cells, 9 with output) and notebook 01 from the CPU run with the Drive mount
+    (9 code cells, 6 with output; "matches the reference build: True"). Notebook 05 in the third
+    tab was never run and has no output. **Everything else in Colab ran from the Terminal panel
+    and is not in any notebook:** its record is the logs (`/content/*.log`) and the result files,
+    which come back in the zip. Download a tab's notebook again when its cells have new output.
   - **A keep-alive cell runs since 22:47** (`!... while [ ! -f /content/stop ]; do sleep 60; done`):
     a running cell keeps the session from idling out while the jobs run from the terminal. Still
     act in the page every 10 to 20 minutes (a status command in the terminal is enough).
