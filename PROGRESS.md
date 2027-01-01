@@ -22,8 +22,10 @@ The technical report (`docs/report.md`) has both models and is ticked. No job is
 The owner stopped the session on 2026-12-26 at about 10:00 and started it again on 2027-01-01 at
 12:14. Since then: all test suites pass on the synced environment (step 3 below), and the
 Lighthouse gate was measured on a quiet machine, missed on mobile, worked on and ticked (note of
-2027-01-01 at the end of Stage 12, with one caveat). No server or job is running. `PICKUP.md`
-section 6 has the order of what comes next; the first item is the official GRU4Rec check.
+2027-01-01 at the end of Stage 12, with one caveat). **The official GRU4Rec check has been
+running on the GPU since 13:31** (`artifacts/logs/gru4rec-official.log`; 6 to 7 hours expected;
+it can be restarted and keeps finished validation results). `PICKUP.md` section 6 has the order
+of what comes next.
 
 Constrained policy learning (Stage 11) is finished, written up and ticked (note under Stage 11).
 

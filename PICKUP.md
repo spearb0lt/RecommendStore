@@ -62,7 +62,11 @@ that created it. A new session creates it again (tool `CronCreate`, loaded throu
   `docker compose -f infra/compose/docker-compose.yml --profile core up -d`).
 - The resume job of section 3 exists again in the session of 2027-01-01 (it dies with that
   session; a later session creates it again).
-- At 13:20 on 2027-01-01: no server and no job running (ports 8000, 3000 and 3010 are free).
+- **Running since 13:31 on 2027-01-01: the official GRU4Rec check on the GPU** (section 6, step
+  2; log `artifacts/logs/gru4rec-official.log`, which ends with `EXIT <code>`). Expect 6 to 7
+  hours: the first parameter file took 858 s an epoch in the earlier attempt and has 10 epochs,
+  then a second file, then a refit. Nothing else heavy next to it, and no `uv sync`.
+  No server is running (ports 8000, 3000 and 3010 are free).
   Docker Desktop runs the `core` profile (Postgres, Valkey); stop it with
   `docker compose -f infra/compose/docker-compose.yml --profile core down` when memory is needed.
 
@@ -114,8 +118,12 @@ Motion package), `components/layout/photo-host-hint.tsx`, and `npm test`.
    care). To measure again: `bash artifacts/ops/lighthouse/2027-01-01-e/run.sh` with the API on
    port 8000 and `npx next start --port 3010` after `npm run build` in `apps/web`, and nothing
    else using the CPU. `apps/web` now has unit tests: `npm test`.
-2. The official GRU4Rec check, alone on the GPU (hours):
-   `uv run --no-sync python -m reco train check-gru4rec --repo artifacts/external/GRU4Rec_PyTorch_Official > artifacts/logs/gru4rec-official.log 2>&1`.
+2. **Running** (started 13:31 on 2027-01-01): the official GRU4Rec check, alone on the GPU:
+   `uv run --no-sync python -m reco train check-gru4rec --repo artifacts/external/GRU4Rec_PyTorch_Official >> artifacts/logs/gru4rec-official.log 2>&1`.
+   If it was stopped, start the same command again: the validation result of each finished
+   parameter file is kept in `artifacts/eval/checks/gru4rec_official.partial.json` and reused
+   (same dataset, same users, same parameters); the final file is
+   `artifacts/eval/checks/gru4rec_official.json`.
    The clone stays in the gitignored `artifacts/external/`; nothing of it is vendored. An earlier
    attempt was stopped for memory: check committed memory first and run nothing else heavy.
    Result goes into `PROGRESS.md` Stage 5, `docs/model-cards.md` notes and `docs/report.md`
