@@ -145,10 +145,20 @@ that created it. A new session creates it again (tool `CronCreate`, loaded throu
     written last, run `reco rl presets --items 0 --sessions 400000 --eval-sessions 50000 --device
     cuda` once more at the end (it only reads cells then). `grep -a "done in" /content/rl*.log`
     shows progress.
+    **The five helpers are paused since 19:36 (14:06:48 UTC)**: with seven processes on one T4
+    the GRU4Rec refit of the clean-clone run took 682 s an epoch instead of about 147 s (the GPU
+    is shared by time slices), so the helper workers were stopped with `SIGSTOP` (`ps -eo
+    stat,args | grep sqn_job` shows them in state `T`; the main run's worker, job folder
+    `/tmp/tmppu_9kk76`, runs on). They keep their state. Wake them with `pkill -CONT -f sqn_job`
+    when the clean-clone run has printed its summary, a few at a time if tuning runs too: the
+    one GPU is the limit, not the eight cores. Two helper scripts exist in the VM:
+    `bash /content/st.sh` (one screen of status) and `/content/sync.sh` (copies results to
+    `MyDrive/RecommendStore/colab/` every five minutes until `/content/stop` exists).
   - **Next in that VM, as soon as the clean-clone cell has ended:** add a cell
     `from google.colab import drive; drive.mount('/content/drive')`, tell the owner that the
-    permission window is waiting (10 minutes, then zip download), then copy results to
-    `MyDrive/RecommendStore/colab/` from the terminal and repeat the copy whenever a job ends.
+    permission window is waiting (10 minutes, then zip download), then run `!bash
+    /content/sync.sh` as a cell: it keeps copying results to Drive and, being a running cell,
+    keeps the session from idling out while the jobs run from the terminal.
     Then same-budget tuning in the terminal, one command per model group so that a failure costs
     one group: `cd /content/rs && nohup uv run --no-sync python -m reco train run --models
     sasrec,gru4rec,hstu --trials 10 --max-minutes 90 > /content/tune1.log 2>&1 &`, then
