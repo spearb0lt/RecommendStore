@@ -8,8 +8,9 @@
     "start": "next start",
     "lint": "eslint",
     "typecheck": "next typegen && tsc --noEmit",
-    "test": "node --test \"src/**/*.test.mjs\"",
-    "e2e": "playwright test"
+    "test": "node --test \"src/**/*.test.mjs\" \"tour/**/*.test.mjs\"",
+    "e2e": "playwright test",
+    "tour": "node tour/record.mjs"
   },
   "dependencies": {
     "@tanstack/react-query": "^5.108.9",

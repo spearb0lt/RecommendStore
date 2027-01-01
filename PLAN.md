@@ -1077,6 +1077,9 @@ Durations are my estimates for part-time work and will move **[D]**. Stages over
 - [x] README in your established style: headline result, quick start, a "typical project versus this one" table. (All three are in `README.md`, with a "Where to start" table; the status line says the store is not deployed.)
 - [x] Architecture document, component map, decision log, model and data cards. (`docs/architecture.md` with the component map in section 3 and the decisions in section 5, the dated decision log in `PROGRESS.md`, `docs/model-cards.md` generated for 23 models, `docs/data-card.md` and `docs/data-cards/` for the three benchmark datasets.)
 - [ ] Demo video with captions and a preview GIF, as in your other repositories.
+  - [x] A recorder for both (`npm run tour` in `apps/web`, `docs/demo.md`): a 98 s video with 13 captions drawn in and a WebVTT track, and a 24 s preview. Run on the demo catalog and on the real one, 2027-01-01.
+  - [x] The preview GIF of the demo catalog at the top of the README (`docs/media/preview.gif`, 1.9 MB).
+  - [ ] The video published where a visitor can play it (the owner's upload; "Needs the user" item 26), and which catalog it shows.
 - [ ] Accessibility and performance pass; visual regression baseline.
   - [x] Contrast: every design-token pair the components combine meets WCAG AA in both themes (`tests/unit/test_design_contrast.py`, in CI).
   - [x] Automated accessibility rules: axe-core WCAG A and AA on 13 pages, both themes, desktop and phone, with no violation; keyboard and reduced-motion tests. In CI on the demo store.

@@ -20,7 +20,8 @@ npm run dev                    # http://localhost:3000
 | `npm run start` | Serve the production build. |
 | `npm run lint` | ESLint (`eslint-config-next`, core web vitals + TypeScript). |
 | `npm run typecheck` | `next typegen && tsc --noEmit`. `next typegen` writes the route types (`PageProps`, `LayoutProps`) that the pages use. |
-| `npm test` | Unit tests of the plain modules in `src/lib` (`*.test.mjs`), with Node's own test runner; Node 24 reads the TypeScript files directly. |
+| `npm test` | Unit tests of the plain modules in `src/lib` and `tour` (`*.test.mjs`), with Node's own test runner; Node 24 reads the TypeScript files directly. |
+| `npm run tour` | Records a captioned walk through the running site (`tour/record.mjs`): a video, its caption track and a short preview animation, into the git-ignored `artifacts/tour/`. Needs the site running and `ffmpeg` on the PATH; see `docs/demo.md`. |
 | `npm run e2e` | Playwright tests in `e2e/` against the running site, at desktop and phone size, in the installed Chrome (no browser download). Needs the API on port 8000: the real catalog locally, or the made-up one (`reco serve demo`), which is what CI starts. `e2e/store.ts` holds the few values that differ between the two. Each test is a new anonymous visitor: it shops from search to a demo order and checks that no page scrolls sideways. |
 
 The browser never calls the API host directly. `next.config.ts` rewrites `/api/:path*` to

@@ -12,6 +12,12 @@ single model (SASRec, 0.0127). A ranker over classical retrievers alone reaches 
 from a 512 MiB container. Reinforcement learning, tested in a simulator, added one clear result
 and several negative ones, and they are all written up.
 
+![A 24-second tour: the home page's rails, a product page, the inspector, a policy switch and two policies side by side](docs/media/preview.gif)
+
+*Recorded on the made-up demo catalog (`reco serve demo`): every product in the picture is
+generated. `npm run tour` in `apps/web` records it again, with a captioned video of the whole
+walk ([docs/demo.md](docs/demo.md)).*
+
 > **Status: under construction, not deployed.** No real visitor has used the store, so nothing here
 > is a measurement of people. [PLAN.md](PLAN.md) is the full design; section 16 is the roadmap with
 > a checkbox per task, ticked only when the task is built and verified.

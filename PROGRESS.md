@@ -138,6 +138,7 @@ Next steps, in order:
 | 22 | Experiments and bandit arms under the `live` profile | `configs/experiments.yaml` and `configs/bandits.yaml` are written for the full model set. Under the `live` profile the gateway now drops every definition that would send traffic to a policy whose models the profile withholds, and logs why. With the shipped files that removes the home-feed bandit (its arms are the full pipelines) and the draft MMR experiment; the A/A test, the position-bias swaps and the `pdp_similar` shadow stay. If you want a bandit or an experiment on the live site, it needs arms from the published models (for example `for_you_compact`, `rp3beta`, `popular`): which ones is your choice | Before the public launch |
 | 23 | The "similar items" rail is short of neighbours | On a third to a half of product pages the policy `similar` has fewer than twelve same-category neighbours and the fallback fills in (measured on simulated visitors, 2026-12-26). Options: a larger candidate list, or adding the text-embedding neighbours as a source. It changes what the rail shows, so it is a model decision | Any time |
 | 24 | Disk held by Docker | Settled for now on 2026-12-26: on your instruction everything of Bermudes was removed from Docker and the disk file was compacted (43.99 GB to 30.0 GB; 34.4 GB after this project's image was rebuilt). What remains in it belongs to other projects (`repo-coder`, `jekyll`, `al-folio`, `icd-api`, `twiggy-pg`, 12.9 GB of shared build cache) and is yours to prune; a compaction after that needs your click on the Windows prompt again. I do not build images with less than 5 GB free | When C: runs short again |
+| 26 | Publish the demo video, and choose its catalog | `npm run tour` writes `artifacts/tour/tour.mp4` (98 s, 8 MB, captions drawn in, plus `tour.vtt`); nothing is uploaded. Uploading it through GitHub's editor or to a video host is an action on your account. GitHub's documentation (read 2027-01-01) takes `.mp4`, `.mov` and `.webm` uploads up to 10 MB on a free plan and recommends H.264, which this file is; whether a video committed to the repository would play inside the README is not stated there and was not tried. The recording in the README is the made-up demo catalog. A recording of the real catalog exists locally (`artifacts/tour-real/`, 106 s, 14 MB, so above that limit as it is) and looks better, but it shows Amazon product photos and names, so publishing it goes with item 6 (licence posture) | Before the public launch |
 | 25 | Publish the portfolio entry | A draft page in the format of your other project pages, with CV lines, is in `docs/portfolio-entry.md`. Putting it on your site is a change to your portfolio repository: it needs a picture (`assets/img/project/recommendstore.jpg`), a category (`recommender-systems` is new there) and your reading of the text | When you want it public |
 
 ## Decisions log
@@ -1751,3 +1752,32 @@ step for it. Checks after the changes: lint, typecheck, build; Playwright on the
 against the demo catalog, 72 passed and 2 skipped (the keyboard tests on the phone profile, as
 before), which includes the visual baselines and the axe rules; a rail's entry animation checked
 in a browser (transparent until scrolled to, then shown).
+
+**The recorded tour (2027-01-01, 14:20 to 14:43).** `apps/web/tour/record.mjs` (`npm run tour`)
+drives the installed Chrome through the running site and records it: home rails, a misspelt
+search, a product page, cart, simulated checkout, Lab mode, a stored shopper, the inspector, a
+policy switched for one surface, side by side, the dark theme; on the real catalog also the test
+leaderboard. Thirteen captions (fourteen on the real catalog) are drawn into the picture by a bar
+that exists only in the recorder's browser, and written as a WebVTT track.
+
+| Run | Length | `tour.mp4` (1920 x 1080, 25 fps, H.264) | `preview.gif` (five scenes, 2x, 760 px) |
+|---|---:|---:|---:|
+| Demo catalog | 98 s | 8.4 MB | 24 s, 1.88 MB |
+| Real catalog (stays local) | 106 s | 14.2 MB | 2.84 MB |
+
+- **Committed:** the recorder, its tests, and the demo-catalog preview as `docs/media/preview.gif`
+  at the top of the README. **Not committed:** both videos and everything of the real catalog
+  (`artifacts/tour/`, `artifacts/tour-real/`). Publishing a video is "Needs the user" item 26.
+- **No new download.** Playwright's video recorder asked for its own ffmpeg build, so the frames
+  are taken from Chrome's screencast and encoded by the ffmpeg already on this machine (9.0).
+- **A timing fault found by measuring.** A frame list with a duration per picture gave a video of
+  102.0 s for a recording of 97.8 s once a frame-rate filter was applied, so the captions ran up
+  to 4 s ahead of the picture at the end; without the filter it was 97.9 s. The list now names
+  one picture per 1/25 s and carries no durations: 97.84 s for 97.8 s, measured with `ffprobe`
+  (`tour/captions.mjs`; six unit tests, in `npm test` and so in CI).
+- The first preview was the whole walk (49 s, 3.2 MB), above the 2 MB limit the repository's
+  commit check puts on any file. The limit was kept and the preview became a cut of five scenes.
+- Looked at: contact sheets of frames from both videos and from the preview (every scene, the
+  caption readable in both themes after a border was added, "Ranked by Most popular" after the
+  switch, the leaderboard on its Test tab with 0.0159 for `ltr`). Not done: nobody has watched a
+  video from start to end at speed, and no sound or narration exists.

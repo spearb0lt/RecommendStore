@@ -71,5 +71,47 @@ and a half times its anchor; and baskets carry the extra item described above.
   holds the three values that differ (a misspelt query, a query with many results, a product
   address).
 
+- **The recorded tour**, below.
+
 Tests: `tests/unit/test_synthetic_demo.py` (the dressing) and `tests/integration/test_demo_app.py`
 (the assembled app over HTTP).
+
+## The recorded tour
+
+`apps/web/tour/record.mjs` walks through the running site the way a visitor would and records it:
+the home page's rails, a misspelt search, a product page, the cart, the simulated checkout, then
+the Lab (Lab mode, shopping as a stored shopper, the inspector, a policy switched for one surface,
+two policies side by side) and the dark theme. Thirteen captions are drawn into the picture.
+
+```bash
+uv run python -m reco serve demo --port 8000     # repository root
+cd apps/web && npm run build && npx next start --port 3000
+npm run tour                                     # a second terminal, in apps/web
+```
+
+It writes three files to `artifacts/tour/`, which is not under version control:
+
+| File | What |
+|---|---|
+| `tour.mp4` | the whole walk, 1920 x 1080, 25 frames a second, H.264, about 98 s and 8 MB |
+| `tour.vtt` | the captions as a WebVTT track with the times they were on screen, for a player or a video host that takes one |
+| `preview.gif` | five of the scenes at twice the speed, 760 pixels wide, 24 s and under 2 MB: the picture at the top of the README, copied by hand to `docs/media/preview.gif` |
+
+How it works, and why:
+
+- The pictures come from Chrome's own screencast (a frame whenever the page changes) in the
+  installed Chrome, and the `ffmpeg` on the PATH puts them together. Playwright's video recorder
+  is not used: it needs a download of its own. Without `ffmpeg` the frames and their list are
+  kept and the command is printed.
+- The video is exactly as long as the recording, so the caption track fits it: the frame list
+  names one picture for every 1/25 s (`tour/captions.mjs`, unit-tested with `npm test`). A list
+  with a duration per picture came out 4 s longer than its 98 s under ffmpeg 9.0.
+- The caption bar and the visible pointer exist only in the recorder's browser. Nothing of them
+  is in the site.
+- `--base URL` and `--out DIR` change the site and the folder; `--no-encode` keeps the frames.
+
+The same script runs against the real catalog and then adds a scene for the leaderboard, which the
+demo store does not have. **A recording of the real catalog shows product photos and names from
+the dataset, which has no stated licence: it stays out of this repository**, like everything else
+derived from the data, and whether it is published anywhere is the owner's decision. The picture
+in the README is the demo catalog.
