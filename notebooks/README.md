@@ -61,8 +61,10 @@ Measured on a Google AI Pro account, not taken from Colab's documentation:
 
 **The same pipeline without a notebook.** `scripts/clean_clone_run.sh` runs the repository itself
 from a clean clone (install from the lock file, build the catalog, evaluate the classical models,
-train the neural ones, print the test scores; `rl` as an extra stage). In a Colab VM, from a code
-cell or the Terminal panel:
+train the neural ones, print the test scores). Two more stages run only when named: `rest`
+(Mult-VAE, LightGCN, the text and image vectors, the two learned rankers, the semantic-ID
+retriever; it needs the stages before it) and `rl` (the reward-preset studies at the whole
+catalog, simulated data). In a Colab VM, from a code cell or the Terminal panel:
 
 ```bash
 cd /content && git clone https://github.com/spearb0lt/RecommendStore.git rs && cd rs

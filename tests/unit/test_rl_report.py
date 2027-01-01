@@ -194,6 +194,22 @@ def test_r4_study_reads_next_to_r3_and_fills_its_sections(small_world, tmp_path)
     line = next(b for b in by_id["r4_tracking"]["blocks"] if b["type"] == "line")
     assert [s["name"] for s in line["series"]] == ["Base", "Noisier taste"]
     assert all(len(s["points"]) == 3 and len(s["band"]) == 3 for s in line["series"])
+    # the explanation under the chart is made of measured numbers: the spread of one session's return
+    # under the logging policy (from the standard error of its value) and R3's best gain on the same log
+    sd = np.mean([c["policies"]["logging"]["true"]["se"] for c in r4["cells"] if c["variant"] == "base"])
+    text = by_id["r4_tracking"]["text"]
+    assert f"standard deviation of {sd * 300**0.5:.2f} clicks" in text
+    assert "the best policy R3 found on the same log" in text and "total variation" in text
+    assert "r4_narrow" not in by_id
+
+    ex.r4_study(
+        small_world, ("base",), (0,), logging="narrow", out_dir=tmp_path, dt_steps=40, d=16,
+        targets=(0.0, 1.0), **kw,
+    )  # fmt: skip
+    data = _check_doc(report.build_rl(out_dir=tmp_path / "lab", results_dir=tmp_path), "rl")
+    narrow = next(s for s in data["sections"] if s["id"] == "r4_narrow")
+    rows = next(b for b in narrow["blocks"] if b["type"] == "table")["rows"]
+    assert "Decision Transformer, asked 1 x best" in [r["policy"] for r in rows]
 
 
 def test_documents_are_not_written_without_results(tmp_path):

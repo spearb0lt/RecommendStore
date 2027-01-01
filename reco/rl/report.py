@@ -1128,6 +1128,58 @@ def _r4_findings(study: dict[str, Any], variant: str) -> list[str]:
     return out
 
 
+def _r4_session_sd(study: dict[str, Any], variant: str, policy: str = "logging") -> float | None:
+    """Standard deviation of one session's return under `policy`, from the standard error of its
+    Monte Carlo value and the number of sessions that value was taken over."""
+    n = study.get("settings", {}).get("n_truth")
+    cells = [c for c in study["cells"] if c["variant"] == variant]
+    if not n or not cells:
+        return None
+    return float(sum(c["policies"][policy]["true"]["se"] for c in cells) / len(cells) * float(n) ** 0.5)
+
+
+def _r4_dial(study: dict[str, Any], variant: str, results_dir: Path | None) -> list[str]:
+    """What the study measured about the return token, in sentences. Nothing here is assumed: the
+    range obtained, how far the asked return moves the policy, and how much of a session's return a
+    policy decides at all."""
+    track = study["tracking"][variant]
+    table = study["summary"][variant]
+    values = [r["true"]["value"] for r in track]
+    moved = max(r["moved"]["value"] for r in track)
+    widest = max(r["true"]["ci_high"] - r["true"]["ci_low"] for r in track) / 2
+    out = [
+        f"Asked for between {track[0]['asked']['value']:.1f} and {track[-1]['asked']['value']:.1f} clicks, the model "
+        f"obtains between {min(values):.3f} and {max(values):.3f} (the widest interval over seeds is "
+        f"\u00b1{widest:.3f}); the logging policy obtains {table['logging']['true']['value']:.3f}. How far the number asked "
+        f"moves what the model shows: at most {moved:.1%} of its probability over the pool (total variation from "
+        "the same model asked for the least)."
+    ]
+    sd = _r4_session_sd(study, variant)
+    if sd is not None:
+        text = (
+            f"How much a policy can decide here: under the logging policy one session's return has a standard "
+            f"deviation of {sd:.2f} clicks"
+        )
+        r3 = ex.load_result(f"r3_{study['cells'][0]['logging']}", results_dir)
+        if r3 is not None and variant in r3["summary"]:
+            t3 = r3["summary"][variant]
+            learned = [n for n in t3 if n not in ("logging", "uniform")]
+            best = max(learned, key=lambda n: t3[n]["true"]["value"])
+            gain = t3[best]["true"]["value"] - t3["logging"]["true"]["value"]
+            text += (
+                f", and the best policy R3 found on the same log ({_r3_label(best)}) is {gain:.3f} clicks above the "
+                "logging policy on average"
+            )
+        out.append(
+            text
+            + ". A logged session with many clicks therefore says little about what was shown in it, and a "
+            "model trained to reproduce sessions by their return has little to learn from the return. This is the "
+            "known weakness of return conditioning where outcomes are random (Paster, McIlraith and Ba, 2022, "
+            "arXiv 2205.15967)."
+        )
+    return out
+
+
 def _r4_sections(results_dir: Path | None) -> list[dict[str, Any]]:
     study = ex.load_result("r4_broad", results_dir)
     if study is None:
@@ -1181,18 +1233,12 @@ def _r4_sections(results_dir: Path | None) -> list[dict[str, Any]]:
                 [r["true"]["ci_high"] for r in track],
             )
         )
-    base_track = study["tracking"][base]
-    ceiling = max(r["asked"]["value"] for r in base_track)
-    top_true = max(r["true"]["value"] for r in base_track)
     sections.append(
         ld.section(
             "r4_tracking",
             "R4: the return asked for against the return obtained",
-            "If conditioning worked as a dial, the obtained return would follow the asked one. The line is flat where "
-            "asking for more changes nothing. In this simulator a click is a draw: most of what separates a session "
-            "with many clicks from one with few is luck, not what was shown, so the sessions with high returns teach "
-            f"the model little about how to get them. Asked for up to {ceiling:.1f} clicks, the model obtains at most "
-            f"{top_true:.2f}.",
+            "If conditioning worked as a dial, the obtained return would follow the asked one; the line is flat "
+            "where asking for more changes nothing. " + " ".join(_r4_dial(study, base, results_dir)),
             [
                 ld.line(
                     "Obtained return by asked return (simulated sessions)",
@@ -1207,6 +1253,24 @@ def _r4_sections(results_dir: Path | None) -> list[dict[str, Any]]:
             ],
         )
     )
+    narrow = ex.load_result("r4_narrow", results_dir)
+    if narrow is not None:
+        v = narrow["variants"][0]
+        sections.append(
+            ld.section(
+                "r4_narrow",
+                "R4: the same from a narrow log",
+                "The logging policy here explores little (the narrow log of R3), so the log holds fewer kinds of "
+                "session to imitate. " + " ".join(_r4_findings(narrow, v)),
+                [
+                    ld.table(
+                        R4_COLUMNS,
+                        _r4_table(narrow, v),
+                        caption=f"Simulated data, narrow log, {_variant_label(v)}, {_scale(narrow)}. Intervals over seeds.",
+                    )
+                ],
+            )
+        )
     return sections
 
 

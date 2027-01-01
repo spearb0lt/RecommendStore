@@ -6,7 +6,7 @@
 #   bash scripts/clean_clone_run.sh                    # every stage below, in order
 #   bash scripts/clean_clone_run.sh install data       # only the stages named
 #
-# Stages: install, data, classical, neural, summary, and (only when named) rl.
+# Stages: install, data, classical, neural, summary, and (only when named) rest and rl.
 #   install    uv sync from the lock file. The lock takes torch from the CPU index on Linux (CI has
 #              no GPU); on a machine with an NVIDIA GPU the CUDA build of the same version replaces it.
 #   data       `reco data all` (downloads about 1 GB, streams about 8 GB, stores neither) and
@@ -15,6 +15,10 @@
 #   neural     `reco train run` for NEURAL (one trial) and NEURAL_TUNED (four trials), as the
 #              repository's models were trained.
 #   summary    dataset version and the test scores of every model that was evaluated.
+#   rest       the models the five stages leave out, as the repository's were made: Mult-VAE and
+#              LightGCN (one trial), the text vectors, the two learned rankers (six trials; they
+#              read the retrievers of the stages before), the image vectors (asks for every product
+#              photo once, keeps none) and the semantic-ID retriever (one trial, 60 minutes).
 #   rl         SIMULATED DATA: the reward-preset studies at the whole catalog and the preset models
 #              for serving (needs the GPU; hours).
 #
@@ -25,6 +29,9 @@ cd "$(dirname "$0")/.."
 
 NEURAL="${NEURAL:-sasrec,gru4rec,sasrec_sampled,sasrec_gbce,hstu}"
 NEURAL_TUNED="${NEURAL_TUNED:-twotower,bpr}"
+# the sources of configs/models/ltr.yaml and ltr_lite.yaml, with their list lengths
+LTR_LITE_SOURCES="${LTR_LITE_SOURCES:-rp3beta:150,ease:150,itemknn:100,copurchase:100,als:100,trending:50,popular:50}"
+LTR_SOURCES="${LTR_SOURCES:-rp3beta:150,ease:150,itemknn:100,copurchase:100,als:100,sasrec:150,gru4rec:100,twotower:150,multvae:100,bpr:100,lightgcn:100,text_emb:100,trending:50,popular:50}"
 STAGES=("$@")
 [ ${#STAGES[@]} -eq 0 ] && STAGES=(install data classical neural summary)
 
@@ -82,6 +89,22 @@ for path in sorted(Path("artifacts/eval/test").glob("*.json")):
         f" {m['coverage@10']['value']:12.6f} {row['n_users']:7d}"
     )
 PY
+      ;;
+    rest)
+      step "rest: Mult-VAE and LightGCN, one trial"
+      reco train run --models multvae,lightgcn --trials 1
+      step "rest: text vectors and their neighbour model"
+      reco train embed-text
+      step "rest: training-period copies of the classical retrievers"
+      reco rank prepare
+      step "rest: ranker over fourteen retrievers (ltr)"
+      reco rank train --sources "${LTR_SOURCES}"
+      step "rest: ranker over seven classical retrievers, no text vectors (ltr_lite)"
+      reco rank train --name ltr_lite --text-model "" --sources "${LTR_LITE_SOURCES}"
+      step "rest: image vectors and their neighbour model"
+      reco train embed-images
+      step "rest: semantic-ID retriever"
+      reco train run --models semantic_ids --trials 1 --max-minutes 60
       ;;
     rl)
       step "rl (SIMULATED DATA): fit the world"
