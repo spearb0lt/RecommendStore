@@ -107,10 +107,10 @@ that created it. A new session creates it again (tool `CronCreate`, loaded throu
   copy of the files before that is in `artifacts/backup/reviews-before-reclean` (426 MB,
   deletable). The Lab data-card section with the shuffle test of the trained models was seen too.
   Nothing is owed here.
-- **Servers started at about 21:40 for those checks and still up unless stopped:** the API on port
-  8000 (`uv run --no-sync python -m uvicorn recoapi.main:app --host 127.0.0.1 --port 8000`, log
-  `artifacts/logs/api-check.log`) and the built web app on port 3010 (`npx next start --port
-  3010` in `apps/web`). Stop both when memory is needed (python and node processes).
+- Servers: the API (port 8000) and the built web app (port 3010) ran from about 21:40 for those
+  checks and were stopped at 22:10. To start them again:
+  `uv run --no-sync python -m uvicorn recoapi.main:app --host 127.0.0.1 --port 8000` and, in
+  `apps/web`, `npm run build` then `npx next start --port 3010`.
 - **Colab** (the owner, 2027-01-01: "run whatver you want in notebook, keep session awake", "run
   as many as you want", "close a session when req and start a new one when the time is perffect";
   results come back through **Google Drive**, which the owner allowed and clicks themselves, and

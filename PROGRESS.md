@@ -6,7 +6,7 @@ what was measured, where the build deviated from the plan, and what is still ope
 ## Resume here
 
 Kept current so that a new session can continue without re-reading everything. Last update:
-2027-01-01, 18:05 local. **`PICKUP.md` in the project root is the detailed handover** (work in
+2027-01-01, 22:10 local. **`PICKUP.md` in the project root is the detailed handover** (work in
 flight, uncommitted files, exact commands); this section is the summary.
 
 Both Stage 11 training runs finished on 2026-12-26: the semantic-ID retriever at 08:08
@@ -26,12 +26,15 @@ Lighthouse gate was measured on a quiet machine, missed on mobile, worked on and
 16:55** (not separated from this project's model; note under Stage 5, ticked). **The shuffle
 test with the trained models finished at 17:48** (no model is on the sequential side; note under
 Stage 1). **A fault in the R2 trainer was found at 17:46 and fixed** (SQN and SAC fits had run
-without dropout; note under Stage 7; the laptop-scale preset studies are owed again). **The full
-RetailRocket benchmark runs on the GPU again since 17:50** (`artifacts/logs/rl-benchmark-full.log`;
-three seeds, each kept when it finishes). **Colab:** notebook 01 ran and matches the local build
+without dropout; note under Stage 7); **the laptop-scale preset studies were run again by 21:38
+and written up** (no conclusion changed; ticked). **The full RetailRocket benchmark runs on the
+GPU since 22:03, its third start** (`artifacts/logs/rl-benchmark-full.log`; the second stopped
+after four hours at an export check that this card's TF32 arithmetic tripped; fixed, and finished
+fits are now kept in `artifacts/rl/jobs/`; about four hours a seed, three seeds). **Colab:** notebook 01 ran and matches the local build
 (ticked); the clean-clone pipeline has been running in the same VM since 18:01
 (`scripts/clean_clone_run.sh`; `PICKUP.md` section 4 says how to read its log; owner item 28 is
-how its files come back). All of it is committed and pushed (`7b94e95`, `7613e78`, `be9daeb`).
+how its files come back), and the full-catalog RL studies next to it since 18:49 (simulated data;
+three cells finished by 22:05). All of it is committed and pushed (last: `f58f9fc`).
 **Image-embedding neighbours are
 done** (13:24 to 14:00 on the CPU; note under Stage 4, ticked). **The review text of all eight
 departments is extracted (finished 18:23), validated and loaded into Postgres** (921,359 reviews
