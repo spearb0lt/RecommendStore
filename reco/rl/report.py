@@ -1047,6 +1047,169 @@ def _r3_sections(results_dir: Path | None) -> list[dict[str, Any]]:
     return sections
 
 
+R4_LABELS = {
+    "logging": "Logging policy",
+    "bc": "Behaviour cloning (all sessions)",
+    "dt_bc": "Transformer without the return token",
+}
+
+
+def _r4_label(name: str, row: dict[str, Any] | None = None) -> str:
+    if name.startswith("bc_top"):
+        return f"Behaviour cloning, best {name[6:]}% of steps"
+    if name.startswith("dt_") and name != "dt_bc":
+        head = "Decision Transformer"
+        multiple = name[3:].removesuffix("_greedy")
+        return f"{head}, asked {int(multiple) / 100:g} x best" + (
+            ", greedy" if name.endswith("_greedy") else ""
+        )
+    return R4_LABELS.get(name, name)
+
+
+R4_COLUMNS = [
+    ("policy", "Policy", "text"),
+    ("asked", "Return asked for", "number"),
+    ("true", "True return (simulator)", "ci"),
+    ("wpdis", "Weighted per-decision IS", "ci"),
+    ("pdis", "Per-decision IS", "ci"),
+    ("moved", "Moved from the lowest asked return", "percent"),
+    ("ess", "Effective sample share", "percent"),
+    ("rare", "Probability on rarely logged actions", "percent"),
+    ("length", "Requests per session", "number"),
+]
+
+
+def _r4_table(study: dict[str, Any], variant: str) -> list[dict[str, Any]]:
+    cells = [c for c in study["cells"] if c["variant"] == variant]
+    rows = []
+    for name, row in study["summary"][variant].items():
+        per = [c["policies"][name] for c in cells]
+        out = {
+            "policy": _r4_label(name),
+            "true": _ci(row["true"]),
+            "wpdis": _ci(ex.t_interval([p["estimates"]["wpdis"]["value"] for p in per])),
+            "pdis": _ci(ex.t_interval([p["estimates"]["pdis"]["value"] for p in per])),
+            "ess": float(sum(p["ess_share"] for p in per) / len(per)),
+            "rare": float(sum(p["mass_on_rare_actions"] for p in per) / len(per)),
+            "length": float(sum(p["length"]["value"] for p in per) / len(per)),
+        }
+        if "asked" in row:
+            out["asked"] = row["asked"]["value"]
+            out["moved"] = float(sum(p["moved"]["value"] for p in per) / len(per))
+        rows.append(out)
+    return rows
+
+
+def _r4_findings(study: dict[str, Any], variant: str) -> list[str]:
+    table = study["summary"][variant]
+    log = study["log_summary"][variant]
+    track = study["tracking"][variant]
+    out = [
+        f"The log: {log['logged_return']['value']:.3f} clicks per session on average, {log['best_return']['value']:.1f} in its best "
+        f"session, and {log['share_of_sessions_at_best']['value']:.2%} of the sessions reach that best."
+    ]
+    low, high = track[0], track[-1]
+    top = max(track, key=lambda r: r["true"]["value"])
+    out.append(
+        f"Asked for {low['asked']['value']:.1f} the model earns {low['true']['value']:.3f}; asked for {high['asked']['value']:.1f} "
+        f"it earns {high['true']['value']:.3f}. Its best is {top['true']['value']:.3f} "
+        f"[{top['true']['ci_low']:.3f}, {top['true']['ci_high']:.3f}] when asked for {top['asked']['value']:.1f}."
+    )
+    refs = {n: table[n]["true"] for n in table if n == "bc" or n.startswith("bc_top") or n == "dt_bc"}
+    best_ref = max(refs, key=lambda n: refs[n]["value"])
+    out.append(
+        "Against cloning: "
+        + ", ".join(
+            f"{_r4_label(n)} {v['value']:.3f} [{v['ci_low']:.3f}, {v['ci_high']:.3f}]"
+            for n, v in refs.items()
+        )
+        + f". The strongest of these is {_r4_label(best_ref).lower()}; the logging policy earns {table['logging']['true']['value']:.3f}."
+    )
+    return out
+
+
+def _r4_sections(results_dir: Path | None) -> list[dict[str, Any]]:
+    study = ex.load_result("r4_broad", results_dir)
+    if study is None:
+        return [
+            ld.section(
+                "r4",
+                "R4: Decision Transformer",
+                "Built (`reco/rl/dt.py`), not run yet: `reco rl r4` writes the study this section is made from.",
+                [],
+            )
+        ]
+    base = study["variants"][0]
+    log_info = study["cells"][0]["log"]
+    intro = (
+        "A return-conditioned sequence model (Chen et al., NeurIPS 2021) on the same sessions, the same logging "
+        "policy and the same seeds as R3. A session is read as the tokens (return still to come, request, what was "
+        "shown) per step; the model is trained to predict what the log showed, and at test time it is told how many "
+        "clicks to get, and that number is reduced by every click it receives. Because a request here is a pool of "
+        "candidates, not a fixed action set, a candidate is encoded from its features and the model scores every "
+        "candidate of the pool against its output at the request token. Next to it: behaviour cloning on all "
+        "sessions, on the best sessions only (the paper's %BC baseline), and the same transformer with the return "
+        "token blanked. The truth is a simulator rollout; the two estimators use a second log. Fitted Q evaluation "
+        "is not shown because it assumes a policy that reads only the current request. Every policy keeps 5% "
+        "uniform exploration."
+    )
+    sections = [
+        ld.section(
+            "r4",
+            "R4: Decision Transformer",
+            intro
+            + f" Log: {log_info['episodes']:,} sessions, {log_info['transitions']:,} requests.\n\n"
+            + " ".join(_r4_findings(study, base)),
+            [
+                ld.table(
+                    R4_COLUMNS,
+                    _r4_table(study, base),
+                    caption=f"Simulated data, base variant, {_scale(study)}. Intervals over seeds.",
+                )
+            ],
+        )
+    ]
+    series = []
+    for variant in study["variants"]:
+        track = study["tracking"][variant]
+        series.append(
+            ld.series(
+                VARIANTS[variant]["label"] if variant in VARIANTS else variant,
+                [r["asked"]["value"] for r in track],
+                [r["true"]["value"] for r in track],
+                [r["true"]["ci_low"] for r in track],
+                [r["true"]["ci_high"] for r in track],
+            )
+        )
+    base_track = study["tracking"][base]
+    ceiling = max(r["asked"]["value"] for r in base_track)
+    top_true = max(r["true"]["value"] for r in base_track)
+    sections.append(
+        ld.section(
+            "r4_tracking",
+            "R4: the return asked for against the return obtained",
+            "If conditioning worked as a dial, the obtained return would follow the asked one. The line is flat where "
+            "asking for more changes nothing. In this simulator a click is a draw: most of what separates a session "
+            "with many clicks from one with few is luck, not what was shown, so the sessions with high returns teach "
+            f"the model little about how to get them. Asked for up to {ceiling:.1f} clicks, the model obtains at most "
+            f"{top_true:.2f}.",
+            [
+                ld.line(
+                    "Obtained return by asked return (simulated sessions)",
+                    "Clicks per session asked for",
+                    "Clicks per session obtained",
+                    series,
+                    reference=(
+                        study["summary"][base]["logging"]["true"]["value"],
+                        "Logging policy (base variant)",
+                    ),
+                )
+            ],
+        )
+    )
+    return sections
+
+
 def build_rl(out_dir: Path | None = None, results_dir: Path | None = None) -> Path | None:
     r1 = ex.load_result("r1", results_dir)
     r3 = ex.load_result("r3_broad", results_dir)
@@ -1091,17 +1254,17 @@ def build_rl(out_dir: Path | None = None, results_dir: Path | None = None) -> Pa
                     else "."
                 )
             )
-    sections.append(
-        ld.section(
-            "r4",
-            "R4: Decision Transformer",
-            "Not built. It was a stretch goal conditional on R1 to R3 being finished at full scale, and they are "
-            "finished at laptop scale only. The formulation that was checked against the paper (Chen et al., NeurIPS "
-            "2021): tokens (return-to-go, state, action) per step with a learned step embedding, cross-entropy on the "
-            "action predicted from the state token, and at test time a target return that is reduced by each reward.",
-            [],
+    r4_sections = _r4_sections(results_dir)
+    sections += r4_sections
+    r4 = ex.load_result("r4_broad", results_dir)
+    if r4 is not None:
+        t = r4["summary"][r4["variants"][0]]
+        asked = [n for n in t if "asked" in t[n] and not n.endswith("_greedy")]
+        best = max(asked, key=lambda n: t[n]["true"]["value"])
+        bits.append(
+            f"R4: the Decision Transformer earns at most {t[best]['true']['value']:.4f} clicks per session (asked for "
+            f"{t[best]['asked']['value']:.1f}) against {t['bc']['true']['value']:.4f} for behaviour cloning ({_scale(r4)})."
         )
-    )
     sections.append(
         ld.section(
             "rules",

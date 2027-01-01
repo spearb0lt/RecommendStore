@@ -10,6 +10,7 @@ are wide and say so; the Monte Carlo standard error inside one seed is reported 
 
 from __future__ import annotations
 
+import dataclasses
 import json
 import time
 from pathlib import Path
@@ -571,6 +572,235 @@ def finish_r3(study: dict[str, Any]) -> dict[str, Any]:
         for key, v in est_summary.items()
     }
     study["own_value_error"] = {k: {"mean_error": float(np.mean(v)), "n": len(v)} for k, v in own.items()}
+    return study
+
+
+# --------------------------------------------------------------------------------------
+# R4: a return-conditioned Decision Transformer on the logs of R3
+# --------------------------------------------------------------------------------------
+
+# The returns a model is asked for, as multiples of the best return in the log it was trained on.
+# The low end is dense because that is where the log is: in the base study the best session has 5
+# clicks, nine sessions in ten have at most 1.
+R4_TARGETS = (0.0, 0.2, 0.4, 0.6, 1.0, 1.5)
+R4_TOP_SHARES = (0.1, 0.25)  # the paper's %BC baseline: behaviour cloning on the best sessions
+
+
+def r4_target_name(multiple: float) -> str:
+    return f"dt_{round(100 * multiple):d}"
+
+
+def r4_run(
+    world: World,
+    variant: str = "base",
+    seed: int = 0,
+    logging: str = "broad",
+    reward: str = "engagement",
+    n_episodes: int = 20_000,
+    n_truth: int = 20_000,
+    m: int = 20,
+    horizon: int = 10,
+    steps: int = 2000,
+    batch: int = 128,
+    dt_steps: int = 2000,
+    dt_batch: int = 128,
+    d: int = 64,
+    n_layers: int = 2,
+    targets: tuple[float, ...] = R4_TARGETS,
+    top_shares: tuple[float, ...] = R4_TOP_SHARES,
+    device: str = "cpu",
+) -> dict[str, Any]:
+    """One (variant, seed) cell of R4. SIMULATED DATA.
+
+    The environment, the logging policy and the seeds are those of `r3_run`, so the training log is
+    the same log and the rows can be read next to R3's. Trained on it: behaviour cloning as in R3,
+    behaviour cloning on the best sessions (%BC), the transformer without the return token, and the
+    Decision Transformer. The last is then asked for several returns. Each policy is stated by its
+    Monte Carlo return in the simulator (the truth) and by importance sampling on a second log.
+    Fitted Q evaluation is left out: it assumes a policy that reads the current request only.
+    """
+    from reco.rl import dt as dtm
+    from reco.rl import offline as off
+    from reco.rl import seq_ope
+    from reco.rl.qmodels import ClonedPolicy
+    from reco.rl.sessions import LoggingPoolPolicy, rollout
+
+    items = world.public
+    base = seed * 1000
+    gamma = 1.0  # the return-to-go of the paper is undiscounted
+    env = make_env(world, variant, reward=reward, n_users=2000, slate_size=1, n_candidates=m, horizon=horizon)
+    logger = LoggingPoolPolicy(SlatePolicy(category_scorer(items), R3_LOGGING[logging], 1, "logging"))
+    train = rollout(env, logger, n_episodes, seed=base + 1, gamma=gamma, record=True).transitions
+    held = rollout(env, logger, n_episodes, seed=base + 2, gamma=gamma, record=True).transitions
+    assert train is not None and held is not None
+    _, est_half = held.split(0.5)
+    returns = train.episode_returns(gamma)
+    best = float(returns.max())
+
+    cfg = off.OfflineConfig(steps=steps, batch=batch, gamma=gamma, seed=base)
+    info: dict[str, Any] = {}
+    bc, info["bc"] = off.fit_bc(train, cfg)
+    policies: dict[str, Any] = {
+        "logging": logger,
+        "bc": ClonedPolicy(bc, epsilon=R3_EPSILON, name="bc"),
+    }
+    log_note: dict[str, Any] = {}
+    for share in top_shares:
+        name = f"bc_top{round(100 * share):d}"
+        part = dtm.top_sessions(train, share)
+        net, info[name] = off.fit_bc(part, cfg)
+        info[name] = {**info[name], "sessions": int(part.n_episodes), "transitions": len(part)}
+        log_note[name] = {
+            "sessions": int(part.n_episodes),
+            "lowest_return": float(part.episode_returns(gamma).min()),
+        }
+        policies[name] = ClonedPolicy(net, epsilon=R3_EPSILON, name=name)
+    dt_cfg = dtm.DTConfig(d=d, n_layers=n_layers, steps=dt_steps, batch=dt_batch, seed=base, device=device)
+    plain, info["dt_bc"] = dtm.fit_dt(train, dataclasses.replace(dt_cfg, conditioned=False))
+    policies["dt_bc"] = dtm.DTPolicy(plain, 0.0, epsilon=R3_EPSILON, name="dt_bc")
+    model, fit_info = dtm.fit_dt(train, dt_cfg)
+    asked: dict[str, float] = {}
+    for multiple in targets:
+        name = r4_target_name(multiple)
+        asked[name] = multiple * best
+        info[name] = fit_info
+        policies[name] = dtm.DTPolicy(model, multiple * best, epsilon=R3_EPSILON, name=name)
+    for multiple in (min(targets), 1.0):  # the most likely candidate instead of a draw, at both ends
+        name = f"{r4_target_name(multiple)}_greedy"
+        asked[name] = multiple * best
+        info[name] = fit_info
+        policies[name] = dtm.DTPolicy(model, multiple * best, epsilon=R3_EPSILON, greedy=True, name=name)
+
+    out: dict[str, Any] = {
+        "variant": variant,
+        "seed": seed,
+        "logging": logging,
+        "reward": reward,
+        "log": {
+            "episodes": int(train.n_episodes),
+            "transitions": len(train),
+            "mean_length": len(train) / train.n_episodes,
+            "logged_return": float(returns.mean()),
+            "best_return": best,
+            "return_quantiles": {str(q): float(np.quantile(returns, q)) for q in (0.5, 0.75, 0.9, 0.99)},
+            "share_of_sessions_at_best": float((returns == best).mean()),
+            "top": log_note,
+        },
+        "policies": {},
+    }
+    lowest: dict[bool, np.ndarray] = {}  # the distribution of the policy asked for the least, by decoding
+    for name, policy in policies.items():
+        truth = rollout(env, policy, n_truth, seed=base + 9, gamma=gamma).summary()
+        if name == "logging":
+            pi_est = est_half.pi_log.astype(np.float64)
+        elif hasattr(policy, "on_log"):
+            pi_est = policy.on_log(est_half)
+        else:
+            pi_est = off.policy_probs(policy, est_half)
+        rare = est_half.pi_log < 0.5 / m
+        value = truth["return"]
+        estimates = {
+            "pdis": seq_ope.pdis(est_half, pi_est, gamma),
+            "wpdis": seq_ope.wpdis(est_half, pi_est, gamma),
+        }
+        row: dict[str, Any] = {
+            "true": {"value": value, "se": truth["return_se"]},
+            "length": {"value": truth["length"]},
+            "training": info.get(name),
+            "mass_on_rare_actions": float((pi_est * rare).sum(axis=1).mean()),
+            "estimates": {k: _estimate_row(e, value) for k, e in estimates.items()},
+            "ess_share": float(estimates["pdis"].diagnostics["ess_share"]),
+        }
+        if name in asked:
+            row["asked"] = {"value": asked[name]}
+            row["asked_multiple"] = {"value": asked[name] / best if best else 0.0}
+            # how far the asked return moves the policy: mean total variation distance, over the
+            # requests of the second log, from the same model asked for the least
+            reference = lowest.setdefault(bool(policy.greedy), pi_est)
+            row["moved"] = {"value": float(0.5 * np.abs(pi_est - reference).sum(axis=1).mean())}
+        out["policies"][name] = row
+    return out
+
+
+def r4_study(
+    world: World,
+    variants: tuple[str, ...] = ONE_SLOT_VARIANTS,
+    seeds: tuple[int, ...] = (0, 1, 2),
+    logging: str = "broad",
+    out_dir: Path | None = None,
+    save: bool = True,
+    name: str | None = None,
+    resume: bool = False,
+    **kw: Any,
+) -> dict[str, Any]:
+    """SIMULATED DATA. The Decision Transformer and its baselines over variants and seeds."""
+    name = name or f"r4_{logging}"
+    study = _study(
+        name,
+        r4_run,
+        world,
+        variants,
+        seeds,
+        ("true", "asked"),
+        logging=logging,
+        checkpoint=_checkpoint(out_dir, resume),
+        **kw,
+    )
+    finish_r4(study)
+    if save:
+        save_result(name, study, out_dir)
+    return study
+
+
+def finish_r4(study: dict[str, Any]) -> dict[str, Any]:
+    """Add to an R4 study (in place): the log's returns per variant, how the achieved return follows
+    the asked one, and the importance-sampling summary per policy."""
+    log_summary: dict[str, Any] = {}
+    tracking: dict[str, list[dict[str, Any]]] = {}
+    for variant in study["variants"]:
+        cells = [c for c in study["cells"] if c["variant"] == variant]
+        log_summary[variant] = {
+            key: t_interval([c["log"][key] for c in cells])
+            for key in ("logged_return", "best_return", "share_of_sessions_at_best", "mean_length")
+        }
+        rows = []
+        for policy, row in study["summary"][variant].items():
+            if "asked" not in row or policy.endswith("_greedy"):
+                continue
+            rows.append(
+                {
+                    "policy": policy,
+                    "multiple": float(
+                        np.mean([c["policies"][policy]["asked_multiple"]["value"] for c in cells])
+                    ),
+                    "asked": row["asked"],
+                    "true": row["true"],
+                    "moved": t_interval([c["policies"][policy]["moved"]["value"] for c in cells]),
+                }
+            )
+        tracking[variant] = sorted(rows, key=lambda r: r["multiple"])
+    est_summary: dict[str, dict[str, list[float]]] = {}
+    for cell in study["cells"]:
+        for policy, row in cell["policies"].items():
+            for name, e in row["estimates"].items():
+                slot = est_summary.setdefault(
+                    f"{policy}:{name}", {"error": [], "covers": [], "ess_share": []}
+                )
+                slot["error"].append(e["error"])
+                slot["covers"].append(e["covers_truth"])
+                slot["ess_share"].append(e["ess_share"])
+    study["log_summary"] = log_summary
+    study["tracking"] = tracking
+    study["estimator_summary"] = {
+        key: {
+            "mean_error": float(np.mean(v["error"])),
+            "mean_abs_error": float(np.mean(np.abs(v["error"]))),
+            "coverage": float(np.mean(v["covers"])),
+            "mean_ess_share": float(np.mean(v["ess_share"])),
+            "n": len(v["error"]),
+        }
+        for key, v in est_summary.items()
+    }
     return study
 
 

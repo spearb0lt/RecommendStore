@@ -215,7 +215,13 @@ def session_outcomes(
 
 
 class PoolPolicy(Protocol):
-    """A stochastic policy over the candidate pool of one-slot requests."""
+    """A stochastic policy over the candidate pool of one-slot requests.
+
+    A policy that depends on what happened earlier in the session (R4) also has
+    `observe(action, reward, active)`; `rollout` calls it after every request with the pool index
+    that was shown, the reward and who was still in the session. A new batch of sessions is
+    recognised by `obs["t"] == 0`.
+    """
 
     name: str
 
@@ -362,31 +368,34 @@ class Transitions:
     def split(self, share: float = 0.5) -> tuple[Transitions, Transitions]:
         """Two logs made of the first `share` of the sessions and of the rest (sessions are i.i.d.)."""
         cut = round(share * self.n_episodes)
-        parts = []
-        for mask, offset, count in (
-            (self.episode < cut, 0, cut),
-            (self.episode >= cut, cut, self.n_episodes - cut),
-        ):
-            new_row = np.cumsum(mask) - 1
-            nxt = np.where(self.next_index >= 0, new_row[np.maximum(self.next_index, 0)], -1)[mask]
-            parts.append(
-                Transitions(
-                    self.feats[mask],
-                    self.action[mask],
-                    self.reward[mask],
-                    self.done[mask],
-                    nxt,
-                    self.propensity[mask],
-                    self.pi_log[mask],
-                    self.episode[mask] - offset,
-                    self.t[mask],
-                    count,
-                    dict(self.meta),
-                    self.simulated,
-                    {k: v[mask] for k, v in self.signals.items()},
-                )
-            )
-        return parts[0], parts[1]
+        first = np.arange(self.n_episodes) < cut
+        return self.take_episodes(first), self.take_episodes(~first)
+
+    def take_episodes(self, keep: np.ndarray) -> Transitions:
+        """The log of the sessions marked in `keep` ([n_episodes] bool), renumbered from 0 in their
+        old order. Whole sessions only, so the pointers to the next request stay valid."""
+        keep = np.asarray(keep, dtype=bool)
+        if keep.shape != (self.n_episodes,):
+            raise ValueError(f"keep must have shape ({self.n_episodes},); got {keep.shape}")
+        mask = keep[self.episode]
+        new_row = np.cumsum(mask) - 1
+        new_episode = np.cumsum(keep) - 1
+        nxt = np.where(self.next_index >= 0, new_row[np.maximum(self.next_index, 0)], -1)[mask]
+        return Transitions(
+            self.feats[mask],
+            self.action[mask],
+            self.reward[mask],
+            self.done[mask],
+            nxt,
+            self.propensity[mask],
+            self.pi_log[mask],
+            new_episode[self.episode[mask]],
+            self.t[mask],
+            int(keep.sum()),
+            dict(self.meta),
+            self.simulated,
+            {k: v[mask] for k, v in self.signals.items()},
+        )
 
 
 @dataclass
@@ -442,6 +451,7 @@ def rollout(
     sig_rows: dict[str, list[np.ndarray]] = {k: [] for k in SIGNALS}
     sig_totals: dict[str, list[np.ndarray]] = {k: [] for k in SIGNALS}
     in_tail = tail_items(items)
+    observe = getattr(policy, "observe", None)
     next_parts: list[tuple[np.ndarray, np.ndarray]] = []
     n_rows = 0
     done_eps = 0
@@ -466,6 +476,8 @@ def rollout(
             cand = np.asarray(obs["candidates"], dtype=np.int64)
             chosen = cand[np.arange(b), action]
             obs, reward, _, _, info = env.step(chosen[:, None])
+            if observe is not None:
+                observe(action, reward, active)
             total += reward
             disc += reward * gamma**t
             steps += active

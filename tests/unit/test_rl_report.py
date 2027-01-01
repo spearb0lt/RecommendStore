@@ -144,7 +144,56 @@ def test_rl_document_is_built_from_small_studies_and_labelled(small_world, tmp_p
         "r4",
     ):
         assert needed in ids, needed
-    assert "Not built" in next(s for s in data["sections"] if s["id"] == "r4")["text"]
+    assert "not run yet" in next(s for s in data["sections"] if s["id"] == "r4")["text"]
+
+
+@pytest.mark.train
+def test_r4_study_reads_next_to_r3_and_fills_its_sections(small_world, tmp_path):
+    """SIMULATED DATA. The Decision Transformer's cell uses the log of the R3 cell with the same seed."""
+    variants, seeds = ("base", "noisy_taste"), (0, 1)
+    kw = dict(n_episodes=300, n_truth=300, m=8, horizon=5, steps=40)
+    r3 = ex.r3_study(small_world, variants, seeds, out_dir=tmp_path, alphas=(1.0,), **kw)
+    r4 = ex.r4_study(
+        small_world, variants, seeds, out_dir=tmp_path, dt_steps=40, d=16, targets=(0.0, 0.5, 1.0), **kw
+    )
+    assert (tmp_path / "r4_broad.json").is_file() and r4["simulated"] is True
+    for mine, theirs in zip(r4["cells"], r3["cells"], strict=True):
+        assert (mine["variant"], mine["seed"]) == (theirs["variant"], theirs["seed"])
+        for key in ("episodes", "transitions", "logged_return"):
+            assert mine["log"][key] == theirs["log"][key]  # the same log
+        # the same behaviour cloner and the same rollout seed: the same true return
+        assert mine["policies"]["bc"]["true"] == theirs["policies"]["bc"]["true"]
+        assert mine["policies"]["logging"]["true"] == theirs["policies"]["logging"]["true"]
+    row = r4["cells"][0]["policies"]
+    assert list(row) == [
+        "logging", "bc", "bc_top10", "bc_top25", "dt_bc", "dt_0", "dt_50", "dt_100", "dt_0_greedy", "dt_100_greedy",
+    ]  # fmt: skip
+    best = r4["cells"][0]["log"]["best_return"]
+    assert row["dt_50"]["asked"]["value"] == 0.5 * best and row["dt_100_greedy"]["asked"]["value"] == best
+    assert row["dt_0"]["moved"]["value"] == 0.0 and row["dt_0_greedy"]["moved"]["value"] == 0.0
+    assert 0.0 <= row["dt_100"]["moved"]["value"] <= 1.0
+    assert "asked" not in row["dt_bc"] and set(row["dt_100"]["estimates"]) == {"pdis", "wpdis"}
+    assert np.isclose(row["logging"]["ess_share"], 1.0)
+    top = r4["cells"][0]["log"]["top"]
+    assert top["bc_top10"]["sessions"] <= top["bc_top25"]["sessions"] <= 300
+    track = r4["tracking"]["base"]
+    assert [t["policy"] for t in track] == ["dt_0", "dt_50", "dt_100"]
+    assert r4["estimator_summary"]["dt_100:pdis"]["n"] == len(variants) * len(seeds)
+
+    path = report.build_rl(out_dir=tmp_path / "lab", results_dir=tmp_path)
+    data = _check_doc(path, "rl")
+    by_id = {s["id"]: s for s in data["sections"]}
+    assert "asked for" in data["summary"] or "R4" in json.dumps(data)[:20000]
+    table = next(b for b in by_id["r4"]["blocks"] if b["type"] == "table")
+    labels = [r["policy"] for r in table["rows"]]
+    assert (
+        "Decision Transformer, asked 0.5 x best" in labels
+        and "Behaviour cloning, best 10% of steps" in labels
+    )
+    assert "Decision Transformer, asked 1 x best, greedy" in labels
+    line = next(b for b in by_id["r4_tracking"]["blocks"] if b["type"] == "line")
+    assert [s["name"] for s in line["series"]] == ["Base", "Noisier taste"]
+    assert all(len(s["points"]) == 3 and len(s["band"]) == 3 for s in line["series"])
 
 
 def test_documents_are_not_written_without_results(tmp_path):

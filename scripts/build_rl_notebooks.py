@@ -60,6 +60,7 @@ SECTION = {
     "reco/rl/sessions.py": "Simulated click sessions as logged interactions and as RL transitions.",
     "reco/rl/sqn.py": "The sequence model with a Q-head: supervised, SQN and SAC losses, the Lagrange multiplier.",
     "reco/rl/sqn_job.py": "The training worker: fits a list of models and saves each as it finishes.",
+    "reco/rl/dt.py": "R4: the return-conditioned Decision Transformer on session logs. SIMULATED.",
     "reco/rl/jobs.py": "Runs the worker in its own process, restarts it when it dies, checks parity.",
     "reco/rl/preset_eval.py": "Next-item accuracy by outcome and the properties of the recommended lists.",
     "reco/rl/experiments.py": "The runs: one cell per simulator variant and seed, intervals over seeds.",

@@ -8,6 +8,7 @@ most popular items. `--items 0` uses the whole catalog; the sequence models then
     reco rl ratio                  the conversion preset with the purchase : click ratio swept
     reco rl modes                  SQN against SAC: which of the two lets the reward change the lists
     reco rl r3                     offline RL (behaviour cloning, double DQN, CQL, BCQ) on session logs
+    reco rl r4                     a return-conditioned Decision Transformer on the same logs
     reco rl constrained            the most clicks subject to floors, learned from a session log
     reco rl constrained-check      how well that log evaluates the constrained shares
     reco rl benchmark              RetailRocket: SQN and SAC against a tuned GRU4Rec (real data)
@@ -171,6 +172,44 @@ def r3(
     base = study["summary"][study["variants"][0]]
     for policy, row in base.items():
         typer.echo(f"  {policy:10s} true return {row['true']['value']:.4f}")
+    typer.echo(f"saved {ex.RESULTS_DIR / (study['name'] + '.json')}")
+
+
+@app.command()
+def r4(
+    items: int = 3000,
+    variants: str = "base,noisy_taste,drift",
+    seeds: str = "0,1,2",
+    logging: str = "broad",
+    episodes: int = 10_000,
+    steps: int = 2000,
+    dt_steps: int = 2000,
+    device: str = "cpu",
+    name: str = "",
+) -> None:
+    """R4: a return-conditioned Decision Transformer on the session logs of R3. SIMULATED DATA.
+
+    Same environment, logging policy and seeds as `reco rl r3`, so the two tables can be read side
+    by side. Needs PyTorch."""
+    from reco.rl import experiments as ex
+
+    study = ex.r4_study(
+        _world(items),
+        _variants(variants),
+        _ints(seeds),
+        logging=logging,
+        n_episodes=episodes,
+        n_truth=episodes,
+        steps=steps,
+        dt_steps=dt_steps,
+        device=device,
+        name=name or None,
+        resume=True,
+    )
+    base = study["summary"][study["variants"][0]]
+    for policy, row in base.items():
+        asked = f"  asked {row['asked']['value']:.2f}" if "asked" in row else ""
+        typer.echo(f"  {policy:14s} true return {row['true']['value']:.4f}{asked}")
     typer.echo(f"saved {ex.RESULTS_DIR / (study['name'] + '.json')}")
 
 

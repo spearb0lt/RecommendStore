@@ -402,12 +402,39 @@ greedily (rank temperature 0.5, uniform floor 0.02), so most candidates are almo
 
 ## R4: Decision Transformer
 
-Not built. It was a stretch goal conditional on R1 to R3, the presets and the robustness runs being finished
-and verified; they are finished at laptop scale only, and the full-scale runs are still owed. The
-formulation was checked against the paper (Chen et al., NeurIPS 2021, arXiv 2106.01345) so that it can be
-built later without re-reading: tokens (return-to-go, state, action) per step with a learned step embedding,
-cross-entropy on the action predicted from the state token, undiscounted return-to-go, and at test time a
-target return that is reduced by each reward received.
+Built on 2027-01-01 (`reco/rl/dt.py`, `reco rl r4`, tests in `tests/unit/test_rl_dt.py`). Simulated data.
+
+**What it is.** Chen et al. (NeurIPS 2021, arXiv 2106.01345; sections 1 to 5.4 and Algorithm 1 were read, the
+appendix with the paper's settings was not) treat offline RL as sequence modelling. A session is the token
+sequence (return still to come, state, action) per step; the return-to-go is the undiscounted sum of the
+rewards from that step on; each kind of token has a linear embedding followed by layer normalisation, and
+one learned embedding per step is added to its three tokens; a causally masked Transformer reads the
+sequence and the output at the state token predicts the action, with cross-entropy. At test time the model
+is told which return to obtain and every reward it receives is subtracted from that number.
+
+**What had to be adapted.** The paper has a fixed set of actions. Here every request has its own pool of 20
+candidates described by features (the R3 features). So one small network encodes a candidate; the state
+token is built from the mean and the maximum of the pool's encodings; the action token is the encoding of
+the candidate that was shown; and a candidate's logit is the inner product of its encoding with the
+Transformer's output at the state token, plus a per-candidate bias. Sizes: width 64, 2 layers, 2 heads,
+dropout 0.1, AdamW, 2,000 steps of 128 sessions. These are this project's choices, not the paper's.
+
+**What it is compared with,** on the same logs and seeds as R3: behaviour cloning on all sessions (the R3
+model), behaviour cloning on the best sessions only (the paper's "%BC": the sessions with the highest
+returns that hold 10% or 25% of the steps), and the same Transformer with the return token blanked, which
+shows what the history adds without the return. The truth is a simulator rollout. The importance-sampling
+estimators apply (the probability of each logged action is computed along the logged session); fitted Q
+evaluation does not, because it assumes a policy that reads only the current request.
+
+**What the tests establish** on a toy log where the return is decided by the actions alone (three requests,
+one candidate pays 1, a uniform log): asked for 3 the model picks the paying candidate with probability
+above 0.95, asked for 0 below 0.05, asked for 1 about a third of the time at the first request, and after
+the one click it was asked for has arrived it stops choosing it. So the conditioning works when returns
+carry information about actions. A step's output does not change when later steps are altered, and the
+policy played in the simulator has exactly the probabilities that replaying its own log gives.
+
+**Results.** The study (`reco rl r4`: broad log, three variants, three seeds; then the narrow log) was
+started on 2027-01-01 at 23:09; its tables are added here when it ends.
 
 ## Finished on 2026-12-26
 
