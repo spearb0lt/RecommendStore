@@ -23,6 +23,7 @@ const DESCRIPTIONS: Record<string, string> = {
   "/lab/docs/data_card": "What is in the catalog slice and how it was selected.",
   "/lab/docs/ablation": "What each stage of the pipeline adds.",
   "/lab/docs/cold_start": "New shoppers after 0 to 5 clicks, and items nobody has bought yet.",
+  "/lab/docs/rails": "Is a rail of similar products filled, and is the product a shopper turned to next in it?",
   "/lab/docs/complements": "Can a model put back an item taken out of a basket? Plus the bundle rule, measured.",
   "/lab/docs/health": "Latency, error rate, model versions, drift and propensity monitors.",
   "/lab/docs/monitors": "Click-through, coverage, popularity, propensities and rollouts: ok, alarm or no data.",

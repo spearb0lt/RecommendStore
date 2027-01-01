@@ -6,7 +6,7 @@ what was measured, where the build deviated from the plan, and what is still ope
 ## Resume here
 
 Kept current so that a new session can continue without re-reading everything. Last update:
-2027-01-01, 16:06 local. **`PICKUP.md` in the project root is the detailed handover** (work in
+2027-01-01, 16:37 local. **`PICKUP.md` in the project root is the detailed handover** (work in
 flight, uncommitted files, exact commands); this section is the summary.
 
 Both Stage 11 training runs finished on 2026-12-26: the semantic-ID retriever at 08:08
@@ -30,7 +30,8 @@ departments has been streaming since 14:15** (`artifacts/logs/reviews.log`; five
 at 15:37). Also finished on 2027-01-01 and committed: the RecTools cross-check on real data (Stage
 2), the recorded tour and the screen-reader structure test (Stage 12), and the similar-items rail
 with description and photo neighbours (Stage 4, commit `9d06e84`), and a rail-fill rule for
-promotions with two engine fixes for the similar rail (Stage 4, commit `91bd74f`). `PICKUP.md` section 6 has the
+promotions with two engine fixes for the similar rail (Stage 4, commit `91bd74f`), and the same
+study for two more rails with a Lab page, "Similar rails" (Stage 4, last note). `PICKUP.md` section 6 has the
 order of what comes next.
 
 Constrained policy learning (Stage 11) is finished, written up and ticked (note under Stage 11).
@@ -142,7 +143,7 @@ Next steps, in order:
 | 20 | RL choices | The diversity floor of the constrained preset (lowered from 0.9 to 0.6 after measuring 0.48 for the unconstrained revenue preset; 0.6 was still not reached), the balanced preset's weights and the novelty weight 2.0, and whether preset models trained on simulated data are served in the store once they are trained on the full catalog. Also yours: the two exposure floors of the constrained-learning study (40% long-tail items, with the head defined as the most popular 20% of the catalog, and 65% categories new to the session). They were chosen to bind, not taken from a business; and serving such a policy would need the engine to keep one policy per session, which it does not do today. RetailRocket is CC BY-NC-SA 4.0 (see item 11) | Stage 7 full-scale runs |
 | 21 | How the serving pack reaches the live host | The API container was measured under a 512 MiB limit: peak 371 MiB, no error, after the fixes of 2026-12-26 (`docs/deploy.md`); before them it was killed for memory. So a 512 MB host fits. What is yours to decide is where the pack (catalog and models, 119 MB, derived from the dataset) lives: a private image in a private registry, or a private bucket the host pulls from. A public Hugging Face repository, as the plan first named, would publish files derived from a dataset without a stated licence | Deployment |
 | 22 | Experiments and bandit arms under the `live` profile | `configs/experiments.yaml` and `configs/bandits.yaml` are written for the full model set. Under the `live` profile the gateway now drops every definition that would send traffic to a policy whose models the profile withholds, and logs why. With the shipped files that removes the home-feed bandit (its arms are the full pipelines) and the draft MMR experiment; the A/A test, the position-bias swaps and the `pdp_similar` shadow stay. If you want a bandit or an experiment on the live site, it needs arms from the published models (for example `for_you_compact`, `rp3beta`, `popular`): which ones is your choice | Before the public launch |
-| 23 | The "similar items" rail is short of neighbours | Settled for the product page on a full installation (2027-01-01): the default is now `similar_blend`, which adds description and photo neighbours and was short on none of 4,000 catalog pages, with a higher hit rate than `similar` (Stage 4 note). To go back, set `surfaces.pdp_similar: similar` in `configs/policies.yaml`. Still open and the owner's: (a) the live profile keeps `similar` (short on 56.5% of catalog pages) unless the description vectors (74 MB) are published to it; (b) "Cheaper alternatives" on the wishlist also defaults to `similar`, which fills the twelve places from its own neighbours on 76.8% of 2,000 sampled requests against 99.8% for the blend (`reco ops measure-fill --surface wishlist_cheaper`). Its accuracy there is not measured, so the default was not changed; one line switches it. The other two rails that use `similar` have nothing to fix: short on 0.1% (home "because you viewed") and 0.0% (wishlist "more like") | Any time |
+| 23 | The rails of similar products | Settled on a full installation (2027-01-01, Stage 4 notes): the product page, the wishlist's "Cheaper alternatives" and the home page's "Because you viewed" default to `similar_blend` (interaction, description and photo neighbours). Yours to confirm or undo, one line each in `configs/policies.yaml`: (a) the home rail's switch is weak evidence (hit rates not separated, 1.9 points of fill, about 6 ms a request) and a stricter reading would keep `similar`; (b) the live profile keeps `similar` on all three (short on 56.5% of product pages) unless the description vectors (74 MB) are published to it, which the 512 MB host may not carry; (c) the blend's weights (1.0, 0.6, 0.4, 0.2) are hand-set | Any time |
 | 24 | Disk held by Docker | Settled for now on 2026-12-26: on your instruction everything of Bermudes was removed from Docker and the disk file was compacted (43.99 GB to 30.0 GB; 34.4 GB after this project's image was rebuilt). What remains in it belongs to other projects (`repo-coder`, `jekyll`, `al-folio`, `icd-api`, `twiggy-pg`, 12.9 GB of shared build cache) and is yours to prune; a compaction after that needs your click on the Windows prompt again. I do not build images with less than 5 GB free | When C: runs short again |
 | 26 | Publish the demo video, and choose its catalog | `npm run tour` writes `artifacts/tour/tour.mp4` (98 s, 8 MB, captions drawn in, plus `tour.vtt`); nothing is uploaded. Uploading it through GitHub's editor or to a video host is an action on your account. GitHub's documentation (read 2027-01-01) takes `.mp4`, `.mov` and `.webm` uploads up to 10 MB on a free plan and recommends H.264, which this file is; whether a video committed to the repository would play inside the README is not stated there and was not tried. The recording in the README is the made-up demo catalog. A recording of the real catalog exists locally (`artifacts/tour-real/`, 106 s, 14 MB, so above that limit as it is) and looks better, but it shows Amazon product photos and names, so publishing it goes with item 6 (licence posture) | Before the public launch |
 | 27 | Listen to the store with a screen reader | The structure a reader is given is tested (`apps/web/e2e/reading.spec.ts`), but what NVDA or Narrator actually says, and whether it is pleasant to use, can only be judged by someone listening; I cannot hear. Ten minutes on the demo store: home, a product, add to cart, checkout | Before the public launch |
@@ -165,6 +166,7 @@ Next steps, in order:
 | 2027-01-01 | The product page's "Similar items" default is `similar_blend` (interaction, description and photo neighbours merged); the live profile keeps `similar` | Claude. `PLAN.md` 4.2 row 6 asks for this blend; measured with `reco eval similar` under a rule set before the run: short on 0% of catalog pages against 57% (56.5% after the engine fixes of the same day), hit@12 0.237 against 0.218. Weights hand-set. One line in `configs/policies.yaml` reverts it |
 | 2027-01-01 | A promotion also compares how often the challenger policy and the champion policy fill the surface from their own candidates (at most five points more often short) | Claude. The model-level gate passed `rp3beta` as the successor of a policy that fills every similar rail; alone it is short on 69.3% of product pages. The allowance is a first default and the owner's to set (item 18) |
 | 2027-01-01 | A similar rail whose category cannot fill it takes its pool from the department, closest first; products of the type with no interactions are added to a pool that is too small | Claude. 0.8% of products had a short or empty rail under every policy, and 0.4% of pages came back with nine to eleven products under the interaction-only policy |
+| 2027-01-01 | "Cheaper alternatives" and "Because you viewed" default to `similar_blend` as well; "More like your saved items" keeps `similar`; the live profile keeps `similar` everywhere | Claude, by the rule written before the run (short less often and hit@12 not lower; `reco eval similar --surface ...`). Clear on the cheaper rail (0.299 against 0.279, fill 98.7% against 48.8%); weak on the home rail (0.0166 against 0.0153, not separated; fill 100% against 98.1%), recorded as such under item 23 |
 
 ## Measured facts
 
@@ -243,8 +245,8 @@ Added later the same day (`reco data validate | audit | overlap-2018 | reviews |
 
 Open: review text is extracted for one department only (`complete: false`; notebook 02 does the
 rest in Colab) and is not loaded into Postgres yet (`reco serve load-reviews`); the full REES46
-month; the Open Bandit Dataset; the model-based sequential test; `config.BENCH` points at
-`data/bench` while the loaders write to `data/benchmarks` (to reconcile).
+month; the Open Bandit Dataset; the model-based sequential test. (Reconciled since: `config.BENCH`
+and the loaders both use `data/benchmarks`; checked 2027-01-01.)
 
 ### Stage 2: Evaluation harness and baselines (2026-12-25; cross-check 2027-01-01)
 
@@ -559,11 +561,62 @@ returns fewer than twelve products on any of the 4,000 pages.
   regression tests in `tests/unit/test_serving.py`; both fail on the engine as it was.
 - **The other rails that default to `similar`**, measured the same way (2,000 sampled histories):
   home "because you viewed" short on 0.1%, wishlist "more like" 0.0%, wishlist "cheaper
-  alternatives" 23.2% (0.2% for the blend). The last is recorded under "Needs the user" item 23;
-  its default is unchanged because nothing measures accuracy on that rail.
+  alternatives" 23.2% (0.2% for the blend). At that point nothing measured accuracy on those
+  rails, so their defaults were left alone; the next note measures it and changes two of them.
 - **Checked.** Full suite without torch passes; the browser suite on the demo store: 79 passed,
   3 skipped, visual baselines unchanged. Correction to the first note: "the blend always fills
   the rail" was true of the fallback flag only, and is true of the count since the two fixes.
+
+**The two other rails, and a Lab page (2027-01-01, 16:08 to 16:36).** `reco eval similar` takes
+`--surface`. Each rail is asked the way its page asks and has a pair that fits its promise:
+`wishlist_cheaper` with `wishlist=[a]`, where the next product `b` is of `a`'s type and costs at
+most 90% of it (30,419 shoppers have such a pair); `home_because_viewed` with `viewed=[a]`, where
+`b` is the next product whatever it is (380,622 shoppers). 20,000 pairs each, one a shopper, test
+period. The rule was written into the log before the run (`artifacts/logs/similar-rails.log`): the
+same as for the product page.
+
+| Rail | Policy | Hit@12 | Hit@3 | MRR | Short, pairs |
+|---|---|---|---|---|---|
+| Cheaper alternatives | `similar` | 0.2786 [0.2730, 0.2858] | 0.1456 [0.1409, 0.1503] | 0.1256 [0.1224, 0.1292] | 51.2% |
+| | `similar_blend` | 0.2994 [0.2933, 0.3070] | 0.1514 [0.1468, 0.1567] | 0.1294 [0.1257, 0.1334] | 1.3% |
+| | `text_similar` | 0.2547 [0.2480, 0.2610] | 0.1198 [0.1152, 0.1240] | 0.1041 [0.1003, 0.1073] | 1.3% |
+| | `image_similar` | 0.2098 [0.2041, 0.2152] | 0.0913 [0.0871, 0.0952] | 0.0825 [0.0789, 0.0857] | 1.3% |
+| | `random` | 0.0998 [0.0953, 0.1035] | 0.0310 [0.0285, 0.0332] | 0.0290 [0.0275, 0.0304] | 1.3% |
+| Because you viewed | `similar` | 0.0153 [0.0137, 0.0169] | 0.0076 [0.0065, 0.0088] | 0.0064 [0.0055, 0.0073] | 1.9% |
+| | `similar_blend` | 0.0166 [0.0150, 0.0184] | 0.0080 [0.0069, 0.0092] | 0.0067 [0.0059, 0.0077] | 0.0% |
+| | `itemknn` | 0.0129 [0.0114, 0.0144] | 0.0067 [0.0057, 0.0079] | 0.0057 [0.0049, 0.0066] | 1.9% |
+| | `rp3beta` | 0.0175 [0.0159, 0.0194] | 0.0083 [0.0073, 0.0096] | 0.0072 [0.0063, 0.0082] | 1.9% |
+| | `text_similar` | 0.0138 [0.0122, 0.0155] | 0.0066 [0.0054, 0.0078] | 0.0058 [0.0049, 0.0067] | 0.0% |
+| | `image_similar` | 0.0092 [0.0080, 0.0105] | 0.0043 [0.0034, 0.0053] | 0.0038 [0.0032, 0.0045] | 0.0% |
+| | `random` | 0.0001 [0.0000, 0.0003] | 0.0000 | 0.0000 | 0.0% |
+
+- **Cheaper alternatives: the blend is the default** (`surfaces.wishlist_cheaper: similar_blend`).
+  Both conditions hold clearly: the hit@12 intervals do not overlap and the fill goes from 48.8% of
+  requests to 98.7%. The 1.3% left are requests with fewer than twelve cheaper products of the type.
+- **Because you viewed: the blend is the default by the letter of the rule, and weakly.** It is
+  short less often (0.0% against 1.9%) and its hit rate is not lower, but the hit rates of
+  `similar`, `similar_blend` and `rp3beta` are not separated, and `rp3beta` alone has the highest.
+  The change buys 1.9 points of fill for about 6 ms a request. Reverting is one line. The rule was
+  lenient ("not lower" on a point estimate); a stricter rule would have left this rail alone.
+- **More like your saved items keeps `similar`:** both policies fill it on all 2,000 sampled
+  requests (`reco ops measure-fill --surface wishlist_more`), so the first condition fails. It has
+  no accuracy task of its own; its request has the shape of the home rail's.
+- **Live profile:** `home_because_viewed`, `pdp_similar` and `wishlist_cheaper` are pinned to
+  `similar` there. `reco ops measure-profile --profile live`: every surface served by its own
+  default, 448.2 MB resident for the engine process with 11 models (444 MB on 2026-12-25; the
+  container measurement in `docs/deploy.md` is the one that counts). `--profile local`: the three
+  blended rails at p95 9.5 to 11.2 ms, 1,304.0 MB with 19 models.
+- **Promotion check on the home rail** against the new champion: `rp3beta` 0.1% short,
+  `similar_blend` 0.0%, rule passes, gate pass, exit 0.
+- **Lab page "Similar rails"** (`/lab/docs/rails`, kind `rails`, written by `reco eval similar`
+  from the stored results and the stored fill counts): one section a rail with a bar chart with
+  intervals and a table, the fill counts of the promotion check, and the limits. Seen in a browser
+  on the real catalog at 1440 and 390 pixels (16:32); the first version's seven-column table did
+  not fit and its retriever column moved into the caption. On the demo store the page says "not
+  generated yet", like the other analyses.
+- **Checked.** Full suite without torch; `npm run lint`, `typecheck`, `build`, `npm test` (21);
+  the browser suite on the demo store, 79 passed and 3 skipped, visual baselines unchanged on
+  Windows (the Lab overview gained one link and stays inside the 1% tolerance).
 
 ### Stage 5: Neural models, ranker, re-rankers (2026-12-25, partly open)
 

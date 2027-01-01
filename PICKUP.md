@@ -2,7 +2,7 @@
 
 Written for a new session (any model) that has none of the previous conversation. Read this file
 top to bottom, then `CLAUDE.md` (rules, commands, machine limits), then the "Resume here" section
-of `PROGRESS.md`. `PLAN.md` section 16 is the checklist. Last update: 2027-01-01, 16:06 local. The owner stopped the session on 2026-12-26 at 10:00 ("stop
+of `PROGRESS.md`. `PLAN.md` section 16 is the checklist. Last update: 2027-01-01, 16:37 local. The owner stopped the session on 2026-12-26 at 10:00 ("stop
 now store everything") and started it again on 2027-01-01 ("continue ... keep the auto resume
 script and everything from the past session and run").
 
@@ -175,10 +175,13 @@ Motion package), `components/layout/photo-host-hint.tsx`, and `npm test`.
    needs the owner's click). Done 2027-01-01: Stage 4 image-embedding neighbours and the Stage 2
    RecTools cross-check.
 4a. **Running** (started 14:15 on 2027-01-01): the review text of all departments, see section 4.
-4b. Done 2027-01-01, 16:05: the promotion check sees a rail's fill, and the other rails that
-   default to `similar` are counted (only "Cheaper alternatives" is short often, 23.2%; it is the
-   owner's item 23). Not done: an accuracy measure for the rails seeded by a wishlist or the last
-   viewed product (`reco eval similar` defines its task for the product page only).
+4b. Done 2027-01-01, 16:37: the promotion check sees a rail's fill; `reco eval similar --surface`
+   measures the wishlist's "Cheaper alternatives" and the home page's "Because you viewed", and
+   both now default to `similar_blend` on a full installation (the home rail on weak evidence,
+   owner item 23); the Lab has a page "Similar rails" (`artifacts/lab/rails.json`, rebuilt by
+   `reco eval similar`). The Linux visual baseline of the Lab overview was not regenerated; if
+   CI's visual test fails on `lab-*-linux.png`, run the CI workflow by hand with `update_visual`
+   (its comment in `.github/workflows/ci.yml` says how), look at the images and commit them.
 5. Stage 12, what is left: the clean-clone run of the full pipeline on a second machine or
    Colab. The recorder and preview exist (publishing the video is the owner's, item 26); the
    accessibility tree is tested (a session with a screen reader is the owner's, item 27); the

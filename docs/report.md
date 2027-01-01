@@ -294,9 +294,7 @@ twelve came back), on those pairs and on 4,000 products drawn evenly from the ca
   live profile keeps `similar`, because it does not carry the description and photo vectors.
 - Limits. The task is a proxy: the next product of the same type also holds coincidence, and a
   review is not a page view. The weights were not tuned. The four policies were read on the test
-  period once, with the rule above and no second attempt. The other surfaces that use `similar`
-  (home "because you viewed", the wishlist rails) were not measured and keep it. The blend takes
-  about 8 ms a request against 2 ms.
+  period, with the rule above. The blend takes about 8 ms a request against 2 ms.
 
 Counting the rails found two faults in the engine that no accuracy number showed. Both are fixed,
 and the table is from the run after the fix (the hit rates did not move in the third decimal):
@@ -313,7 +311,31 @@ and the table is from the run after the fix (the hit rates did not move in the t
 The same count is now a rule of the promotion check (section 14): the gate had passed `rp3beta` as
 the successor of the blend, and alone `rp3beta` is short on 69% of product pages.
 
-Reproduce with `reco eval similar`.
+Two more rails were served by the interaction-only policy. Each was measured with the request its
+own page sends and a pair that fits what it promises, 20,000 pairs each, under the same rule:
+
+| Rail, and what a pair is | Policy | Hit@12 | Interval | Short |
+| --- | --- | ---: | --- | ---: |
+| Wishlist "Cheaper alternatives": the next product is of the saved one's type and costs at most 90% of it | `similar` | 0.279 | 0.273 to 0.286 | 51.2% |
+| | `similar_blend` | 0.299 | 0.293 to 0.307 | 1.3% |
+| | `random` | 0.100 | 0.095 to 0.104 | 1.3% |
+| Home "Because you viewed": the next product, whatever it is, over the whole catalog | `similar` | 0.0153 | 0.0137 to 0.0169 | 1.9% |
+| | `similar_blend` | 0.0166 | 0.0150 to 0.0184 | 0.0% |
+| | `rp3beta` alone | 0.0175 | 0.0159 to 0.0194 | 1.9% |
+| | `random` | 0.0001 | 0.0000 to 0.0003 | 0.0% |
+
+- On the cheaper rail the blend wins on both counts, as on the product page, and is its default.
+  The 1.3% that every content policy is short on are requests with fewer than twelve cheaper
+  products of the type in the catalog.
+- On the home rail the rule also holds and the blend is the default, but the result is weaker and
+  should be read so: the three hit rates are not separated, `rp3beta` alone has the highest, and
+  the gain is 1.9 points of fill. Nothing here says the blend recommends better on that rail.
+- The wishlist's "More like your saved items" keeps `similar`: both policies fill it on every
+  request, so the rule's first condition does not hold.
+- The live profile keeps `similar` on all of these rails.
+
+Reproduce with `reco eval similar` (`--surface wishlist_cheaper`, `--surface home_because_viewed`).
+The Lab page "Similar rails" shows the three tables and the fill counts of the promotion check.
 
 ### Cold start
 

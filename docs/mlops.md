@@ -186,9 +186,9 @@ nearest-rank.
 
 **Shipped state.** One shadow and no canary: `pdp_similar` shadows `rp3beta` against the surface's champion,
 and a canary of `rp3beta` on `home_because_viewed` is defined with `mode: "off"`. Which surface shadows
-what is the owner's choice. The champion of `pdp_similar` is `similar_blend` on a full installation since
-2027-01-01 (interaction, description and photo neighbours merged; report section 5) and `similar` (ItemKNN
-merged with RP3beta) under the live profile. `reco ops promote --surface pdp_similar` on 2027-01-01, against
+what is the owner's choice. The champion of `pdp_similar` and of `home_because_viewed` is `similar_blend` on
+a full installation since 2027-01-01 (interaction, description and photo neighbours merged; report section
+5) and `similar` (ItemKNN merged with RP3beta) under the live profile. `reco ops promote --surface pdp_similar` on 2027-01-01, against
 `similar_blend`: the model rules pass as they did on 2026-12-25 against `similar` (coverage is compared with
 `itemknn`, the first retriever of both: 0.6868 against a bar of 0.5564), and the fill rule of section 1
 fails (`rp3beta` short on 69.3% of product pages, the champion on 0.0%): no edit is proposed, exit 1. The
@@ -744,7 +744,8 @@ Prometheus and Grafana on, a rollout file of its own (`RECO_ROLLOUT_FILE`) that 
 laptop was also running an evaluation job and a reinforcement-learning job on the CPU throughout.
 The run predates the fill rule of section 1. Measured afterwards (2027-01-01, 2,000 sampled histories):
 on `home_because_viewed`, whose scope is the whole catalog, `similar` and `rp3beta` are each short on
-0.1% of requests, so the promotion below passes that rule too.
+0.1% of requests, so the promotion below passes that rule too. It also passes against `similar_blend`
+(0.0%), which is that rail's champion on a full installation since the same day.
 
 | Step | What was done | What was seen |
 |---|---|---|

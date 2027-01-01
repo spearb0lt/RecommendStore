@@ -33,6 +33,7 @@ DOC_KINDS = {
     "data_card",
     "ablation",
     "cold_start",
+    "rails",  # `reco eval similar`: the rails of similar products, and the promotion check's fill counts
     "complements",
     "health",
     # operations (docs/mlops.md): `gate`, `drift` and `loadtest` are written by `reco ops ...`;

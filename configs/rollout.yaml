@@ -32,7 +32,7 @@ rollouts:
   # set `mode: canary`, restart the API. Write "off" in quotes or bare: YAML reads a bare off as false,
   # and the loader takes that as off.
   home_because_viewed:
-    challenger: rp3beta  # against the champion `similar`
+    challenger: rp3beta  # against the surface's champion: `similar_blend` locally, `similar` under the live profile
     mode: "off"
     share: 0.05          # share of visitors served the challenger (canary only), at most 0.5
     salt: c1             # change it to re-draw who is in the canary

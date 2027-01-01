@@ -683,6 +683,7 @@ export const LAB_DOC_KINDS = [
   "data_card",
   "ablation",
   "cold_start",
+  "rails",
   "complements",
   "health",
   "monitors",

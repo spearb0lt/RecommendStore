@@ -91,7 +91,7 @@ anchor's price, with a demo discount that is labelled as such.
 | `rerank` | Diversity re-rankers (MMR, DPP, calibration, exposure cap) and rule-based ones (reward presets, price and availability rules). |
 | `explore` | The slate sampler and its exact per-position propensities. |
 | `serving` | The engine, policy and surface definitions, the catalog view used at request time, bundles, exports (FAISS index, top-K tables). |
-| `eval` | The offline harness: full-catalog ranking metrics with bootstrap intervals, same-budget tuning, the runner that enforces "tune on validation, refit, test once, save that model", cold-start and ablation studies, basket-completion evaluation for complements, model cards. |
+| `eval` | The offline harness: full-catalog ranking metrics with bootstrap intervals, same-budget tuning, the runner that enforces "tune on validation, refit, test once, save that model", cold-start and ablation studies, the study of the similar-product rails through the serving engine, basket-completion evaluation for complements, model cards. |
 | `sim` | A shopper simulator fitted to the catalog with assumed behaviour models and deliberately misspecified variants; a Gymnasium wrapper; the playground behind `/lab/simulator`. |
 | `ope` | Off-policy estimators (IPS, SNIPS, DR, Switch-DR, MIPS, slate and position-based estimators, Cascade-DR), each tested against exact truth in the simulator; a study of what is left of them when the action space is the catalog (`docs/ope-catalog-scale.md`). |
 | `bandits` | Item-arm, linear contextual, policy-selection and bundle-discount bandits; the pure functions the live bandit runs on. |
@@ -118,7 +118,8 @@ Storefront routes: home, department and category listings, search, product page,
 orders, wishlist, compare, account. Lab routes: overview, policies, personas, side-by-side
 comparison, leaderboard, simulator playground, LLM mode, shopping assistant, and one generic page,
 `/lab/docs/[kind]`, that renders every analytical document (off-policy evaluation, bandits,
-experiments, simulator, model cards, data card, ablation, cold start, complements, health) from the
+experiments, simulator, model cards, data card, ablation, cold start, similar rails, complements,
+health and the operations pages) from the
 JSON format described in `docs/lab-documents.md`. Data fetching is TanStack Query (`lib/api/`).
 
 ## 4. Rules the code holds to
@@ -146,7 +147,7 @@ Each of these is enforced by a test or by the structure of the code, not by conv
 | Lab pages are rendered from stored JSON documents | Analyses take minutes to hours; the site only displays them. One renderer serves every analysis, and a new analysis needs no new front-end code. |
 | The complement model blends same-day baskets, whole-history co-occurrence and a basket embedding | Same-day baskets alone lost to plain co-purchase on held-out baskets; histories added accuracy and the embedding added coverage (95% of carts answered against 83%). |
 | "Similar items" lead with the anchor's own product type | Item-to-item neighbours are mostly things bought with an item, not instead of it; a console's similar rail was full of its accessories. |
-| The product page's "Similar items" merge interaction, description and photo neighbours | Interaction neighbours alone leave the rail short on 56% of catalog pages. The merge fills it on all of them, and the product a shopper turned to next was in the rail more often (0.237 against 0.218 at twelve). The live profile has no content vectors and keeps the interaction-only policy. |
+| The product page's "Similar items" merge interaction, description and photo neighbours | Interaction neighbours alone leave the rail short on 56% of catalog pages. The merge fills it on all of them, and the product a shopper turned to next was in the rail more often (0.237 against 0.218 at twelve). The live profile has no content vectors and keeps the interaction-only policy. The wishlist's "Cheaper alternatives" and the home page's "Because you viewed" follow by the same rule; on the home rail the gain is fill only. |
 | A similar rail whose category is too small takes its pool from the department | 0.8% of the catalog's products sit in a category with fewer than twelve others (the source's promotional nodes), 102 of them alone. Their rail came back short or empty under every policy. The order stays closest first: product type, category, department. |
 | A promotion also compares how often the challenger policy and the champion policy fill the surface | The gate judges models from test rows, and passed `rp3beta` as the successor of a policy that fills every similar rail; alone it is short on 69% of product pages. A count through the serving engine, stored like the latency measurement. |
 | The live bandit settles rewards inside the serving process | With a handful of arms and a trickle of traffic a separate job is more machinery than the problem needs; one locked transaction at most every 30 seconds does it. |

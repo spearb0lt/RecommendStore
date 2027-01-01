@@ -177,14 +177,19 @@ def complements_cmd(trials: int = 8, max_tasks: int = 20_000, seed: int = 0) -> 
 @app.command()
 def similar(
     max_pairs: int = typer.Option(20_000, help="pairs scored (one a shopper); 0 for all"),
-    pages: int = typer.Option(4_000, help="catalog pages checked for a full rail"),
+    pages: int = typer.Option(4_000, help="catalog pages checked for a full rail (the product page only)"),
     seed: int = 0,
+    surface: str = typer.Option(
+        "pdp_similar", help="The rail: pdp_similar, wishlist_cheaper or home_because_viewed."
+    ),
 ) -> None:
-    """The similar-items rail through the serving engine: is it filled, and is the next pick in it."""
+    """A rail of similar products through the serving engine: is it filled, and is the next pick in it."""
     from reco.data.store import Dataset
     from reco.eval import policy_eval, runner
     from reco.eval import similar as study
 
+    if surface not in study.TASKS:
+        raise typer.BadParameter(f"no task is defined for {surface}; choose from {', '.join(study.TASKS)}")
     result = study.run(
         Dataset.load(),
         policy_eval.load_engine(),
@@ -192,10 +197,13 @@ def similar(
         n_pages=pages,
         seed=seed,
         log=runner._log,
+        surface=surface,
     )
     typer.echo(str(study.write(result)))
     for name, why in result["skipped"].items():
         typer.echo(f"not measured: {name} ({why})")
+    if (page := study.write_lab()) is not None:
+        typer.echo(str(page))
 
 
 @app.command()

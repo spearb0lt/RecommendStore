@@ -339,7 +339,10 @@ policies:
 # Surface defaults. `profiles` below lays a deployment's own choices over them (RECO_PROFILE).
 surfaces:
   home_for_you: for_you
-  home_because_viewed: similar
+  # The blend of the product page, by the same rule (`reco eval similar --surface
+  # home_because_viewed`): short on 0.0% of requests against 1.9%, and the hit rate is not lower
+  # (0.0166 against 0.0153; the two intervals overlap, so the gain here is the fill).
+  home_because_viewed: similar_blend
   home_trending: trending
   home_new: new_noteworthy
   home_bundles: complements
@@ -355,7 +358,10 @@ surfaces:
   cart_bundles: complements
   checkout_addons: complements
   wishlist_more: similar
-  wishlist_cheaper: similar
+  # The same blend, for the same reason (`reco eval similar --surface wishlist_cheaper`): its own
+  # candidates fill the rail on 99% of requests against 49%, and the cheaper product of the type
+  # that a shopper turned to next is in it more often (0.299 against 0.279).
+  wishlist_cheaper: similar_blend
   order_next: next_item
   search_rerank: for_you
   empty_state: trending
@@ -375,9 +381,11 @@ profiles:
        itemknn, rp3beta, ease, als, ltr_lite]
     surfaces:
       home_for_you: for_you_compact
-      # the text and photo vectors are not published to this host, so the rail keeps the
-      # interaction neighbours it can serve as defined
+      # the text and photo vectors are not published to this host, so these rails keep the
+      # interaction neighbours they can serve as defined
+      home_because_viewed: similar
       pdp_similar: similar
+      wishlist_cheaper: similar
       listing_recommended: for_you_compact
       cart_shipping_filler: for_you_compact
       search_rerank: for_you_compact

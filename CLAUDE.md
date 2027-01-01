@@ -107,7 +107,7 @@ docker compose -f infra/compose/docker-compose.yml --profile core up -d
 # profiles: core (Postgres, Valkey), streaming (Kafka), tracing (Jaeger), observability (Prometheus, Grafana)
 uv run --no-sync python -m reco ops measure-profile --profile live   # memory and p95 of a profile's default set
 uv run --no-sync python -m reco ops measure-fill --surface pdp_similar   # rail fill of champion and challenger, read by `ops promote`
-uv run --no-sync python -m reco eval similar                         # the similar-items rail through the engine (test period)
+uv run --no-sync python -m reco eval similar                         # a similar-products rail through the engine (test period; --surface)
 uv run --no-sync python -m reco stream worker | models | report      # lake writer, dbt build, Lab page
 uv run --no-sync python -m reco pipeline run refresh | events        # the Dagster jobs, in-process
 uv run --no-sync python -m reco ops registry status                  # champion / challenger aliases
