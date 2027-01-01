@@ -214,15 +214,18 @@ that created it. A new session creates it again (tool `CronCreate`, loaded throu
     `/content/rs/artifacts/rl/cells/`). A cell is about one hour of fits and fifty minutes of
     evaluation on the CPU. With five RL workers on the GPU a SASRec tuning epoch took 510 s
     instead of 88 s, so the five workers (`sqn_job`) were stopped with `pkill -STOP -f sqn_job`;
-    they keep their state and the parents wait. Measured afterwards (SASRec, one trial's epochs):
-    alone about 150 s an epoch, with one RL worker awake 155 s, with two 245 s, with three 322 s.
-    So **one worker runs next to the tuning** (pid 25882 at 23:14 local) and the other
-    five sleep (25915, 25965, 78947, 80284, 84103; state `T` in `ps -eo pid,stat,etime,args | grep
-    '[s]qn_job'`). When the awake one ends its cell, its parent starts a new `sqn_job`, which is
-    awake; if two are then awake, stop one (`kill -STOP <pid>`), and if none is (the parent of the
-    finished one evaluates on the CPU for about fifty minutes), wake one (`kill -CONT <pid>`).
-    **Wake all with `pkill -CONT -f sqn_job` when the tuning is done** (`ALLDONE` in
-    `/content/tune.log`). If the VM ends first, the finished cells are what the zip carries; a new VM
+    they keep their state and the parents wait. Measured afterwards (SASRec epochs of one trial):
+    the cost was the CPU, not the GPU (load 18 on 8 cores while the RL parents evaluated; GPU at
+    37%). Since 23:47 local the tuning is pinned to cores 0-3 and everything of `reco rl` to cores
+    4-7 (`taskset -acp`); with that, two RL workers awake cost the tuning nothing (148 to 162 s an
+    epoch, as with none) and a third costs a quarter (200 s, GPU at 99%). **A watchdog keeps it
+    so since 00:05 on 2027-01-02:** `/content/gov.sh 2` (started with `nohup`, log
+    `/content/gov.log`) pins new RL processes every minute, keeps exactly two `sqn_job` awake
+    (wakes a sleeping one when one ends, stops the newest when a third appears), and when
+    `ALLDONE` appears in `/content/tune.log` wakes all and gives them every core. Nothing to do by
+    hand; if it is gone (`pgrep -af gov.sh`), start it again or use `kill -STOP` / `kill -CONT`
+    on the pids of `ps -eo pid,stat,etime,args | grep '[s]qn_job'` (state `T` = asleep). Seven
+    cells were finished at 00:04 (`ls /content/rs/artifacts/rl/cells`). If the VM ends first, the finished cells are what the zip carries; a new VM
     reads them back from `artifacts/rl/cells/` if they are put there before the commands are
     started again. If a helper's summary was written last, run `reco rl presets --items 0
     --sessions 400000 --eval-sessions 50000 --device cuda` once more at the end (it only reads
