@@ -70,6 +70,11 @@ that created it. A new session creates it again (tool `CronCreate`, loaded throu
   project's own: `artifacts/backup/reviews-before-reclean` (426 MB) and `apps/web/.next/dev`
   (211 MB). At 01:16: 9.8 GB free, 28.3 of 34.5 GB committed; at 01:20: 9.1 GB and 28.0 of 35.1, the RetailRocket benchmark running
   on the GPU. **Stop Docker Desktop whenever its containers are not in use** (`CLAUDE.md`).
+  **At 02:46 on 2027-01-02, with Docker stopped and only the benchmark running:** 30.5 GB
+  committed of 33.6, C: 6.9 GB free (14.4 GB two minutes earlier: the pagefile grew by the
+  difference while one torch test file ran). All processes together account for 20 GB (python
+  7.8, Chrome 3.3, VS Code 3.3); the other 10 GB belong to no process that can be listed. Start
+  nothing heavy on the laptop until the benchmark has ended.
   The Lab page `/lab/docs/rl` with the R4 sections was looked at in a browser at 01:18
   (Docker, the API and the built web app were started for it at 01:16 and stopped at 01:20).
   What the owner could free for good (shown, not touched): the uv cache
@@ -217,7 +222,8 @@ that created it. A new session creates it again (tool `CronCreate`, loaded throu
     a running cell keeps the session from idling out while the jobs run from the terminal. Still
     act in the page every 10 to 20 minutes (a status command in the terminal is enough).
   - **Same-budget tuning runs in the terminal since 22:32 local (17:02:18 UTC)**, log
-    `/content/tune.log`: one model after another, ten trials each, in this order: sasrec, hstu,
+    `/content/tune.log` (SASRec: trials 0 to 8 done at 02:21 local, best 0.0135 in trial 4; trial
+    9 at epoch 10 at 02:46, about 148 s an epoch; the refit and the test score follow): one model after another, ten trials each, in this order: sasrec, hstu,
     gru4rec, sasrec_gbce, sasrec_sampled, twotower, bpr, multvae, lightgcn
     (`reco train run --models <m> --trials 10 --max-minutes 90`; a failed model prints
     `FAILED <m>` and the loop goes on; `ALLDONE` at the end). **How the tuned models come into
@@ -271,7 +277,8 @@ that created it. A new session creates it again (tool `CronCreate`, loaded throu
     hand; if it is gone (`pgrep -af gov.sh`), start it again or use `kill -STOP` / `kill -CONT`
     on the pids of `ps -eo pid,stat,etime,args | grep '[s]qn_job'` (state `T` = asleep). Seven
     cells were finished at 00:04 (`ls /content/rs/artifacts/rl/cells`) and eleven at 02:36
-    (presets: base 2, drift 1, noisy_taste 3, single_choice 1; modes: base 1; ratio: base 3).
+    (presets: base 2, drift 1, noisy_taste 3, single_choice 1; modes: base 1; ratio: base 3). Twelve
+    at 02:46.
     **The ratio sweep is complete** (its summary `r2_ratio.json` was saved at 01:51 local) **and
     written up** (`docs/rl.md` under "Finished on 2026-12-26", `PROGRESS.md` end of Stage 7, both
     dated 2027-01-02); the plan item stays open for the presets (27 cells), the modes (3), the

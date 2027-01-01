@@ -557,7 +557,8 @@ above RP3beta and EASE, the reverse of the order on real held-out data. The caus
 investigated. This is why no simulated result is presented as a result about the store.
 
 **Scale.** The studies below ran on the CPU on the simulator restricted to its 3,000 most popular
-items, three seeds, with 95% Student-t intervals over seeds. Each algorithm was written from its
+items, three seeds, with 95% Student-t intervals over seeds (one study, the purchase-to-click
+sweep, also has a full-catalog run, named where it is quoted). Each algorithm was written from its
 paper; no offline-RL library was used. Nothing trained here is served.
 
 ### What worked
@@ -590,7 +591,12 @@ trainer.
   the simulator variants the best preset by revenue is a different one than in the base variant
   in 7 of the 8 others: the order is noise.
 - **A larger purchase reward buys no purchases and costs clicks.** At a purchase-to-click ratio
-  of 20 the click hit rate is 0.139 against 0.212 at a ratio of 1.
+  of 20 the click hit rate is 0.139 against 0.212 at a ratio of 1. The same sweep at the full
+  catalog (48,000 items, 400,000 simulated sessions a seed, run on Colab, 2027-01-02) reads the
+  same with narrower intervals: purchases per session are 0.144 with no purchase reward, at most
+  0.151 (ratio 5, inside the interval) and 0.131 at a ratio of 20; the click hit rate falls from
+  0.185 at a ratio of 1 to 0.091 at 20. What the reward does move there is the price of the lists,
+  down from 35.8 to 26.5, and that did not become more purchases.
 - **From a narrow log, offline RL bought nothing.** Nothing beat the logging policy (0.322), and
   uncorrected double DQN became unstable. The gain in the broad log came from the log's
   exploration, not from the algorithm alone.
