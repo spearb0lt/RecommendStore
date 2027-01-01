@@ -40,7 +40,9 @@ for stage in "${STAGES[@]}"; do
       if command -v nvidia-smi >/dev/null 2>&1 && nvidia-smi >/dev/null 2>&1; then
         version="$(uv run --no-sync python -c 'import torch; print(torch.__version__.split("+")[0])')"
         step "GPU found: torch ${version} from the CUDA 12.6 index replaces the CPU build"
-        uv pip install -q --reinstall-package torch "torch==${version}" \
+        # --python: on Colab uv installs into the system Python unless told otherwise. The local
+        # version is named in full: a bare version is satisfied by the CPU build already there.
+        uv pip install -q --python .venv/bin/python --reinstall-package torch "torch==${version}+cu126" \
           --index-url https://download.pytorch.org/whl/cu126
       fi
       uv run --no-sync python -c 'import torch; print("torch", torch.__version__, "| CUDA:", torch.cuda.is_available())'
