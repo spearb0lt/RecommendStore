@@ -175,6 +175,30 @@ def complements_cmd(trials: int = 8, max_tasks: int = 20_000, seed: int = 0) -> 
 
 
 @app.command()
+def similar(
+    max_pairs: int = typer.Option(20_000, help="pairs scored (one a shopper); 0 for all"),
+    pages: int = typer.Option(4_000, help="catalog pages checked for a full rail"),
+    seed: int = 0,
+) -> None:
+    """The similar-items rail through the serving engine: is it filled, and is the next pick in it."""
+    from reco.data.store import Dataset
+    from reco.eval import policy_eval, runner
+    from reco.eval import similar as study
+
+    result = study.run(
+        Dataset.load(),
+        policy_eval.load_engine(),
+        max_pairs=max_pairs or None,
+        n_pages=pages,
+        seed=seed,
+        log=runner._log,
+    )
+    typer.echo(str(study.write(result)))
+    for name, why in result["skipped"].items():
+        typer.echo(f"not measured: {name} ({why})")
+
+
+@app.command()
 def ablation(max_users: int = 10_000, seed: int = 0) -> None:
     """Score a sequence of policies through the serving engine: what each pipeline stage adds."""
     from reco.data.store import Dataset

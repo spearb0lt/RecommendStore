@@ -90,6 +90,10 @@ through the same `score()`.
 - The learned ranker over the merged retrievers is the best single step: as a served policy it
   lifts NDCG@10 from 0.0092 (merged retrievers) to 0.0140, and the diversity re-ranker then trades
   it down to 0.0129 for a more varied slate (10,000 users; `reco eval ablation`).
+- The two content models score lowest of the trained models here and still earn their place: merged
+  into the product page's "Similar items" they fill a rail that interaction neighbours alone left
+  short on 57% of catalog pages, and the product a shopper turned to next is in it more often
+  (0.237 against 0.218 in the first twelve; 20,000 pairs; `reco eval similar`).
 - The numbers are small because the task is strict: a user's interactions in a later period than
   anything the model saw, ranked against the whole catalog.
 - **Not yet equal:** tuning budgets differ between models (1 to 10 trials; each card says how many),

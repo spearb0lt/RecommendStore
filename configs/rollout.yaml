@@ -24,7 +24,7 @@ shadow:
 
 rollouts:
   pdp_similar:
-    challenger: rp3beta  # against the champion `similar` (ItemKNN merged with RP3beta)
+    challenger: rp3beta  # against the surface's champion: `similar_blend` locally, `similar` under the live profile
     mode: shadow
     sample: 1.0          # share of eligible requests that are copied (shadow only)
 

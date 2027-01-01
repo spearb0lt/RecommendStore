@@ -265,12 +265,27 @@ policies:
     params: {max_per_brand: 1}
     fallback: for_you_lite
   similar:
-    name: Similar items
+    name: Similar items (interactions only)
     family: pipeline
-    description: Substitutes for the item being viewed, from interaction-based neighbours restricted to the same category.
+    description: Substitutes for the item being viewed, from interaction-based neighbours restricted to the same category. A product few shoppers have interacted with has few such neighbours, and the fallback then fills the rail.
     retrievers:
       - {model: itemknn, weight: 1.0}
       - {model: rp3beta, weight: 0.6}
+    rerankers: [preset]
+    fallback: category_popular
+  # PLAN.md section 4.2, row 6: interaction neighbours blended with the text and photo neighbours.
+  # The content retrievers know every product, so a product nobody has bought still has neighbours
+  # of its own type. The weights are set by hand, not tuned: interaction evidence leads, content
+  # fills in behind it. Measured against `similar` by `reco eval similar`.
+  similar_blend:
+    name: Similar items
+    family: pipeline
+    description: Substitutes for the item being viewed. Interaction-based neighbours lead, and neighbours by description and by photo fill in where few shoppers have been, all restricted to the same category.
+    retrievers:
+      - {model: itemknn, weight: 1.0}
+      - {model: rp3beta, weight: 0.6}
+      - {model: text_emb, weight: 0.4}
+      - {model: image_emb, weight: 0.2}
     rerankers: [preset]
     fallback: category_popular
   complements:
@@ -329,7 +344,10 @@ surfaces:
   home_new: new_noteworthy
   home_bundles: complements
   listing_recommended: for_you
-  pdp_similar: similar
+  # Interaction neighbours with the text and photo neighbours behind them (PLAN.md 4.2, row 6).
+  # `reco eval similar`, test period: the rail is never short (`similar` alone is short on 57% of
+  # product pages) and the next same-type pick is in it more often (0.237 against 0.218).
+  pdp_similar: similar_blend
   pdp_bundle: complements
   atc_goes_with: complements
   cart_complete: complements
@@ -357,6 +375,9 @@ profiles:
        itemknn, rp3beta, ease, als, ltr_lite]
     surfaces:
       home_for_you: for_you_compact
+      # the text and photo vectors are not published to this host, so the rail keeps the
+      # interaction neighbours it can serve as defined
+      pdp_similar: similar
       listing_recommended: for_you_compact
       cart_shipping_filler: for_you_compact
       search_rerank: for_you_compact

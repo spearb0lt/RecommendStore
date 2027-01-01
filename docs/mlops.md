@@ -154,10 +154,15 @@ nearest-rank.
 - With the registry (section 9): `reco ops registry promote --surface S` runs the same gate and moves the
   `champion` alias; `reco ops registry reload` tells a running gateway to read the aliases again.
 
-**Shipped state.** One shadow and no canary: `pdp_similar` shadows `rp3beta` against the champion `similar`
-(ItemKNN merged with RP3beta), and a canary of `rp3beta` on `home_because_viewed` is defined with
-`mode: "off"`. Which surface shadows what is the owner's choice. `reco ops promote --surface pdp_similar`
-on 2026-12-25: coverage is compared with `itemknn` (0.6868 against a bar of 0.5564), gate pass, exit 0.
+**Shipped state.** One shadow and no canary: `pdp_similar` shadows `rp3beta` against the surface's champion,
+and a canary of `rp3beta` on `home_because_viewed` is defined with `mode: "off"`. Which surface shadows
+what is the owner's choice. The champion of `pdp_similar` is `similar_blend` on a full installation since
+2027-01-01 (interaction, description and photo neighbours merged; report section 5) and `similar` (ItemKNN
+merged with RP3beta) under the live profile. `reco ops promote --surface pdp_similar` on 2027-01-01, against
+`similar_blend`: coverage is compared with `itemknn`, the champion's first retriever (0.6868 against a bar of
+0.5564), gate pass, exit 0. The same numbers as on 2026-12-25 against `similar`, whose first retriever is
+also `itemknn`. The gate compares models. It does not see that `rp3beta` alone would leave the rail short on
+pages where the blend fills it; the shadow report's "short of a full slate" column does (section 12).
 
 **A run can bring its own rollout file.** `RECO_ROLLOUT_FILE` names a file that is read instead of
 `configs/rollout.yaml`, by the gateway and by the registry commands alike, so a demonstration can switch a
@@ -739,8 +744,10 @@ laptop was also running an evaluation job and a reinforcement-learning job on th
 5. **The fallback flag said nothing** (section 3). Redefined. With the new meaning the rail `pdp_similar`
    still shows a true finding: on a third to a half of product pages the policy `similar` has fewer than
    twelve neighbours in the same category, and `rp3beta` alone falls short on 57%. The alert
-   `FallbackServing` fires for it. Not changed: a larger candidate list or a text-embedding source for
-   this rail is a model decision.
+   `FallbackServing` fires for it. Not changed in that run. Settled on 2027-01-01 for a full
+   installation: the rail's default became `similar_blend`, which adds description and photo neighbours
+   and was short on none of 4,000 catalog pages (`reco eval similar`; report section 5). The live profile
+   still serves `similar`, so the finding stands there.
 6. **Rails hidden by design raised the empty-slate alert.** Now labelled `not_applicable` and left out.
 7. **Three dashboard panels had no data** (section 3). Fixed.
 8. **The memory budget is not met by a real process on this machine.** A real API process under

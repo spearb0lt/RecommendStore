@@ -260,6 +260,46 @@ A learned ranker runs only when every retriever it was trained on is loaded. Wit
 the policy serves its merged order and says so, because a ranker fed a constant column for a
 missing source is not the model that was evaluated.
 
+### The similar-items rail
+
+The rail under a product shows substitutes: products of the same type as the one on the page. Its
+first policy (`similar`) merged two interaction-based neighbour models, ItemKNN and RP3beta. For
+products few shoppers have touched, those models know fewer than twelve neighbours of the right
+type, and category best-sellers fill the rest of the rail. The policy `similar_blend` adds
+neighbours by description (`text_emb`) and by photo (`image_emb`) to the merge, with weights 1.0,
+0.6, 0.4 and 0.2 set by hand.
+
+The test goes through the serving engine. Take a shopper whose interaction in the test period is
+with a product of the same type as their previous one. Ask the rail for the earlier product and
+see whether the later one is in the list the policy built, before exploration samples from it.
+20,000 such pairs, one a shopper; 95% bootstrap intervals. "Short" is the share of requests where
+the policy's own candidates did not fill the rail, on those pairs and on 4,000 products drawn
+evenly from the catalog.
+
+| Policy | Hit@12 | Interval | MRR | Short, pairs | Short, catalog |
+| --- | ---: | --- | ---: | ---: | ---: |
+| `similar` (interactions only) | 0.218 | 0.212 to 0.225 | 0.098 | 30.6% | 57.0% |
+| `similar_blend` | 0.237 | 0.231 to 0.243 | 0.101 | 0% | 0% |
+| `text_similar` (description only) | 0.193 | 0.188 to 0.199 | 0.080 | 0% | 0% |
+| `image_similar` (photo only) | 0.154 | 0.150 to 0.159 | 0.062 | 0% | 0% |
+| `random` (same type, any order) | 0.052 | 0.049 to 0.055 | 0.014 | 0% | 0% |
+
+- The blend always fills the rail and its hit rate at twelve lies above the interaction-only
+  policy's. At three, and in MRR, the two intervals overlap: the content neighbours help lower in
+  the rail, where the interaction models have run out.
+- A random order within the product type already scores 0.052, so the restriction to the type does
+  part of the work for every row.
+- The rule was fixed before the run: the blend becomes the default if it is short less often and
+  its hit rate is not lower. It is the default of the product page on a full installation. The
+  live profile keeps `similar`, because it does not carry the description and photo vectors.
+- Limits. The task is a proxy: the next product of the same type also holds coincidence, and a
+  review is not a page view. The weights were not tuned. The four policies were read on the test
+  period once, with the rule above and no second attempt. The other surfaces that use `similar`
+  (home "because you viewed", the wishlist rails) were not measured and keep it. The blend takes
+  about 8 ms a request against 2 ms.
+
+Reproduce with `reco eval similar`.
+
 ### Cold start
 
 Measured on the final models (7,540 users who first appear in the test period; 3,298 items with
@@ -302,8 +342,10 @@ level, so the only rail that reaches a brand-new item there is "New and notewort
 
 ### Latency and memory
 
-Engine only, no HTTP: the full pipeline of the local profile holds 1.2 GB with 18 models and
-serves every surface with a p95 of 1 to 40 ms; the full policy alone measured p50 36 ms, p95 41 ms.
+Engine only, no HTTP: the full pipeline of the local profile holds 1.3 GB with 19 models and
+serves every surface with a p95 of 1 to 52 ms (measured 2027-01-01 while a training job ran on the
+same machine; 1 to 40 ms on an idle one with 18 models). The full policy alone measured p50 36 ms,
+p95 41 ms.
 It does not fit a 512 MB host (Mult-VAE alone is 446 MB resident once it has scored). The compact
 pipeline does; section 14 has the container measurements.
 
@@ -800,7 +842,9 @@ The first three were found by running the whole loop end to end, not by a test.
 
 - The simulator orders some policies differently from real data, and the cause is unknown.
 - The live profile cannot recommend a brand-new item on its main rails.
-- The "similar items" rail falls short of a full slate on a third to a half of product pages.
+- Under the live profile the "similar items" rail falls short of a full slate on more than half of
+  the catalog's product pages, and best-sellers of the category fill it. A full installation
+  serves a blend with content neighbours that does not (section 5).
 - The promotion gate's thresholds fail almost every model and need the owner's decision.
 - Nine language-model providers are untested against their real services.
 - Approximate nearest-neighbour search loses four in ten of the true top 10 for the softmax-trained

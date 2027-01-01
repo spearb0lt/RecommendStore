@@ -230,7 +230,7 @@ def test_search_finds_corrects_filters_and_suggests(api, db):
 def test_every_impression_is_logged_with_propensities(api, db):
     click(api, 42)
     rail = ok(api.get("/v1/recommendations", params={"surface": "pdp_similar", "item_id": 42, "k": 6}))
-    assert len(rail["items"]) == 6 and rail["policy"]["id"] == "similar"
+    assert len(rail["items"]) == 6 and rail["policy"]["id"] == "similar_blend"
     assert all(r["trace"] is None for r in rail["items"])  # the inspector is off
     imp = db.get(Impression, rail["request_id"])
     assert imp is not None and imp.visitor_id == ok(api.get("/v1/session"))["visitor_id"]

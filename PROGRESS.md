@@ -136,7 +136,7 @@ Next steps, in order:
 | 20 | RL choices | The diversity floor of the constrained preset (lowered from 0.9 to 0.6 after measuring 0.48 for the unconstrained revenue preset; 0.6 was still not reached), the balanced preset's weights and the novelty weight 2.0, and whether preset models trained on simulated data are served in the store once they are trained on the full catalog. Also yours: the two exposure floors of the constrained-learning study (40% long-tail items, with the head defined as the most popular 20% of the catalog, and 65% categories new to the session). They were chosen to bind, not taken from a business; and serving such a policy would need the engine to keep one policy per session, which it does not do today. RetailRocket is CC BY-NC-SA 4.0 (see item 11) | Stage 7 full-scale runs |
 | 21 | How the serving pack reaches the live host | The API container was measured under a 512 MiB limit: peak 371 MiB, no error, after the fixes of 2026-12-26 (`docs/deploy.md`); before them it was killed for memory. So a 512 MB host fits. What is yours to decide is where the pack (catalog and models, 119 MB, derived from the dataset) lives: a private image in a private registry, or a private bucket the host pulls from. A public Hugging Face repository, as the plan first named, would publish files derived from a dataset without a stated licence | Deployment |
 | 22 | Experiments and bandit arms under the `live` profile | `configs/experiments.yaml` and `configs/bandits.yaml` are written for the full model set. Under the `live` profile the gateway now drops every definition that would send traffic to a policy whose models the profile withholds, and logs why. With the shipped files that removes the home-feed bandit (its arms are the full pipelines) and the draft MMR experiment; the A/A test, the position-bias swaps and the `pdp_similar` shadow stay. If you want a bandit or an experiment on the live site, it needs arms from the published models (for example `for_you_compact`, `rp3beta`, `popular`): which ones is your choice | Before the public launch |
-| 23 | The "similar items" rail is short of neighbours | On a third to a half of product pages the policy `similar` has fewer than twelve same-category neighbours and the fallback fills in (measured on simulated visitors, 2026-12-26). Options: a larger candidate list, or adding the text-embedding neighbours as a source. It changes what the rail shows, so it is a model decision | Any time |
+| 23 | The "similar items" rail is short of neighbours | Settled for the product page on a full installation (2027-01-01): the default is now `similar_blend`, which adds description and photo neighbours and was short on none of 4,000 catalog pages, with a higher hit rate than `similar` (Stage 4 note). To go back, set `surfaces.pdp_similar: similar` in `configs/policies.yaml`. Still open and the owner's: the live profile keeps `similar` (short on 57% of catalog pages) unless the description vectors (74 MB) are published to it, and the home and wishlist rails that use `similar` were not measured | Any time |
 | 24 | Disk held by Docker | Settled for now on 2026-12-26: on your instruction everything of Bermudes was removed from Docker and the disk file was compacted (43.99 GB to 30.0 GB; 34.4 GB after this project's image was rebuilt). What remains in it belongs to other projects (`repo-coder`, `jekyll`, `al-folio`, `icd-api`, `twiggy-pg`, 12.9 GB of shared build cache) and is yours to prune; a compaction after that needs your click on the Windows prompt again. I do not build images with less than 5 GB free | When C: runs short again |
 | 26 | Publish the demo video, and choose its catalog | `npm run tour` writes `artifacts/tour/tour.mp4` (98 s, 8 MB, captions drawn in, plus `tour.vtt`); nothing is uploaded. Uploading it through GitHub's editor or to a video host is an action on your account. GitHub's documentation (read 2027-01-01) takes `.mp4`, `.mov` and `.webm` uploads up to 10 MB on a free plan and recommends H.264, which this file is; whether a video committed to the repository would play inside the README is not stated there and was not tried. The recording in the README is the made-up demo catalog. A recording of the real catalog exists locally (`artifacts/tour-real/`, 106 s, 14 MB, so above that limit as it is) and looks better, but it shows Amazon product photos and names, so publishing it goes with item 6 (licence posture) | Before the public launch |
 | 27 | Listen to the store with a screen reader | The structure a reader is given is tested (`apps/web/e2e/reading.spec.ts`), but what NVDA or Narrator actually says, and whether it is pleasant to use, can only be judged by someone listening; I cannot hear. Ten minutes on the demo store: home, a product, add to cart, checkout | Before the public launch |
@@ -156,6 +156,7 @@ Next steps, in order:
 | 2026-12-25 | Final offline scores use one fixed-seed sample of 50,000 users per split, the same users for every model | Claude. Full test set is 368,539 users with history; 50,000 keeps a 10-model run in minutes and the bootstrap intervals are reported. `--max-users 0` scores everyone |
 | 2026-12-25 | The model that is served is the model that was scored on the test period (tune on validation, refit on train+validation, score test once, save that object) | Claude. There is no second "production" fit that was never evaluated |
 | 2026-12-25 | EASE is fitted on the 16,000 most-interacted items | Claude. The dense Gram matrix for 48,000 items needs about 9 GB; the machine has 15 GB |
+| 2027-01-01 | The product page's "Similar items" default is `similar_blend` (interaction, description and photo neighbours merged); the live profile keeps `similar` | Claude. `PLAN.md` 4.2 row 6 asks for this blend; measured with `reco eval similar` under a rule set before the run: short on 0% of catalog pages against 57%, hit@12 0.237 against 0.218. Weights hand-set. One line in `configs/policies.yaml` reverts it |
 
 ## Measured facts
 
@@ -469,9 +470,53 @@ photo keep a zero vector, which scores 0 against every history. Saved as `image_
 - It is in the model cards (24 models), the README table and the report (sections 4 and the
   cold-start tables). The live profile does not publish it (98 MB).
 
-Deviation from `PLAN.md` section 4.2, row 6, unchanged by this: the default "Similar items" policy
-uses interaction neighbours only (`itemknn`, `rp3beta`); the text and photo neighbours are Lab
-policies, not part of that default. Neither ranker has the photo model among its sources.
+Neither ranker has the photo model among its sources.
+
+**The similar-items rail: interaction, description and photo neighbours merged (2027-01-01,
+15:01 to 15:23).** `PLAN.md` section 4.2, row 6 asks for text and image neighbours blended with
+co-view weights; until now the rail's default (`similar`) merged `itemknn` and `rp3beta` only, and
+item 23 of "Needs the user" recorded that it ran short of neighbours.
+
+- **New policy `similar_blend`**: `itemknn` 1.0, `rp3beta` 0.6, `text_emb` 0.4, `image_emb` 0.2,
+  merged by weighted reciprocal-rank fusion, fallback `category_popular`. The weights are set by
+  hand and were not tuned.
+- **New command `reco eval similar`** (`reco/eval/similar.py`, three unit tests). It goes through
+  the serving engine with the product page's own request. Task: a shopper's interaction in the test
+  period whose previous interaction is a different product of the same leaf type; 60,844 shoppers
+  have such a pair, 20,000 are drawn (seed 0), one pair a shopper. Hit and MRR are read from the
+  list the policy built before exploration samples from it. "Short" is `fallback_used`: the
+  policy's own candidates did not fill the twelve places. It is also counted on 4,000 products
+  drawn evenly from the catalog. Result in `artifacts/eval/similar.json`:
+
+  | Policy | Hit@12 | Hit@3 | MRR | Short, pairs | Short, catalog |
+  |---|---|---|---|---|---|
+  | `similar` | 0.2183 [0.2125, 0.2251] | 0.1122 [0.1077, 0.1179] | 0.0982 [0.0947, 0.1024] | 30.6% | 57.0% |
+  | `similar_blend` | 0.2367 [0.2308, 0.2428] | 0.1185 [0.1144, 0.1240] | 0.1011 [0.0979, 0.1048] | 0% | 0% |
+  | `text_similar` | 0.1933 [0.1883, 0.1994] | 0.0919 [0.0883, 0.0966] | 0.0795 [0.0766, 0.0827] | 0% | 0% |
+  | `image_similar` | 0.1542 [0.1503, 0.1590] | 0.0697 [0.0667, 0.0737] | 0.0616 [0.0593, 0.0644] | 0% | 0% |
+  | `random` | 0.0522 [0.0494, 0.0555] | 0.0138 [0.0119, 0.0153] | 0.0140 [0.0128, 0.0153] | 0% | 0% |
+
+- **Decision rule, written before the run:** the blend becomes the default if it is short less
+  often and its hit@12 is not lower. Both hold (the hit@12 intervals do not overlap; at 3 and in
+  MRR they do). Applied: `surfaces.pdp_similar: similar_blend`; the live profile sets
+  `pdp_similar: similar` because it does not publish the description and photo vectors. Display
+  names: `similar_blend` is "Similar items", `similar` is "Similar items (interactions only)".
+- **Run twice.** The first run had no `random` row (kept as `artifacts/eval/similar.first.json`);
+  the second added it and gave the same numbers for the other four.
+- **Checked after the change.** `reco ops promote --surface pdp_similar`: champion
+  `similar_blend`, challenger `rp3beta`, gate pass, exit 0 (coverage is still compared with
+  `itemknn`, the champion's first retriever). `reco ops measure-profile --profile local`: every
+  surface served by its own default, `pdp_similar` p50 7.9 ms, p95 8.7 ms (2.2 ms for `similar` on
+  the home rail); 1,305.6 MB resident with 19 models (1.2 GB with 18 before `image_emb`); measured
+  while the GRU4Rec check ran on the same machine.
+- **Limits.** The task is a proxy (the next product of the same type also holds coincidence, and
+  a review is not a page view). Four policies and one reference were read on the test period once;
+  there was no validation round because nothing was tuned. `home_because_viewed`, `wishlist_more`
+  and `wishlist_cheaper` still default to `similar` and were not measured. The promotion gate
+  compares models and does not see the rail's fill: promoting `rp3beta` alone would bring the
+  short rail back (57% of its shadow slates were short in the recorded run). The demo store has no
+  content models, so its rail serves the blend's two interaction sources, which the profile rule
+  allows for a surface's own default.
 
 ### Stage 5: Neural models, ranker, re-rankers (2026-12-25, partly open)
 
