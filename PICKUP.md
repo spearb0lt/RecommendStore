@@ -171,8 +171,9 @@ that created it. A new session creates it again (tool `CronCreate`, loaded throu
     stale window was closed with "No thanks". By the owner's rule the results of this VM come back
     as **zip downloads through the browser** (the owner approved that fallback; the file lands in
     the owner's Downloads folder). Do it at milestones: in the terminal
-    `cd /content/rs && zip -qr /content/results.zip artifacts/eval artifacts/lab artifacts/rl artifacts/models configs/models /content/*.log`
-    (leave out `artifacts/models` if only numbers are needed), `touch /content/stop` to end the
+    `cd /content/rs && zip -qr /content/results.zip artifacts/eval artifacts/lab artifacts/rl/cells artifacts/rl/*.json artifacts/models artifacts/models_train configs/models /content/*.log`
+    (`artifacts/models_train` holds the training-period copies the rankers need; leave both model
+    folders out if only numbers are needed), `touch /content/stop` to end the
     keep-alive cell, then a cell `from google.colab import files; files.download('/content/results.zip')`,
     then `rm /content/stop` and run the keep-alive cell again. **Done once, at 23:33 on
     2027-01-01, and it works:** `/content/small.zip` (evaluation files, model settings, the six
@@ -200,7 +201,26 @@ that created it. A new session creates it again (tool `CronCreate`, loaded throu
     `/content/tune.log`: one model after another, ten trials each, in this order: sasrec, hstu,
     gru4rec, sasrec_gbce, sasrec_sampled, twotower, bpr, multvae, lightgcn
     (`reco train run --models <m> --trials 10 --max-minutes 90`; a failed model prints
-    `FAILED <m>` and the loop goes on; `ALLDONE` at the end). Each finished model rewrites its
+    `FAILED <m>` and the loop goes on; `ALLDONE` at the end). **How the tuned models come into
+    the repository (decided 2027-01-02, not started):** all at once, not one by one, because the
+    two learned rankers and every derived table are built on these retrievers and a ranker may
+    only serve with the retrievers it was trained on. (1) When the loop has ended (or the VM's time
+    runs out: then the rest of the loop in a new VM after `install data` and unpacking the zip),
+    in the VM: `cd /content/rs && git pull` (brings the tie rule and the `rest` stage; only when no
+    tuning runs) and `bash scripts/clean_clone_run.sh rest` with `NEURAL`-style care: its first
+    step retrains Mult-VAE and LightGCN with one trial, so comment that step out if the loop has
+    tuned them, or run the later steps by hand (`reco train embed-text`, `reco rank prepare`,
+    `reco rank train --sources ...`, `... --name ltr_lite ...`, `reco train embed-images`,
+    `reco train run --models semantic_ids --trials 1 --max-minutes 60`). This also closes the plan
+    sub-item "The rest in the same way" of the clean-clone run. (2) Zip-download with both model
+    folders. (3) On the laptop, with the benchmark finished: copy `configs/models`,
+    `artifacts/eval/{val,test,tuning,training}`, `artifacts/models`, `artifacts/models_train` to
+    `artifacts/backup/before-tuning/`, then put the Colab files in. (4) Build everything that is
+    derived from the models again: `reco eval leaderboard`, `reco eval cards` and
+    `export-markdown`, the top-K and FAISS exports, ablation, cold start, the similar-rail
+    studies, the shuffle test, `reco serve pack`, `reco ops measure-profile`, the gate report;
+    then the numbers of `docs/report.md` and the model cards; full tests. (5) Tick "Same-budget
+    tuning" and the clean-clone sub-item, with a dated note under Stage 4. Each finished model rewrites its
     `configs/models/<m>.yaml`, `artifacts/eval/{val,test}/<m>.json` and `artifacts/models/<m>` in
     the VM. Progress: `grep -a 'trial\|===\|FAILED\|test:' /content/tune.log | tail`. The clone
     is at commit `7613e78` (the evaluator before the tie rule; for these models the two orders
