@@ -2,7 +2,7 @@
 
 Written by `reco data audit` from the processed files; edit the generator (`reco/data/datacard.py`), not this file. Every number below is an aggregate.
 
-- Generated: 2026-12-25T09:01:13Z
+- Generated: 2027-01-01T13:02:06Z
 - Dataset version: `41a308703b3f` (hash of the four Parquet files; built 2026-12-25T07:22:53+00:00)
 - Source: Amazon Reviews 2023 (McAuley Lab, UC San Diego; https://amazon-reviews-2023.github.io/). The dataset page states no licence, so nothing derived from it at row level is committed to this repository: no Parquet, no embeddings, no model weights. This card holds aggregate counts only.
 
@@ -168,7 +168,7 @@ Items per leaf category (the category an item is attached to; 837 are in use): m
 
 Presence in the data: 48,000 of 48,000 items have a `large` URL and 48,000 have a `hi_res` URL (the build rule requires one); 48,000 use HTTPS for both. Gallery size: mean 4.95 photos (capped at 6); 4,484 items have a single photo. Hosts: m.media-amazon.com (48,000).
 
-Live check (2026-12-25T09:06:38+00:00): 200 items drawn at random (seed 0); HTTP HEAD (ranged GET when HEAD is refused); 200 or 206 counts as available.
+Live check (2027-01-01T13:02:16+00:00): 200 items drawn at random (seed 0); HTTP HEAD (ranged GET when HEAD is refused); 200 or 206 counts as available.
 
 | URL kind | Checked | Available | Success rate | 95% CI (Wilson) | Status codes |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -304,7 +304,39 @@ Method: a first-order transition model. Counts of consecutive item pairs are fit
 
 Sequential rules (support >= 5, confidence >= 0.1, training period): 1,013 two-item rules in the true order against 51.8 after shuffling (-94.9%); 276 three-item rules against 15.8 (-94.3%). The absolute number of rules is small for 48,000 items, the same caveat the paper attaches to its Amazon subsets.
 
-Reading: verdict `sequential`. 20.8% of tasks follow an item reviewed the same day; shuffling the input changes their hit rate by -53.7%, against -26.7% for tasks whose previous item is from an earlier day. Sequence models are worth building, with two expectations: recency features should capture much of the gain, and a model that only learns order (not co-occurrence) will be weak. This test is not a SASRec result; the model-based version of the paper's test is still to be run when the sequence models exist.
+Reading: verdict `sequential`. 20.8% of tasks follow an item reviewed the same day; shuffling the input changes their hit rate by -53.7%, against -26.7% for tasks whose previous item is from an earlier day. Sequence models are worth building, with two expectations: recency features should capture much of the gain, and a model that only learns order (not co-occurrence) will be weak. This test is not a SASRec result; the model-based version of the paper's test follows.
+
+### The same test with the trained models
+
+The most recent items of each history were put in random order and the trained models asked again. On the next item a user took, which is the paper's target, a shuffle costs 2 of 7 models more than 10% of HitRate@10 (`gru4rec`, `ease`); `sasrec`, `hstu`, `twotower`, `rp3beta`, `itemknn` lose less than that, or nothing. The largest change is `ease` at -16.2% [-19.4%, -12.7%]. On every item the user took in the validation period, which is how this project scores a model, a shuffle costs 1 of 7 models more than 10% of HitRate@10 (`ease`); `sasrec`, `hstu`, `gru4rec`, `twotower`, `rp3beta`, `itemknn` lose less than that, or nothing. The largest change is `ease` at -12.9% [-15.6%, -10.5%].
+
+Each model was fitted on the training period alone and scored on the validation period (100,000 users with two or more items of history; 19,663 with one item cannot be shuffled and are left out; the test period is not read). A history is shown twice: as it happened, and with its most recent 50 items in random order, so the model sees the same items and only their order differs. The shuffled arm is the mean of 5 shuffles; the interval of the relative change is a paired 95% percentile interval from 300 resamples of users. Both targets are scored from the same ranked lists. The next item is the first item a user took in the validation period (items sharing that first timestamp all count); the paper holds out each test user's last interaction, so this is the target to compare with its numbers. Jaccard@10 compares the ten recommendations from the true order with the ten from a shuffled one (shared items over all items in either list). The paper reads a change above -10% together with a Jaccard score above 0.33 as weak sequential structure; a model is called mixed here when its measures fall on both sides. Other differences from the paper: its models read up to 128 items and these read 50, and these models were trained for the project's leaderboard, not for this test. Measured 2027-01-01 with `reco eval seq-shuffle`.
+
+**The next item (the paper's target)**
+
+| Model | HitRate@10, true order | Shuffled | Change (95% CI) | NDCG@10 change (95% CI) | Jaccard@10 | Reading |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `sasrec` | 2.04% | 1.91% | -6.2% [-8.6%, -3.8%] | -8.1% [-10.3%, -5.9%] | 0.47 | barely uses the order |
+| `hstu` | 2.03% | 1.84% | -9.5% [-11.9%, -6.9%] | -11.7% [-14.2%, -9.0%] | 0.45 | mixed: the measures disagree |
+| `gru4rec` | 1.79% | 1.59% | -11.2% [-13.4%, -9.1%] | -11.6% [-13.6%, -9.7%] | 0.54 | mixed: the measures disagree |
+| `twotower` | 1.54% | 1.46% | -5.7% [-8.0%, -3.3%] | -5.8% [-8.4%, -3.7%] | 0.59 | barely uses the order |
+| `ease` | 1.21% | 1.02% | -16.2% [-19.4%, -12.7%] | -17.4% [-20.7%, -14.1%] | 0.36 | mixed: the measures disagree |
+| `rp3beta` | 1.32% | 1.21% | -8.3% [-11.0%, -5.9%] | -8.9% [-11.5%, -6.5%] | 0.55 | barely uses the order |
+| `itemknn` | 1.12% | 1.12% | +0.1% [-0.2%, +0.4%] | +0.1% [-0.1%, +0.3%] | 0.99 | barely uses the order |
+
+**Every item of the validation period (this project's target)**
+
+| Model | HitRate@10, true order | Shuffled | Change (95% CI) | NDCG@10 change (95% CI) | Reading |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `sasrec` | 3.80% | 3.59% | -5.4% [-7.0%, -3.7%] | -7.3% [-9.0%, -5.4%] | barely uses the order |
+| `hstu` | 3.82% | 3.54% | -7.3% [-9.3%, -5.3%] | -10.3% [-12.4%, -8.3%] | mixed: the measures disagree |
+| `gru4rec` | 3.43% | 3.11% | -9.3% [-11.1%, -7.6%] | -9.7% [-11.3%, -7.9%] | barely uses the order |
+| `twotower` | 3.01% | 2.87% | -4.9% [-6.6%, -3.2%] | -5.6% [-7.4%, -4.0%] | barely uses the order |
+| `ease` | 2.25% | 1.96% | -12.9% [-15.6%, -10.5%] | -14.3% [-17.1%, -11.5%] | mixed: the measures disagree |
+| `rp3beta` | 2.40% | 2.22% | -7.3% [-9.1%, -5.4%] | -7.8% [-9.9%, -5.8%] | barely uses the order |
+| `itemknn` | 2.07% | 2.07% | -0.0% [-0.2%, +0.2%] | +0.0% [-0.1%, +0.1%] | barely uses the order |
+
+The neighbour models (`itemknn`, `rp3beta`, `ease`) are not sequence models: each weights a history by position with a tuned recency decay, so a shuffle changes which items count most. Their rows say how much of the order signal is reachable by weighting recent items, without modelling transitions. A model whose row is missing had no fit on the training period alone.
 
 ## 17. Overlap with Amazon Reviews 2018 `also_buy` / `also_view`
 

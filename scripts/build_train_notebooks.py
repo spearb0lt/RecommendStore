@@ -465,11 +465,28 @@ print("text vectors (two-tower features, semantic IDs):", (EMB / "text.npy").exi
             code(
                 """
 import json
+import shutil
 
 from reco.train import runner
 
 if SMOKE:  # two small models, a few seconds each
     MODELS, TRIALS, MAX_MINUTES, EVAL_USERS = ["bpr", "sasrec"], 1, 0.5, None
+
+
+
+def keep(name):
+    # Copy one finished model to Drive at once: a session that ends early loses only the model in flight.
+    if DRIVE_DIR is None:
+        return
+    for rel in (f"artifacts/models/{name}", f"artifacts/models_train/{name}", "artifacts/eval", f"configs/models/{name}.yaml"):
+        src = WORK / rel
+        if src.is_dir():
+            shutil.copytree(src, DRIVE_DIR / rel, dirs_exist_ok=True)
+        elif src.is_file():
+            (DRIVE_DIR / rel).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(src, DRIVE_DIR / rel)
+    print("kept on Drive:", name)
+
 
 summaries, failed = {}, []
 for name in MODELS:
@@ -484,6 +501,7 @@ for name in MODELS:
     out = WORK / "artifacts" / "eval" / "training"
     out.mkdir(parents=True, exist_ok=True)
     (out / f"{name}.json").write_text(json.dumps(summaries[name], indent=2, default=float))
+    keep(name)
 print("failed:", failed or "none")
 """
             ),

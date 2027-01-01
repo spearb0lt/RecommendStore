@@ -125,7 +125,9 @@ DEVICE = "cuda" if torch.cuda.is_available() and not SMOKE else "cpu"  # the sel
 # False: the fits run in this process, one Python process in all. True: each batch of fits runs in a worker
 # process that saves every model as it finishes and is restarted if it dies (costs a second copy of torch in memory).
 ISOLATE = False
-RESULTS = WORK / "artifacts" / "rl"
+# With Drive mounted the results are written there directly: every finished cell of a study is a file,
+# so a session that ends early loses one cell and running the notebook again continues from the rest.
+RESULTS = (DRIVE_DIR if DRIVE_DIR is not None and not SMOKE else WORK) / "artifacts" / "rl"
 
 
 def fetch(rel, pattern):
