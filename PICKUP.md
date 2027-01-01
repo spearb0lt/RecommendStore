@@ -2,7 +2,7 @@
 
 Written for a new session (any model) that has none of the previous conversation. Read this file
 top to bottom, then `CLAUDE.md` (rules, commands, machine limits), then the "Resume here" section
-of `PROGRESS.md`. `PLAN.md` section 16 is the checklist. Last update: 2027-01-01, 12:25 local. The owner stopped the session on 2026-12-26 at 10:00 ("stop
+of `PROGRESS.md`. `PLAN.md` section 16 is the checklist. Last update: 2027-01-01, 14:17 local. The owner stopped the session on 2026-12-26 at 10:00 ("stop
 now store everything") and started it again on 2027-01-01 ("continue ... keep the auto resume
 script and everything from the past session and run").
 
@@ -67,18 +67,21 @@ that created it. A new session creates it again (tool `CronCreate`, loaded throu
   hours: the first parameter file took 858 s an epoch in the earlier attempt and has 10 epochs,
   then a second file, then a refit. Nothing else heavy next to it, and no `uv sync`.
   No server is running (ports 8000, 3000 and 3010 are free).
-- **Running since 13:24 on 2027-01-01, on the CPU: the image embeddings** (Stage 4's open item):
-  `OMP_NUM_THREADS=6 uv run --no-sync python -m reco train embed-images --device cpu --batch-size 64`,
-  log `artifacts/logs/embed-images.log` (ends with `EXIT <code>`; about 35 minutes, 23 photos a
-  second in a trial). It fetches each photo at 320 pixels (`reco/data/photos.py`), writes
-  `artifacts/embeddings/image.npy` and then builds, scores and saves the model `image_emb`
-  (`artifacts/models/image_emb`, `configs/models/image_emb.yaml`, leaderboard rows). It has no
-  resume: if it was stopped, start it again. Afterwards: a Lab policy for it in
-  `configs/policies.yaml` (as `text_emb` has), `reco eval cold-start --models image_emb --resume`,
-  `reco eval cards`, `reco eval export-markdown model_cards --out docs/model-cards.md`, the
-  leaderboard document, notebook 04 rebuilt (`scripts/build_train_notebooks.py`), a note under
-  Stage 4 in `PROGRESS.md`, and the Stage 4 tick in `PLAN.md` (line "text and image embedding
-  neighbours").
+- **Running since 14:15 on 2027-01-01, on the CPU and the network: the review text of all eight
+  departments** (Stage 1's open item): `uv run --no-sync python -m reco data reviews`, log
+  `artifacts/logs/reviews.log` (one line per finished department, then `EXIT <code>`). It streams
+  27.3 GB (1.65 MB a second measured at 14:16, so about 4.5 hours) and keeps up to 20 reviews per
+  catalog item; nothing raw is stored. It can be restarted with the same command: a finished
+  department is kept in `data/interim/reviews/<dept>.parquet` with `<dept>.stats.json`, and a
+  department cut short by an earlier `--max-bytes` run (`games` was) is now read again. When it
+  ends with `EXIT 0`: `data/processed/reviews.manifest.json` must say `"complete": true`; then
+  `uv run --no-sync python -m reco serve load-reviews` (Postgres of the `core` profile), look at a
+  product page of a department other than games, update `docs/data-card.md` (`reco data card` if
+  it has the review counts), "Needs the user" item 12 in `PROGRESS.md` (the review half is then
+  no longer owed), the Stage 1 note and the `PLAN.md` Stage 1 line about review text.
+- Finished 2027-01-01, 14:00: the image embeddings and the model `image_emb` (note under Stage 4
+  in `PROGRESS.md`, ticked, commit `67844af`). Finished 14:12: the RecTools cross-check on the
+  real test period (note under Stage 2, ticked, commit `694d9e3`).
   Docker Desktop runs the `core` profile (Postgres, Valkey); stop it with
   `docker compose -f infra/compose/docker-compose.yml --profile core down` when memory is needed.
 
@@ -142,8 +145,10 @@ Motion package), `components/layout/photo-host-hint.tsx`, and `npm test`.
    section 4 (which says the row "should not be quoted as GRU4Rec" until this exists).
 3. Stage 7 leftovers on the GPU: full-catalog RL runs, `reco rl export-presets`, the full
    RetailRocket benchmark.
-4. Stage 4 image-embedding neighbours and same-budget tuning (Colab, notebook 05); Stage 2 RecTools
-   cross-check (`uv add --no-sync`, then the sync as in `CLAUDE.md`).
+4. Same-budget tuning (Colab, notebook 05; Colab has not been run yet, and mounting Drive there
+   needs the owner's click). Done 2027-01-01: Stage 4 image-embedding neighbours and the Stage 2
+   RecTools cross-check.
+4a. **Running** (started 14:15 on 2027-01-01): the review text of all departments, see section 4.
 5. Stage 12: demo video and preview GIF, screen-reader pass, the clean-clone run, portfolio
    entry.
 6. Waiting for the owner ("Needs the user" in `PROGRESS.md`): deployment accounts, gate thresholds,
