@@ -21,3 +21,11 @@ repos:
         language: system
         types_or: [python, pyi]
         require_serial: true
+      # The notebooks carry copies of library modules; a change under reco/ makes them stale and
+      # CI fails on it. Rebuild with the scripts/build_*_notebook*.py the message names.
+      - id: notebooks-current
+        name: notebooks match the library
+        entry: uv run --no-sync pytest -q -p no:cacheprovider tests/unit/test_notebooks.py tests/unit/test_rl_notebook.py tests/unit/test_multitask_notebook.py
+        language: system
+        files: ^(reco/|scripts/build_|notebooks/|tests/unit/test_.*notebook)
+        pass_filenames: false

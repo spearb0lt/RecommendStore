@@ -155,6 +155,10 @@ Gotchas measured on this machine:
   setup-uv post step times out.
 - The user's keys file contains non-assignment lines. `reco.config` parses it tolerantly and
   silently; never switch back to a parser that echoes unparsable lines.
+- The notebooks carry copies of library modules (`scripts/build_*_notebook*.py`). After any change
+  under `reco/`, rebuild them (`build_train_notebooks`, `build_rl_notebooks`,
+  `build_multitask_notebook`, `build_data_notebooks`) or CI fails on the drift tests; the commit
+  hook `notebooks-current` checks it.
 - Evaluation rule: tune on VAL (fit on TRAIN), refit on TRAIN+VAL, score TEST once, and save that
   same fitted model for serving (`reco/eval/runner.py`).
 
