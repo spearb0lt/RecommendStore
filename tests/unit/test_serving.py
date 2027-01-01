@@ -396,6 +396,105 @@ def test_surface_scopes(tiny_engine, tiny_catalog):
     assert cheap.items and all(cat.price[i] <= 15.0 for i in cheap.items)
 
 
+def test_a_product_in_a_tiny_category_gets_its_similar_rail_from_the_department(tiny_catalog, tiny_models):
+    """The source has promotional category nodes with a handful of products, or one. Their rail
+    was short or empty under every policy; the pool now widens to the department, closest first."""
+    from reco.serving.engine import Engine
+
+    cat = tiny_catalog
+    anchor = 42
+    same_type, other_type = [i for i in range(cat.n_items) if cat.cat[i] == cat.cat[anchor] and i != anchor][
+        :2
+    ]
+    leaf, l1 = cat.cat.copy(), cat.cat_l1.copy()
+    node, its_type, its_other_type = int(l1.max()) + 1000, int(leaf.max()) + 1000, int(leaf.max()) + 1001
+    l1[[anchor, same_type, other_type]] = node  # a node of three products, of two types
+    leaf[[anchor, same_type]] = its_type
+    leaf[other_type] = its_other_type
+    small = dataclasses.replace(cat, cat=leaf, cat_l1=l1)
+    engine = Engine(small, load_policies(), tiny_models)
+
+    for policy in ("similar", "similar_blend", "rp3beta"):
+        slate = engine.recommend(
+            RecContext(surface="pdp_similar", anchor_item=anchor, seed=1, policy_id=policy)
+        )
+        assert len(slate.items) == 12 and anchor not in slate.pool_ids, policy
+        assert all(small.dept_idx[i] == small.dept_idx[anchor] for i in slate.pool_ids), policy
+        # the product of the same type leads, then the other product of the node, then the department
+        assert slate.pool_ids[:2] == [same_type, other_type], policy
+        assert slate.pool_scores == sorted(slate.pool_scores, reverse=True)
+        assert np.isclose(slate_log_prob(np.array(slate.pool_scores), _order(slate), slate.explore),
+                          float(np.log(slate.propensities).sum()))  # fmt: skip
+
+    # a product alone in its node: the rail is no longer empty
+    l1[[same_type, other_type]] = cat.cat_l1[[same_type, other_type]]
+    leaf[[same_type, other_type]] = cat.cat[[same_type, other_type]]
+    alone = Engine(dataclasses.replace(cat, cat=leaf, cat_l1=l1), load_policies(), tiny_models)
+    slate = alone.recommend(RecContext(surface="pdp_similar", anchor_item=anchor, seed=1))
+    assert len(slate.items) == 12 and all(cat.dept_idx[i] == cat.dept_idx[anchor] for i in slate.items)
+
+    # a category that can fill the rail is untouched: nothing from outside it
+    usual = Engine(cat, load_policies(), tiny_models).recommend(
+        RecContext(surface="pdp_similar", anchor_item=anchor, seed=1)
+    )
+    assert all(cat.cat_l1[i] == cat.cat_l1[anchor] for i in usual.pool_ids)
+
+
+def test_products_of_the_type_that_no_model_returned_still_reach_the_similar_rail(tiny_catalog, tmp_path):
+    """A type large enough to be the whole pool, of which the policy's model knows three products
+    (nobody has interacted with the others): the rest of the type is added and the rail is full.
+    Before, the pool kept the size the model gave it and the rail came back with three."""
+    from reco.models.base import Recommender
+    from reco.serving.engine import Engine, ModelStore
+    from reco.serving.policy import PolicyBook, PolicySpec, RetrieverSpec
+
+    cat = tiny_catalog
+    anchor = 42
+    category = [i for i in range(cat.n_items) if cat.cat_l1[i] == cat.cat_l1[anchor] and i != anchor]
+    kind = category[::3]  # thirteen products become one product type with the anchor
+    assert len(kind) == 13
+    leaf = cat.cat.copy()
+    leaf[[anchor, *kind]] = int(leaf.max()) + 1000
+
+    class Few(Recommender):
+        """Knows three neighbours; scores 0, "no evidence", for everything else."""
+
+        name = "few"
+        family = "item-item"
+
+        def fit(self, ds, upto=0):
+            self.n_items = cat.n_items
+            return self
+
+        def score(self, batch):
+            out = np.zeros((len(batch), cat.n_items), dtype=np.float32)
+            out[:, kind[:3]] = [3.0, 2.0, 1.0]
+            return out
+
+        def _save(self, path): ...
+
+        def _load(self, path): ...
+
+    store = ModelStore(root=tmp_path)
+    store.put("few", Few().fit(None))
+    few = PolicySpec(
+        id="few", name="Few", family="test", description="", retrievers=(RetrieverSpec(model="few"),)
+    )
+    book = load_policies()
+    engine = Engine(
+        dataclasses.replace(cat, cat=leaf), PolicyBook({**book.policies, "few": few}, book.defaults), store
+    )
+    slate = engine.recommend(
+        RecContext(surface="pdp_similar", anchor_item=anchor, seed=1, policy_id="few", trace=True)
+    )
+    assert slate.policy.id == "few" and len(slate.items) == 12
+    assert slate.pool_ids[:3] == kind[:3] and set(slate.pool_ids) == set(kind)
+    added = [tr for tr in slate.traces if any(st["name"] == "same product type" for st in tr["stages"])]
+    assert len(added) >= 9  # at least nine of the twelve shown came from the type, not from the model
+    assert np.isclose(slate_log_prob(np.array(slate.pool_scores), _order(slate), slate.explore),
+                      float(np.log(slate.propensities).sum()))  # fmt: skip
+
+
 def test_complement_surface_recovers_the_planted_pair(tiny_engine):
     # items (2n, 2n+1) are always bought together and sit on sibling shelves
     lead = 0

@@ -345,7 +345,7 @@ surfaces:
   home_bundles: complements
   listing_recommended: for_you
   # Interaction neighbours with the text and photo neighbours behind them (PLAN.md 4.2, row 6).
-  # `reco eval similar`, test period: the rail is never short (`similar` alone is short on 57% of
+  # `reco eval similar`, test period: the rail is never short (`similar` alone is short on 56% of
   # product pages) and the next same-type pick is in it more often (0.237 against 0.218).
   pdp_similar: similar_blend
   pdp_bundle: complements

@@ -28,3 +28,11 @@ latency:
 memory:
   max_artifact_mb: 200       # the saved model directory
   max_resident_mb: 450       # PLAN.md 10.5; "not checked" until measured
+
+# A surface serves a policy, and a policy can be accurate and still have too few candidates for a
+# surface's scope (a same-type rail for a product nobody bought). The model rows above do not show
+# that, so the promotion commands also compare how often the challenger policy and the champion
+# policy are short of a full slate on the surface, on the same requests. "Not checked" until
+# `reco ops measure-fill --surface S` has stored both. null leaves the rule out.
+fill:
+  max_short_increase: 0.05   # the challenger may be short on at most this share of requests more

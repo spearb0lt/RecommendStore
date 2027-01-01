@@ -64,6 +64,9 @@ class GateConfig:
     max_serving_p95_ms: float | None = 150.0  # PLAN.md 10.5
     max_artifact_mb: float | None = 200.0
     max_resident_mb: float | None = 450.0  # PLAN.md 10.5
+    # a surface's challenger policy may be short of a full slate this much more often than its
+    # champion, as a share of requests (reco.ops.fill); None leaves the rule out
+    max_short_increase: float | None = 0.05
 
     def to_json(self) -> dict[str, Any]:
         return asdict(self)
@@ -79,6 +82,7 @@ _SECTIONS: dict[str, dict[str, str]] = {
     "champion": {"model": "champion_model", "surface": "champion_surface"},
     "latency": {"max_eval_ms_per_user": "max_eval_ms_per_user", "max_serving_p95_ms": "max_serving_p95_ms"},
     "memory": {"max_artifact_mb": "max_artifact_mb", "max_resident_mb": "max_resident_mb"},
+    "fill": {"max_short_increase": "max_short_increase"},
 }
 
 
@@ -111,6 +115,8 @@ def parse_config(doc: Mapping[str, Any] | None) -> GateConfig:
         value = getattr(cfg, name)
         if value is not None and float(value) <= 0:
             raise ValueError(f"{name} must be positive, or null to leave the budget out")
+    if cfg.max_short_increase is not None and not 0.0 <= float(cfg.max_short_increase) <= 1.0:
+        raise ValueError("fill.max_short_increase must be between 0 and 1, or null to leave the rule out")
     return cfg
 
 
@@ -418,6 +424,13 @@ def lab_document(
         ["Serving p95", _limit(cfg.max_serving_p95_ms, "ms")],
         ["Artifact size", _limit(cfg.max_artifact_mb, "MB")],
         ["Resident memory", _limit(cfg.max_resident_mb, "MB")],
+        [
+            "Rail fill (a surface's challenger policy, checked at promotion)",
+            "no budget"
+            if cfg.max_short_increase is None
+            else f"short of a full slate at most {cfg.max_short_increase * 100:g} points more often than "
+            "the champion",
+        ],
     ]
     summary = (
         f"{len(verdicts)} models with a test row: {count[PASS]} pass, {count[FAIL]} fail, "

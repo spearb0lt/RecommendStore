@@ -13,6 +13,13 @@ app = typer.Typer(
 EXIT = {"pass": 0, "fail": 1, "incomplete": 2}
 
 
+def _profile_name() -> str:
+    """The deployment profile this checkout's commands act under, as `_deployed_book` reads it."""
+    from reco import config
+
+    return config.local_setting("RECO_PROFILE") or "local"
+
+
 def _dataset_version() -> str:
     from reco import config
 
@@ -114,6 +121,53 @@ def measure_profile(
     )
 
 
+@app.command("measure-fill")
+def measure_fill(
+    surface: str = typer.Option(..., help="The surface."),
+    policy: list[str] = typer.Option(
+        [], help="A policy to measure; repeat it. Default: the surface's champion and its challenger."
+    ),
+    requests: int = typer.Option(2000, min=50, help="Requests per policy; every policy gets the same ones."),
+    seed: int = 0,
+) -> None:
+    """Serve a surface with its champion and its challenger through the serving engine and store
+    how often each was short of a full slate. The promotion commands read the result."""
+    from reco.ops import fill as f
+    from reco.ops import measure as m
+    from reco.serving.catalog import Catalog
+    from reco.serving.engine import Engine, ModelStore
+    from reco.serving.policy import SURFACES
+
+    if surface not in SURFACES:
+        raise typer.BadParameter(f"unknown surface {surface}")
+    book = _deployed_book()
+    champion = book.default_for(surface)
+    names = list(policy)
+    if not names:
+        _, rollouts = _deployed_rollouts(book)
+        rollout = rollouts.rollouts.get(surface)
+        names = [champion] + ([rollout.challenger] if rollout else [])
+    for name in names:
+        if book.get(name) is None:
+            raise typer.BadParameter(f"unknown policy {name}")
+    engine = Engine(Catalog.load(), book, ModelStore(only=book.published))
+    for name in names:
+        # only a surface's own default may be served without one of its models (and is measured so)
+        if name != champion and (missing := engine.missing_models(name)):
+            typer.echo(f"{name} needs models that are not saved or not published here: {sorted(missing)}")
+            raise typer.Exit(1)
+    histories = [] if SURFACES[surface].seed == "anchor" else m.sample_histories(requests, seed)
+    for name in names:
+        result = f.measure(engine, surface, name, histories, requests=requests, seed=seed)
+        result["dataset_version"] = _dataset_version()
+        result["profile"] = _profile_name()
+        typer.echo(
+            f"{surface}, {name}: short of a full slate on {result['short']:.1%} of {result['requests']:,} "
+            f"requests ({result['asked_with']}); fewer items than the surface shows on {result['fewer']:.1%}, "
+            f"none on {result['empty']:.1%} -> {f.store(result)}"
+        )
+
+
 @app.command("gate-report")
 def gate_report() -> None:
     """Write artifacts/lab/gate.json: the verdict of every model that has a test row."""
@@ -131,15 +185,26 @@ def gate_report() -> None:
     typer.echo(str(path))
 
 
-def _gate_policy(policy, surface: str) -> str:
-    """Print the gate's verdict for every model a policy uses; return pass, fail or incomplete."""
+def _gate_policy(policy, surface: str, champion_policy: str | None = None) -> str:
+    """Print the gate's verdict for every model a policy uses, then for the policy on the surface
+    (how often it is short of a full slate, against `champion_policy`); return pass, fail or
+    incomplete."""
+    from reco.ops import fill as f
     from reco.ops import gate as g
 
     cfg = g.load_config()
     rows = g.load_rows()
-    champion, how = g.champion_model(cfg, _deployed_book(), surface)
+    book = _deployed_book()
+    champion, how = g.champion_model(cfg, book, surface)
     typer.echo(f"gate baseline: {cfg.baseline}; coverage is compared with {champion or 'none'} ({how})")
     verdicts = [g.check(model, rows, cfg, champion) for model in policy.models]
+    if cfg.max_short_increase is not None:
+        against = book.get(champion_policy or book.default_for(surface))
+        filled = f.rule(
+            surface, policy, against, cfg, dataset_version=_dataset_version(), profile=_profile_name()
+        )
+        state = {g.PASS: g.PASS, g.FAIL: g.FAIL}.get(filled.state, g.INCOMPLETE)
+        verdicts.append(g.Verdict(model=f"{policy.id} on {surface}", verdict=state, rules=(filled,)))
     for v in verdicts:
         typer.echo(g.format_table(v))
     states = {v.verdict for v in verdicts}
@@ -174,9 +239,9 @@ def promote(
     typer.echo(
         f"surface {surface}: champion {champion_policy}, challenger {challenger.id} (mode {rollout.mode})"
     )
-    overall = _gate_policy(challenger, surface)
+    overall = _gate_policy(challenger, surface, champion_policy)
     if overall == "fail":
-        typer.echo("No edit is proposed: a model of the challenger failed the gate.")
+        typer.echo("No edit is proposed: the challenger failed the gate.")
         raise typer.Exit(1)
     if overall == "incomplete":
         typer.echo(
@@ -511,9 +576,9 @@ def registry_challenge(
     if champion_policy == policy:
         typer.echo(f"{policy} already is the champion of {surface}.")
         raise typer.Exit(1)
-    overall = _gate_policy(spec, surface)
+    overall = _gate_policy(spec, surface, champion_policy)
     if overall == "fail":
-        typer.echo("No alias was set: a model of this policy failed the gate.")
+        typer.echo("No alias was set: this policy failed the gate.")
         raise typer.Exit(1)
     version = reg.register(surface, spec, note=note)
     reg.set_alias(surface, r.CHALLENGER, version)
@@ -547,9 +612,10 @@ def registry_promote(
             "configuration this code has. Nothing was moved; name the challenger again."
         )
         raise typer.Exit(1)
-    overall = _gate_policy(spec, surface)
+    champion = next((e for e in reg.entries() if e.surface == surface and e.alias == r.CHAMPION), None)
+    overall = _gate_policy(spec, surface, champion.policy_id if champion else None)
     if overall == "fail":
-        typer.echo("Nothing was moved: a model of the challenger failed the gate.")
+        typer.echo("Nothing was moved: the challenger failed the gate.")
         raise typer.Exit(1)
     new, old = reg.promote(surface)
     typer.echo(

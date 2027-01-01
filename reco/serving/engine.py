@@ -256,8 +256,9 @@ class Engine:
             m[np.asarray(ctx.candidates, dtype=np.int64)] = True
         else:
             m = np.ones(cat.n_items, dtype=bool)
+        wide = m  # before the category restriction; the substitute scope may have to come back to it
         if spec.scope in ("same_l1", "substitute") and seed:
-            m &= np.isin(cat.cat_l1, cat.cat_l1[seed])
+            m = m & np.isin(cat.cat_l1, cat.cat_l1[seed])
         elif spec.scope == "complement" and seed:
             # a complement is not another one of the same thing: leave out the seeds' own leaf categories
             m &= ~np.isin(cat.cat, cat.cat[seed])
@@ -293,33 +294,55 @@ class Engine:
         idx = [i for i in drop if cat.valid(i)]
         if idx:
             m[np.asarray(idx, dtype=np.int64)] = False
+            wide[np.asarray(idx, dtype=np.int64)] = False
         if spec.scope == "substitute" and seed:
             # a substitute is the same product type. A type with too few items to fill the rail keeps
-            # its parent category as the pool; `_same_type_first` then puts the type's own items first.
+            # its parent category as the pool, and a parent category that is too small as well (the
+            # source has promotional nodes holding a handful of products, or one) keeps the
+            # department. `_same_type_first` then puts the closer items first.
+            k = int(ctx.k or spec.k)
             own = m & np.isin(cat.cat, cat.cat[seed])
-            if int(own.sum()) >= int(ctx.k or spec.k):
+            if int(own.sum()) >= k:
                 m = own
+            elif int(m.sum()) < k:
+                m = wide & np.isin(cat.dept_idx, cat.dept_idx[seed])
         return m
 
     def _same_type_first(
-        self, ids: np.ndarray, scores: np.ndarray, seed: list[int], eligible: np.ndarray
+        self, ids: np.ndarray, scores: np.ndarray, seed: list[int], eligible: np.ndarray, want: int
     ) -> tuple[np.ndarray, np.ndarray]:
         """Order a substitute pool so that the seed's own product type leads.
 
         Items of that type which no retriever returned are added (most popular first): for a small
         type, such as the eleven consoles among several hundred accessories, the neighbours of an
-        item are mostly things bought with it, not things bought instead of it. The pool keeps its
-        size, so the added items displace the weakest items of the wider category.
+        item are mostly things bought with it, not things bought instead of it. A pool of the size
+        the request wants (`want`) keeps that size, so the added items displace the weakest items of
+        the wider category; a smaller pool grows up to it, which is how products of the type that
+        nobody has interacted with reach a rail whose policy knows interactions only.
+
+        Where the pool had to be widened to the department (`_eligible`), the seed's parent category
+        comes before the rest of the department in the same way, and its product type before that.
         """
         cat = self.catalog
-        leaf = np.isin(cat.cat, cat.cat[seed])
-        own = leaf[ids]
-        missing = np.flatnonzero(leaf & eligible)
+        parent = np.isin(cat.cat_l1, cat.cat_l1[seed])
+        if bool((eligible & ~parent).any()):
+            ids, scores = self._lead_with(ids, scores, parent, eligible, want)
+        return self._lead_with(ids, scores, np.isin(cat.cat, cat.cat[seed]), eligible, want)
+
+    def _lead_with(
+        self, ids: np.ndarray, scores: np.ndarray, group: np.ndarray, eligible: np.ndarray, want: int
+    ) -> tuple[np.ndarray, np.ndarray]:
+        """Move the pool's items of `group` (a mask over the catalog) to the front, keeping their
+        order, and add the group's eligible items that are not in the pool, most popular first. The
+        result has `want` items at most, or as many as the pool had if that was more."""
+        cat = self.catalog
+        own = group[ids]
+        missing = np.flatnonzero(group & eligible)
         missing = missing[~np.isin(missing, ids)]
         if own.all() and len(missing) == 0:
             return ids, scores
         missing = missing[np.lexsort((missing, -cat.popularity[missing]))]
-        size = len(ids)
+        size = max(len(ids), int(want))
         out = np.concatenate([ids[own], missing, ids[~own]])[:size].astype(ids.dtype)
         return out, np.linspace(1.0, 0.0, num=len(out)) if len(out) > 1 else np.ones(len(out))
 
@@ -523,7 +546,7 @@ class Engine:
                 applied.append("preset")
             if spec.scope == "substitute" and seed:
                 before = ids
-                ids, scores = self._same_type_first(ids, scores, seed, eligible)
+                ids, scores = self._same_type_first(ids, scores, seed, eligible, pool_target)
                 if ids is not before:
                     applied.append("same_type_first")
             annotate(sp, **{"reco.rerankers": ",".join(applied), "reco.pool": len(ids)})
@@ -589,7 +612,8 @@ class Engine:
                 else:  # only `_same_type_first` adds items after the merge
                     stages.append({
                         "stage": "retrieval", "name": "same product type", "score": None, "rank": None,
-                        "note": "not among the neighbours; added because it is the same product type",
+                        "note": "not among the neighbours; added because it is the same product type, or the "
+                        "same category where the type has too few products",
                     })  # fmt: skip
                 for name in applied:
                     note = (

@@ -136,12 +136,12 @@ Next steps, in order:
 | 15 | 76 catalog items have no interaction at all | They can only be reached by content models; keep them or drop them at the next data build | Any time |
 | 16 | Live experiment defaults in `configs/experiments.yaml` | It ships a running A/A test on the trending rail (both arms serve the same policy, so no shopper sees a difference) and a position-bias intervention that swaps two adjacent items on 10% of rail impressions. Both are what PLAN 9.3 asks for; set `status: draft` or `enabled: false` if you do not want them on the public site | Before the public launch |
 | 17 | Simulator and bandit choices | Whether the simulated world should leave out the test period; which shop the funnel rates are calibrated on (now a REES46 sample); the live policy-selection bandit's surface (now the home feed), arms (now including plain popularity, which at the 5% floor serves a weaker feed to one visit in twenty), floor and half-life, all in `configs/bandits.yaml`; set `status: off` to switch it off | Before the public launch |
-| 18 | Rollout and monitoring choices | Yours to set: the promotion-gate thresholds and what counts as the champion (with `rp3beta` as champion and a 20% coverage allowance, coverage alone fails 11 of 16 models); whether a per-model gate suits merged pipelines; which surface shadows which policy (shipped: `pdp_similar` shadows `rp3beta`; a canary on `home_because_viewed` is defined but off); the monitor thresholds in `configs/monitors.yaml` | Any time |
+| 18 | Rollout and monitoring choices | Yours to set: the promotion-gate thresholds and what counts as the champion (with `rp3beta` as champion and a 20% coverage allowance, coverage alone fails 11 of 16 models); whether a per-model gate suits merged pipelines; which surface shadows which policy (shipped: `pdp_similar` shadows `rp3beta`, which the promotion check refuses since 2027-01-01 for leaving the rail short; a canary on `home_because_viewed` is defined but off); the rail-fill allowance of a promotion (`fill.max_short_increase`, shipped as five points, a first default); the monitor thresholds in `configs/monitors.yaml` | Any time |
 | 19 | Multi-task ranker: recalibrate before its probabilities are used as numbers? | The served model under-predicts cart by 27% and purchase by 29% on the simulator's test rows (ranking is unaffected). A fix is a retrain with a decaying learning rate or a recalibration step, about 20 minutes of CPU; it changes the published numbers, so it is your call. Also yours: whether a policy trained on simulated logs (`addons_multitask`) may be offered in the Lab of the public demo at all | Before the public launch |
 | 20 | RL choices | The diversity floor of the constrained preset (lowered from 0.9 to 0.6 after measuring 0.48 for the unconstrained revenue preset; 0.6 was still not reached), the balanced preset's weights and the novelty weight 2.0, and whether preset models trained on simulated data are served in the store once they are trained on the full catalog. Also yours: the two exposure floors of the constrained-learning study (40% long-tail items, with the head defined as the most popular 20% of the catalog, and 65% categories new to the session). They were chosen to bind, not taken from a business; and serving such a policy would need the engine to keep one policy per session, which it does not do today. RetailRocket is CC BY-NC-SA 4.0 (see item 11) | Stage 7 full-scale runs |
 | 21 | How the serving pack reaches the live host | The API container was measured under a 512 MiB limit: peak 371 MiB, no error, after the fixes of 2026-12-26 (`docs/deploy.md`); before them it was killed for memory. So a 512 MB host fits. What is yours to decide is where the pack (catalog and models, 119 MB, derived from the dataset) lives: a private image in a private registry, or a private bucket the host pulls from. A public Hugging Face repository, as the plan first named, would publish files derived from a dataset without a stated licence | Deployment |
 | 22 | Experiments and bandit arms under the `live` profile | `configs/experiments.yaml` and `configs/bandits.yaml` are written for the full model set. Under the `live` profile the gateway now drops every definition that would send traffic to a policy whose models the profile withholds, and logs why. With the shipped files that removes the home-feed bandit (its arms are the full pipelines) and the draft MMR experiment; the A/A test, the position-bias swaps and the `pdp_similar` shadow stay. If you want a bandit or an experiment on the live site, it needs arms from the published models (for example `for_you_compact`, `rp3beta`, `popular`): which ones is your choice | Before the public launch |
-| 23 | The "similar items" rail is short of neighbours | Settled for the product page on a full installation (2027-01-01): the default is now `similar_blend`, which adds description and photo neighbours and was short on none of 4,000 catalog pages, with a higher hit rate than `similar` (Stage 4 note). To go back, set `surfaces.pdp_similar: similar` in `configs/policies.yaml`. Still open and the owner's: the live profile keeps `similar` (short on 57% of catalog pages) unless the description vectors (74 MB) are published to it, and the home and wishlist rails that use `similar` were not measured | Any time |
+| 23 | The "similar items" rail is short of neighbours | Settled for the product page on a full installation (2027-01-01): the default is now `similar_blend`, which adds description and photo neighbours and was short on none of 4,000 catalog pages, with a higher hit rate than `similar` (Stage 4 note). To go back, set `surfaces.pdp_similar: similar` in `configs/policies.yaml`. Still open and the owner's: (a) the live profile keeps `similar` (short on 56.5% of catalog pages) unless the description vectors (74 MB) are published to it; (b) "Cheaper alternatives" on the wishlist also defaults to `similar`, which fills the twelve places from its own neighbours on 76.8% of 2,000 sampled requests against 99.8% for the blend (`reco ops measure-fill --surface wishlist_cheaper`). Its accuracy there is not measured, so the default was not changed; one line switches it. The other two rails that use `similar` have nothing to fix: short on 0.1% (home "because you viewed") and 0.0% (wishlist "more like") | Any time |
 | 24 | Disk held by Docker | Settled for now on 2026-12-26: on your instruction everything of Bermudes was removed from Docker and the disk file was compacted (43.99 GB to 30.0 GB; 34.4 GB after this project's image was rebuilt). What remains in it belongs to other projects (`repo-coder`, `jekyll`, `al-folio`, `icd-api`, `twiggy-pg`, 12.9 GB of shared build cache) and is yours to prune; a compaction after that needs your click on the Windows prompt again. I do not build images with less than 5 GB free | When C: runs short again |
 | 26 | Publish the demo video, and choose its catalog | `npm run tour` writes `artifacts/tour/tour.mp4` (98 s, 8 MB, captions drawn in, plus `tour.vtt`); nothing is uploaded. Uploading it through GitHub's editor or to a video host is an action on your account. GitHub's documentation (read 2027-01-01) takes `.mp4`, `.mov` and `.webm` uploads up to 10 MB on a free plan and recommends H.264, which this file is; whether a video committed to the repository would play inside the README is not stated there and was not tried. The recording in the README is the made-up demo catalog. A recording of the real catalog exists locally (`artifacts/tour-real/`, 106 s, 14 MB, so above that limit as it is) and looks better, but it shows Amazon product photos and names, so publishing it goes with item 6 (licence posture) | Before the public launch |
 | 27 | Listen to the store with a screen reader | The structure a reader is given is tested (`apps/web/e2e/reading.spec.ts`), but what NVDA or Narrator actually says, and whether it is pleasant to use, can only be judged by someone listening; I cannot hear. Ten minutes on the demo store: home, a product, add to cart, checkout | Before the public launch |
@@ -161,7 +161,9 @@ Next steps, in order:
 | 2026-12-25 | Final offline scores use one fixed-seed sample of 50,000 users per split, the same users for every model | Claude. Full test set is 368,539 users with history; 50,000 keeps a 10-model run in minutes and the bootstrap intervals are reported. `--max-users 0` scores everyone |
 | 2026-12-25 | The model that is served is the model that was scored on the test period (tune on validation, refit on train+validation, score test once, save that object) | Claude. There is no second "production" fit that was never evaluated |
 | 2026-12-25 | EASE is fitted on the 16,000 most-interacted items | Claude. The dense Gram matrix for 48,000 items needs about 9 GB; the machine has 15 GB |
-| 2027-01-01 | The product page's "Similar items" default is `similar_blend` (interaction, description and photo neighbours merged); the live profile keeps `similar` | Claude. `PLAN.md` 4.2 row 6 asks for this blend; measured with `reco eval similar` under a rule set before the run: short on 0% of catalog pages against 57%, hit@12 0.237 against 0.218. Weights hand-set. One line in `configs/policies.yaml` reverts it |
+| 2027-01-01 | The product page's "Similar items" default is `similar_blend` (interaction, description and photo neighbours merged); the live profile keeps `similar` | Claude. `PLAN.md` 4.2 row 6 asks for this blend; measured with `reco eval similar` under a rule set before the run: short on 0% of catalog pages against 57% (56.5% after the engine fixes of the same day), hit@12 0.237 against 0.218. Weights hand-set. One line in `configs/policies.yaml` reverts it |
+| 2027-01-01 | A promotion also compares how often the challenger policy and the champion policy fill the surface from their own candidates (at most five points more often short) | Claude. The model-level gate passed `rp3beta` as the successor of a policy that fills every similar rail; alone it is short on 69.3% of product pages. The allowance is a first default and the owner's to set (item 18) |
+| 2027-01-01 | A similar rail whose category cannot fill it takes its pool from the department, closest first; products of the type with no interactions are added to a pool that is too small | Claude. 0.8% of products had a short or empty rail under every policy, and 0.4% of pages came back with nine to eleven products under the interaction-only policy |
 
 ## Measured facts
 
@@ -515,13 +517,52 @@ item 23 of "Needs the user" recorded that it ran short of neighbours.
   the home rail); 1,305.6 MB resident with 19 models (1.2 GB with 18 before `image_emb`); measured
   while the GRU4Rec check ran on the same machine.
 - **Limits.** The task is a proxy (the next product of the same type also holds coincidence, and
-  a review is not a page view). Four policies and one reference were read on the test period once;
-  there was no validation round because nothing was tuned. `home_because_viewed`, `wishlist_more`
-  and `wishlist_cheaper` still default to `similar` and were not measured. The promotion gate
-  compares models and does not see the rail's fill: promoting `rp3beta` alone would bring the
-  short rail back (57% of its shadow slates were short in the recorded run). The demo store has no
-  content models, so its rail serves the blend's two interaction sources, which the profile rule
-  allows for a surface's own default.
+  a review is not a page view). Four policies and one reference were read on the test period; there
+  was no validation round because nothing was tuned. The demo store has no content models, so its
+  rail serves the blend's two interaction sources, which the profile rule allows for a surface's
+  own default.
+
+**What counting the rails found, and a rule for promotions (2027-01-01, after 15:37, to 16:05).**
+The table above is from before these changes. Three things followed from it, and the study was
+run a third time after them (`artifacts/eval/similar.json`; the second run is kept as
+`similar.before-wider-pool.json`): hit rates and MRR are the same to the third decimal, `similar`
+is short on 30.6% of pairs and **56.5%** of catalog pages, the other rows on 0%, and no policy
+returns fewer than twelve products on any of the 4,000 pages.
+
+- **The gate would have undone the change.** `reco ops promote --surface pdp_similar` passed
+  `rp3beta`, the rail's shadow, as the successor of `similar_blend`: every rule judges a model
+  from its test row, and none sees that `rp3beta` alone cannot fill the rail. New: `reco/ops/fill.py`
+  and `reco ops measure-fill --surface S`, which serve a surface with its champion and its
+  challenger through the serving engine (2,000 requests, the same for both; products drawn evenly
+  from the catalog for a surface seeded by the page, sampled shopper histories otherwise) and
+  store how often each was short of a full slate. `reco ops promote`, `registry challenge` and
+  `registry promote` add the rule "at most `fill.max_short_increase` (0.05, `configs/gate.yaml`)
+  more often short than the champion"; unmeasured is `not checked`, and a stored count is used
+  only for the policy configuration, profile and dataset version it was measured with. Measured:
+  `similar_blend` 0.0%, `similar` 56.1%, `rp3beta` 69.3%. The promotion now ends with
+  `rp3beta on pdp_similar: FAIL`, no edit, exit 1. Eight unit tests (`tests/unit/test_ops_fill.py`).
+- **Products in a tiny category had a short or empty rail under every policy.** The first
+  `measure-fill` counted 0.9% of pages short for the blend, where the study had said 0%: it also
+  counts rails that come back with fewer than twelve products, and the study counted only the
+  fallback. Cause: 378 products (0.79%) are in a top-level category with fewer than thirteen
+  products, 102 of them alone in theirs (the source's promotional nodes: "Bluetooth Buying Guide",
+  "Brands", "Back to School Tech Accessories"). The rail's pool never left that category. Fixed
+  in `Engine._eligible`: a category too small to fill the rail gives way to the department, and
+  `_same_type_first` orders type, then category, then department. The study's "short" now counts
+  fewer-than-twelve too, and reports it separately (`fewer`).
+- **Products of the type that nobody interacted with could not reach the rail.** After that fix
+  `similar` and `rp3beta` still returned nine to eleven products on 0.4% of pages: types of 13 to
+  18 products, enough to be the whole pool by count, of which interaction models and the category
+  best-sellers reach only those with interactions. `_same_type_first` did add the rest and then
+  cut the pool back to its old size. It now lets a pool smaller than the request wants grow. Two
+  regression tests in `tests/unit/test_serving.py`; both fail on the engine as it was.
+- **The other rails that default to `similar`**, measured the same way (2,000 sampled histories):
+  home "because you viewed" short on 0.1%, wishlist "more like" 0.0%, wishlist "cheaper
+  alternatives" 23.2% (0.2% for the blend). The last is recorded under "Needs the user" item 23;
+  its default is unchanged because nothing measures accuracy on that rail.
+- **Checked.** Full suite without torch passes; the browser suite on the demo store: 79 passed,
+  3 skipped, visual baselines unchanged. Correction to the first note: "the blend always fills
+  the rail" was true of the fallback flag only, and is true of the count since the two fixes.
 
 ### Stage 5: Neural models, ranker, re-rankers (2026-12-25, partly open)
 

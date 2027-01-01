@@ -77,6 +77,34 @@ the first-listed retriever of the default policy of a surface (`champion.surface
   baseline that is there for breadth.
 - The thresholds are first defaults, not tuned values.
 
+**One rule more at a promotion: rail fill** (2027-01-01; `reco/ops/fill.py`, `fill.max_short_increase`
+in `configs/gate.yaml`, shipped as 0.05). The rules above judge a model from its test row. A surface
+serves a policy, and a policy can be accurate where it has candidates and have too few of them for the
+surface's scope: the interaction neighbours of a product nobody bought do not fill a rail restricted to
+its product type, and the fallback's best-sellers take the empty places. No test row shows that. So the
+three commands that gate a challenger policy for a surface (`reco ops promote`, `reco ops registry
+challenge`, `reco ops registry promote`) add a line for the policy on the surface:
+
+| Rule | Passes when |
+|---|---|
+| Fill | The share of requests on which the challenger policy's own candidates do not fill the slate is at most `max_short_increase` (five points) above the champion policy's, on the same requests. |
+
+- `reco ops measure-fill --surface S` serves the surface with its champion and its challenger through
+  the serving engine (2,000 requests each by default) and stores the counts under
+  `artifacts/ops/gate/fill/`. A surface seeded by the product on the page is asked for products drawn
+  evenly from the catalog, because every product has a page; any other surface is asked with sampled
+  shopper histories, as `measure-profile` does. `--policy` names other policies.
+- Like the latency rules it is `not checked` until measured, and the verdict is then `incomplete`. A
+  stored count is used only for the policy configuration, deployment profile and dataset version it was
+  measured with, and only when both policies were asked the same requests.
+- It counts. A rail filled with poor neighbours passes; quality is the model rules' and the
+  experiments' business.
+- What prompted it: every model rule passed `rp3beta` as the challenger of `pdp_similar`, whose
+  champion `similar_blend` fills every rail. Measured on 2,000 product pages: `similar_blend` short on
+  0.0%, `similar` on 56.1%, `rp3beta` on 69.3%. `reco ops promote --surface pdp_similar` now ends with
+  `rp3beta on pdp_similar: FAIL`, proposes no edit and exits 1.
+- `null` in the file leaves the rule out. Five points is a first default, like the other thresholds.
+
 **Measured** (dataset rows of 2026-12-25, champion `rp3beta` with coverage@10 0.6868, baseline `popular`
 with NDCG@10 0.00401, so the accuracy bar is 0.00442):
 
@@ -95,7 +123,8 @@ The coverage rule is what decides almost everything here. That is a property of 
 set.
 
 **Files.** `reco/ops/gate.py` (rules), `reco/ops/measure.py` (serving measurement, stored under
-`artifacts/ops/gate/`), `configs/gate.yaml`, `reco/ops/cli.py`, `tests/unit/test_ops_gate.py`.
+`artifacts/ops/gate/`), `reco/ops/fill.py` (rail fill), `configs/gate.yaml`, `reco/ops/cli.py`,
+`tests/unit/test_ops_gate.py`, `tests/unit/test_ops_fill.py`.
 Lab page: `gate` (`artifacts/lab/gate.json`).
 
 ```bash
@@ -103,6 +132,7 @@ reco ops gate --model sasrec                 # one model against the configured 
 reco ops gate --model rp3beta --measure      # time it in the serving engine first
 reco ops gate --model als --against itemknn  # name the champion; `--against none` skips the coverage rule
 reco ops gate-report                         # every model with a test row; writes the Lab page
+reco ops measure-fill --surface pdp_similar  # how often champion and challenger fill the rail themselves
 ```
 
 ## 2. Champion, challenger, shadow, canary
@@ -159,10 +189,10 @@ and a canary of `rp3beta` on `home_because_viewed` is defined with `mode: "off"`
 what is the owner's choice. The champion of `pdp_similar` is `similar_blend` on a full installation since
 2027-01-01 (interaction, description and photo neighbours merged; report section 5) and `similar` (ItemKNN
 merged with RP3beta) under the live profile. `reco ops promote --surface pdp_similar` on 2027-01-01, against
-`similar_blend`: coverage is compared with `itemknn`, the champion's first retriever (0.6868 against a bar of
-0.5564), gate pass, exit 0. The same numbers as on 2026-12-25 against `similar`, whose first retriever is
-also `itemknn`. The gate compares models. It does not see that `rp3beta` alone would leave the rail short on
-pages where the blend fills it; the shadow report's "short of a full slate" column does (section 12).
+`similar_blend`: the model rules pass as they did on 2026-12-25 against `similar` (coverage is compared with
+`itemknn`, the first retriever of both: 0.6868 against a bar of 0.5564), and the fill rule of section 1
+fails (`rp3beta` short on 69.3% of product pages, the champion on 0.0%): no edit is proposed, exit 1. The
+shadow keeps running; it is the shipped example of a challenger the check refuses.
 
 **A run can bring its own rollout file.** `RECO_ROLLOUT_FILE` names a file that is read instead of
 `configs/rollout.yaml`, by the gateway and by the registry commands alike, so a demonstration can switch a
@@ -712,6 +742,9 @@ development database kept no trace of it), with Kafka, the registry (a SQLite st
 Prometheus and Grafana on, a rollout file of its own (`RECO_ROLLOUT_FILE`) that shadows `rp3beta` on
 `pdp_similar` and runs a 30% canary on `home_because_viewed`, and `RECO_MONITOR_TRAFFIC=simulated`. The
 laptop was also running an evaluation job and a reinforcement-learning job on the CPU throughout.
+The run predates the fill rule of section 1. Measured afterwards (2027-01-01, 2,000 sampled histories):
+on `home_because_viewed`, whose scope is the whole catalog, `similar` and `rp3beta` are each short on
+0.1% of requests, so the promotion below passes that rule too.
 
 | Step | What was done | What was seen |
 |---|---|---|
@@ -746,8 +779,9 @@ laptop was also running an evaluation job and a reinforcement-learning job on th
    twelve neighbours in the same category, and `rp3beta` alone falls short on 57%. The alert
    `FallbackServing` fires for it. Not changed in that run. Settled on 2027-01-01 for a full
    installation: the rail's default became `similar_blend`, which adds description and photo neighbours
-   and was short on none of 4,000 catalog pages (`reco eval similar`; report section 5). The live profile
-   still serves `similar`, so the finding stands there.
+   and was short on none of 4,000 catalog pages (`reco eval similar`; report section 5), and a promotion
+   now compares the fill of challenger and champion (section 1). The live profile still serves `similar`
+   (short on 56.5% of those pages), so the finding stands there.
 6. **Rails hidden by design raised the empty-slate alert.** Now labelled `not_applicable` and left out.
 7. **Three dashboard panels had no data** (section 3). Fixed.
 8. **The memory budget is not met by a real process on this machine.** A real API process under

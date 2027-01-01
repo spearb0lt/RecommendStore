@@ -12,7 +12,8 @@ shopper, so pairs are independent.
 
     hit@k       b is among the first k of the list the policy built (before exploration samples)
     mrr         1 / rank of b within the first k, else 0
-    short       the policy's own candidates did not fill the rail and its fallback stepped in
+    short       the policy's own candidates did not fill the rail: its fallback stepped in, or
+                the rail came back with fewer than k items
 
 It is a proxy. "The next product of the same type" is what this dataset can say about
 substitution; it also holds repeat purchases of a consumable's rival and plain coincidence, and a
@@ -103,7 +104,7 @@ def evaluate_policy(
             raise RuntimeError(
                 f"{policy_id} is not available (served by {slate.policy.id}); a row must be the policy it names"
             )
-        short[row] = slate.fallback_used
+        short[row] = bool(slate.fallback_used) or len(slate.items) < k
         top = slate.pool_ids[:k]
         if int(b) in top:
             ranks[row] = top.index(int(b)) + 1
@@ -134,13 +135,15 @@ def fill_over_catalog(
     rng = np.random.default_rng(seed)
     n = engine.catalog.n_items
     anchors = rng.choice(n, size=min(n_items, n), replace=False)
-    short = 0
+    short = fewer = 0
     for row, a in enumerate(anchors):
         slate = engine.recommend(
             RecContext(surface=SURFACE, policy_id=policy_id, anchor_item=int(a), k=k, seed=row)
         )
-        short += bool(slate.fallback_used)
-    return {"pages": len(anchors), "short": short / max(len(anchors), 1)}
+        short += bool(slate.fallback_used) or len(slate.items) < k
+        fewer += len(slate.items) < k  # even the fallback had nothing left within the rail's scope
+    pages = max(len(anchors), 1)
+    return {"pages": len(anchors), "short": short / pages, "fewer": fewer / pages}
 
 
 def run(

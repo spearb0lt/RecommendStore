@@ -273,12 +273,12 @@ The test goes through the serving engine. Take a shopper whose interaction in th
 with a product of the same type as their previous one. Ask the rail for the earlier product and
 see whether the later one is in the list the policy built, before exploration samples from it.
 20,000 such pairs, one a shopper; 95% bootstrap intervals. "Short" is the share of requests where
-the policy's own candidates did not fill the rail, on those pairs and on 4,000 products drawn
-evenly from the catalog.
+the policy's own candidates did not fill the twelve places (its fallback stepped in, or fewer than
+twelve came back), on those pairs and on 4,000 products drawn evenly from the catalog.
 
 | Policy | Hit@12 | Interval | MRR | Short, pairs | Short, catalog |
 | --- | ---: | --- | ---: | ---: | ---: |
-| `similar` (interactions only) | 0.218 | 0.212 to 0.225 | 0.098 | 30.6% | 57.0% |
+| `similar` (interactions only) | 0.218 | 0.212 to 0.225 | 0.098 | 30.6% | 56.5% |
 | `similar_blend` | 0.237 | 0.231 to 0.243 | 0.101 | 0% | 0% |
 | `text_similar` (description only) | 0.193 | 0.188 to 0.199 | 0.080 | 0% | 0% |
 | `image_similar` (photo only) | 0.154 | 0.150 to 0.159 | 0.062 | 0% | 0% |
@@ -297,6 +297,21 @@ evenly from the catalog.
   period once, with the rule above and no second attempt. The other surfaces that use `similar`
   (home "because you viewed", the wishlist rails) were not measured and keep it. The blend takes
   about 8 ms a request against 2 ms.
+
+Counting the rails found two faults in the engine that no accuracy number showed. Both are fixed,
+and the table is from the run after the fix (the hit rates did not move in the third decimal):
+
+- 378 products (0.8%) sit in a category with fewer than twelve other products, 102 of them alone
+  in theirs: the source has promotional nodes such as "Bluetooth Buying Guide". Their rail came
+  back short or empty under every policy, because the pool never left the category. It now widens
+  to the department, closest first.
+- Where a product type could fill the rail by count but the interaction models and the category's
+  best-sellers reached only part of it (the rest had no interactions), the rail came back with nine
+  to eleven products: 0.4% of pages under the interaction-only policy. The untouched products of
+  the type are now added.
+
+The same count is now a rule of the promotion check (section 14): the gate had passed `rp3beta` as
+the successor of the blend, and alone `rp3beta` is short on 69% of product pages.
 
 Reproduce with `reco eval similar`.
 
@@ -713,6 +728,13 @@ checked" is never a pass. Applied to 16 models with RP3beta as champion: 1 pass,
 incomplete, eleven of the failures on coverage alone. That says more about the shipped thresholds
 and the choice of champion than about the models; both are the owner's to set.
 
+The gate judges models, and a surface serves a policy. On 2027-01-01 it passed `rp3beta` as the
+challenger of the product page's similar rail, whose champion fills every rail from its own
+candidates; `rp3beta` alone cannot on 69% of product pages. A promotion therefore checks a seventh
+thing, for the policy on its surface: how often it is short of a full slate, against the champion
+on the same 2,000 requests through the serving engine, with at most five points more allowed.
+That promotion is now refused.
+
 **Releases.** A shadow policy computes slates that are never shown. A canary takes a sticky share
 of visitors and rolls back automatically on its error rate or p95. The rollback is exercised in
 tests with an injected failing policy and an injected slow one; no real rollback has been
@@ -842,9 +864,9 @@ The first three were found by running the whole loop end to end, not by a test.
 
 - The simulator orders some policies differently from real data, and the cause is unknown.
 - The live profile cannot recommend a brand-new item on its main rails.
-- Under the live profile the "similar items" rail falls short of a full slate on more than half of
-  the catalog's product pages, and best-sellers of the category fill it. A full installation
-  serves a blend with content neighbours that does not (section 5).
+- Under the live profile the policy of the "similar items" rail has too few neighbours of its own
+  on more than half of the catalog's product pages, and best-sellers of the category fill it. A
+  full installation serves a blend with content neighbours that does not need them (section 5).
 - The promotion gate's thresholds fail almost every model and need the owner's decision.
 - Nine language-model providers are untested against their real services.
 - Approximate nearest-neighbour search loses four in ten of the true top 10 for the softmax-trained
