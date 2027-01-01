@@ -2,7 +2,7 @@
 
 Written for a new session (any model) that has none of the previous conversation. Read this file
 top to bottom, then `CLAUDE.md` (rules, commands, machine limits), then the "Resume here" section
-of `PROGRESS.md`. `PLAN.md` section 16 is the checklist. Last update: 2027-01-01, 18:50 local. The owner stopped the session on 2026-12-26 at 10:00 ("stop
+of `PROGRESS.md`. `PLAN.md` section 16 is the checklist. Last update: 2027-01-01, 19:12 local. The owner stopped the session on 2026-12-26 at 10:00 ("stop
 now store everything") and started it again on 2027-01-01 ("continue ... keep the auto resume
 script and everything from the past session and run").
 
@@ -99,11 +99,12 @@ that created it. A new session creates it again (tool `CronCreate`, loaded throu
   reviews for 48,000 items, `reviews.manifest.json` says `"complete": true`), loaded into Postgres
   at 18:31 (`reco serve load-reviews`: 921,359 loaded, none skipped), and `reco data audit` ran at
   18:34 (`docs/data-card.md` and the Lab document now hold the shuffle test of the trained models;
-  committed in `e6890d8`). **Still to do for it:** look at a product page of a department other
-  than games and at the new section of the Lab data-card page in a browser (its chart has negative
-  bars that have not been seen yet); then "Needs the user" item 12 in `PROGRESS.md`, a Stage 1
-  note, the `PLAN.md` Stage 1 line about review text and "Review text beyond one department" in
-  `docs/report.md`.
+  committed in `e6890d8`). The notes are written (Stage 1 note of 2027-01-01, owner item 12, the
+  `PLAN.md` line ticked, the line removed from `docs/report.md`). **Still to do for it:** look at a
+  product page of a department other than games and at the new section of the Lab data-card page
+  in a browser (its chart has negative bars that have not been seen yet); both need the API and
+  the web server, which did not fit in memory next to the training jobs (27.9 of 31.5 GB committed
+  at 19:32).
 - **Running since 18:25 on the CPU: the laptop-scale preset studies again** (the trainer fault
   above): log `artifacts/logs/rl-rerun.log` (presets in nine variants, then ratio, modes and
   `reco rl report`; one line per finished cell, about 5 to 6 minutes each, 27 cells for the
@@ -133,6 +134,17 @@ that created it. A new session creates it again (tool `CronCreate`, loaded throu
     started from the terminal: `cd /content/rs && nohup bash scripts/clean_clone_run.sh rl >
     /content/rl.log 2>&1 &` (world, presets in nine variants, ratio, modes, preset models for
     serving, report; hours). Its files are in `/content/rs/artifacts/{rl,lab,models,sim}`.
+    The fits there are bound by one CPU core each (the VM has eight), so at 19:11 (13:41 UTC)
+    five more processes were started next to it from the terminal, each with the same settings
+    (`--items 0 --sessions 400000 --device cuda`): `presets --eval-sessions 50000 --variants
+    drift,price_sensitive` (`/content/rl_h1.log`), `--variants noisy_taste,redundancy`
+    (`rl_h2.log`), `--variants single_choice,cascade` (`rl_h3.log`), `ratio` (`rl_ratio.log`)
+    and `modes` (`rl_modes.log`). Every finished cell is a file under
+    `/content/rs/artifacts/rl/cells/`, so the main run reads the helpers' cells back when it
+    reaches those variants and writes the complete `r2_presets.json`; if a helper's summary was
+    written last, run `reco rl presets --items 0 --sessions 400000 --eval-sessions 50000 --device
+    cuda` once more at the end (it only reads cells then). `grep -a "done in" /content/rl*.log`
+    shows progress.
   - **Next in that VM, as soon as the clean-clone cell has ended:** add a cell
     `from google.colab import drive; drive.mount('/content/drive')`, tell the owner that the
     permission window is waiting (10 minutes, then zip download), then copy results to

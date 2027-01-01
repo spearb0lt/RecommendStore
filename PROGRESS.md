@@ -34,8 +34,9 @@ three seeds, each kept when it finishes). **Colab:** notebook 01 ran and matches
 how its files come back). All of it is committed and pushed (`7b94e95`, `7613e78`, `be9daeb`).
 **Image-embedding neighbours are
 done** (13:24 to 14:00 on the CPU; note under Stage 4, ticked). **The review text of all eight
-departments has been streaming since 14:15** (`artifacts/logs/reviews.log`; five departments done
-at 15:37). Also finished on 2027-01-01 and committed: the RecTools cross-check on real data (Stage
+departments is extracted (finished 18:23), validated and loaded into Postgres** (921,359 reviews
+for all 48,000 items; note under Stage 1, ticked; the product page of a second department has not
+been looked at in a browser yet). Also finished on 2027-01-01 and committed: the RecTools cross-check on real data (Stage
 2), the recorded tour and the screen-reader structure test (Stage 12), and the similar-items rail
 with description and photo neighbours (Stage 4, commit `9d06e84`), and a rail-fill rule for
 promotions with two engine fixes for the similar rail (Stage 4, commit `91bd74f`), and the same
@@ -139,7 +140,7 @@ Next steps, in order:
 | 9 | Your keys file has non-assignment text from about line 26 on | It looks like a pasted code snippet. The project ignores it safely, other tools may not | Any time |
 | 10 | Amazon Reviews 2018 access form | The 2018 files sit behind a Google form on the dataset page; the overlap figure (9.5%) was measured from the openly reachable files and is a lower bound | Only if `also_buy` is wanted as a complement signal |
 | 11 | Licence posture for RetailRocket, REES46 and the Open Bandit Dataset | The first two are Kaggle datasets with their own terms; the loaders download nothing until you run them with your Kaggle account. The Open Bandit Dataset names no licence for the data on its page or in its repository (checked 2027-01-01; the code is Apache 2.0); the experiments here use the 10,000-row samples that ship in that repository, and the full file (413 MB) was not fetched | Stage 7 benchmarks |
-| 12 | Run `notebooks/02_review_text.ipynb` and `03_benchmarks.ipynb` in Colab | 26 GB of review text does not fit on this disk. Review text exists for one department only, so the product page shows reviews only there | Any time |
+| 12 | Run `notebooks/03_benchmarks.ipynb` in Colab with your Kaggle account | The full REES46 month is a Kaggle download and needs your account (item 11). The review text half of this item is done: all eight departments were streamed on the laptop on 2027-01-01 and loaded (note under Stage 1), so `02_review_text.ipynb` is only a second route now | Any time |
 | 13 | LLM choices: default Anthropic model, provider order, OpenRouter model, daily budget, default mode | They decide what your keys are spent on. Current defaults are in `configs/llm.yaml`: mode `off`, 600 requests a day, free tiers first | Any time |
 | 14 | Key variable names for the nine providers without a key | The names I chose are listed in `docs/llm.md`; a key under a different name will not be found | When you add a key |
 | 15 | 76 catalog items have no interaction at all | They can only be reached by content models; keep them or drop them at the next data build | Any time |
@@ -261,9 +262,8 @@ Added later the same day (`reco data validate | audit | overlap-2018 | reviews |
 - **Notebooks.** `01_build_dataset`, `02_review_text`, `03_benchmarks`, generated from the library
   source by `scripts/build_data_notebooks.py`; a test fails if they drift from the library.
 
-Open: review text is extracted for one department only (`complete: false`; notebook 02 does the
-rest in Colab) and is not loaded into Postgres yet (`reco serve load-reviews`); the full REES46
-month; the Open Bandit Dataset. (Reconciled since: `config.BENCH` and the loaders both use
+Open: the full REES46 month; the Open Bandit Dataset. (Review text: done for all departments
+and loaded, note of 2027-01-01 below.) (Reconciled since: `config.BENCH` and the loaders both use
 `data/benchmarks`; checked 2027-01-01. The model-based sequential test is the next note.)
 
 **2027-01-01: the shuffle test with the trained models** (`reco eval seq-shuffle`,
@@ -312,6 +312,33 @@ minutes (ratings 12:14:19 UTC, catalog written 12:20:05 UTC) and the check cell 
 split 2021-03-23 / 2022-03-01 with 7,491,445 / 938,691 / 939,031 interactions: the same counts as
 the local build. The PLAN item is ticked. Not exercised: the Drive copy and the zip download
 (both need the owner's click).
+
+**2027-01-01: review text for all eight departments.** `reco data reviews` streamed the eight
+review files from the dataset's server (26.3 GB compressed in total; nothing raw is stored, each
+file is read once and filtered as it arrives) between 14:15 and 18:23 on the laptop, so notebook
+02 was not needed for it. Rules as before: at most 20 reviews an item, 20 to 2,000 characters.
+
+| Department | Reviews kept | Items with reviews | Source file |
+|---|---|---|---|
+| electronics | 114,822 | 6,000 | 6,474 MB |
+| phones | 117,983 | 6,000 | 2,533 MB |
+| home | 113,994 | 6,000 | 8,308 MB |
+| beauty | 115,092 | 6,000 | 2,960 MB |
+| sports | 115,406 | 6,000 | 2,635 MB |
+| toys | 115,667 | 6,000 | 1,949 MB |
+| games | 111,372 | 6,000 | 814 MB |
+| office | 117,023 | 6,000 | 1,617 MB |
+
+`data/processed/reviews.parquet`: 921,359 reviews, every one of the 48,000 items has at least
+one, 221.8 MB, manifest `complete: true` with the byte count read for each source. The table is
+validated when it is written (`reviews_schema`: unique review id built from item and rank, rating
+1 to 5, timestamp range, unique item / user / time, and every item index and parent ID present in
+the item table); the file's SHA-256 equals the manifest's (checked 19:33). `reco serve
+load-reviews` loaded 921,359 rows for 48,000 items into Postgres, none skipped; a count by
+department in the database gives the table above. `reco data validate`: 171 of 171 checks. The
+PLAN item on validated tables is ticked. Not done: a product page of a department other than
+games has not been opened in a browser since the load (memory on the laptop was taken by the
+training jobs); the page reads the same table for every department.
 
 ### Stage 2: Evaluation harness and baselines (2026-12-25; cross-check 2027-01-01)
 

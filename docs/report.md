@@ -892,7 +892,6 @@ The first three were found by running the whole loop end to end, not by a test.
 - Equal tuning budgets. The neural rows are lower bounds.
 - Full-catalog reinforcement-learning runs and the full RetailRocket benchmark (both need the GPU),
   and the reward-preset studies again with the corrected trainer.
-- Review text beyond one department.
 - A Decision Transformer (a stretch goal). HSTU at the scale of its paper: the layer was trained
   at SASRec's size on the laptop only ([hstu.md](hstu.md)).
 - Alert delivery, a scheduled refresh job, and more than one API worker.

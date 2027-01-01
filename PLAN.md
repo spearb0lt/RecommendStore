@@ -931,7 +931,7 @@ Durations are my estimates for part-time work and will move **[D]**. Stages over
 - [x] Colab notebook that streams and filters Amazon Reviews 2023 to the eight departments under the rules in section 6.2. (Run in Colab on 2027-01-01: 6 minutes, same counts as the local build.)
 - [x] Resolve every **[U]** in section 6.2: shared user IDs, slice size, sequential-structure test, 2018 overlap.
 - [x] Data-quality audit in the style of your Olist audit: nulls, duplicates, price outliers, timestamp anomalies, category depth, image availability.
-- [ ] Category tree; item, review and interaction tables as validated Parquet with manifests.
+- [x] Category tree; item, review and interaction tables as validated Parquet with manifests. (Review text for all eight departments since 2027-01-01: 921,359 reviews, every item has one.)
 - [x] Global temporal split with fixed, documented cut-offs.
 - [x] Basket construction for co-purchase mining.
 - [ ] Download RetailRocket, one month of REES46, and the Open Bandit Dataset; write a loader and a short data card for each.
