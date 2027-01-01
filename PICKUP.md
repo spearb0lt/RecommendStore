@@ -2,7 +2,7 @@
 
 Written for a new session (any model) that has none of the previous conversation. Read this file
 top to bottom, then `CLAUDE.md` (rules, commands, machine limits), then the "Resume here" section
-of `PROGRESS.md`. `PLAN.md` section 16 is the checklist. Last update: 2027-01-01, 14:17 local. The owner stopped the session on 2026-12-26 at 10:00 ("stop
+of `PROGRESS.md`. `PLAN.md` section 16 is the checklist. Last update: 2027-01-01, 14:58 local. The owner stopped the session on 2026-12-26 at 10:00 ("stop
 now store everything") and started it again on 2027-01-01 ("continue ... keep the auto resume
 script and everything from the past session and run").
 
@@ -79,6 +79,16 @@ that created it. A new session creates it again (tool `CronCreate`, loaded throu
   product page of a department other than games, update `docs/data-card.md` (`reco data card` if
   it has the review counts), "Needs the user" item 12 in `PROGRESS.md` (the review half is then
   no longer owed), the Stage 1 note and the `PLAN.md` Stage 1 line about review text.
+- At 14:57 the review job had finished games, office and toys (4.4 GB of 27.3 GB in 42
+  minutes); the GRU4Rec check had finished its first parameter file (validation NDCG@10 0.0107,
+  5,210 s of training) and was training the second at about 150 s an epoch.
+- Finished 2027-01-01, 14:57 (commits `4734f7a`, `5ff2efa`; notes at the end of Stage 12 in
+  `PROGRESS.md`): the recorded tour (`npm run tour` in `apps/web`, `docs/demo.md`; the demo
+  preview is `docs/media/preview.gif` in the README; the videos stay in the git-ignored
+  `artifacts/tour/` and `artifacts/tour-real/`) and the screen-reader structure test
+  (`apps/web/e2e/reading.spec.ts`) with the faults it found fixed. New owner items 26 (publish
+  the video) and 27 (listen with a screen reader). A commit hook now stops a commit when the
+  notebooks are stale (`notebooks-current`).
 - Finished 2027-01-01, 14:00: the image embeddings and the model `image_emb` (note under Stage 4
   in `PROGRESS.md`, ticked, commit `67844af`). Finished 14:12: the RecTools cross-check on the
   real test period (note under Stage 2, ticked, commit `694d9e3`).
@@ -149,8 +159,10 @@ Motion package), `components/layout/photo-host-hint.tsx`, and `npm test`.
    needs the owner's click). Done 2027-01-01: Stage 4 image-embedding neighbours and the Stage 2
    RecTools cross-check.
 4a. **Running** (started 14:15 on 2027-01-01): the review text of all departments, see section 4.
-5. Stage 12: demo video and preview GIF, screen-reader pass, the clean-clone run, portfolio
-   entry.
+5. Stage 12, what is left: the clean-clone run of the full pipeline on a second machine or
+   Colab. The recorder and preview exist (publishing the video is the owner's, item 26); the
+   accessibility tree is tested (a session with a screen reader is the owner's, item 27); the
+   portfolio entry is drafted (`docs/portfolio-entry.md`, item 25).
 6. Waiting for the owner ("Needs the user" in `PROGRESS.md`): deployment accounts, gate thresholds,
    whether simulated-data policies are offered publicly, the exposure floors, the dataset licence
    posture.
