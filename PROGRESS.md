@@ -2635,7 +2635,7 @@ the card will say so. The real check file is untouched until the adoption; the r
 `pages` stage runs the refresh. Tests: 5 for the refresh, one more assertion for the card.
 
 **2027-01-02, 14:14: BPR tuned on the laptop, the fourth of nine; the VM's queue shortened.** Ten
-trials in 41 minutes (validation NDCG@10 of the trials: 0.0078, 0.0077, 0.0078, 0.0080, 0.0080,
+trials in 40 minutes (validation NDCG@10 of the trials: 0.0078, 0.0077, 0.0078, 0.0080, 0.0080,
 0.0079, 0.0080, 0.0079, 0.0077, 0.0080; trial 9 chosen: 96 dimensions, 11 epochs). Test: NDCG@10
 0.0078 (0.0073 to 0.0083), recall@10 0.0126, coverage@10 0.119. The four-trial model in the
 checkout has the same 0.0078 and 0.0126 with coverage 0.141: six more trials bought nothing for
