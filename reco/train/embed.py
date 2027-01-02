@@ -63,21 +63,55 @@ def _save(kind: str, emb: np.ndarray, info: dict[str, Any]) -> None:
     (EMB_DIR / f"{kind}.json").write_text(json.dumps(info, indent=2))
 
 
+def _save_search(name: str, trials: list[dict[str, Any]], tune_users: int, dataset_version: str) -> None:
+    """The record of the grid, in the layout of the other models' searches (the Lab's Tuning page reads it).
+
+    The one setting of a content model is the recency weight, and the search is the fixed grid
+    above, not random draws: trial 0 is the plain mean of the history (no recency weight).
+    """
+    folder = config.ARTIFACTS / "eval" / "tuning"
+    folder.mkdir(parents=True, exist_ok=True)
+    record = {
+        "model": name,
+        "metric": "ndcg@10",
+        "n_trials": len(trials),
+        "budget": len(RECENCY_GRID),
+        "eval_users": tune_users,
+        "search": "grid",
+        "best": max(trials, key=lambda t: t["ndcg@10"]),
+        "trials": trials,
+        "tuned_at": datetime.now(UTC).isoformat(timespec="seconds"),
+        "dataset_version": dataset_version,
+    }
+    (folder / f"{name}.json").write_text(json.dumps(record, indent=2))
+
+
 def content_model(
     ds: Dataset, name: str, emb: np.ndarray, description: str, paper: str, tune_users: int = 15000
 ) -> PooledEmbedding:
     """Pick the recency weight on validation, write both leaderboard rows, save the served model."""
     best: tuple[float, float] | None = None
-    for decay in RECENCY_GRID:
+    trials: list[dict[str, Any]] = []
+    for number, decay in enumerate(RECENCY_GRID):
+        t0 = time.time()
         model = PooledEmbedding(label=name, l2_normalize=True, recency_decay=decay, family="content")
         model.set_embeddings(emb)
         value = evaluate(model, ds, EvalConfig(split=VAL, ks=(10,), max_users=tune_users, n_boot=0)).metrics[
             "ndcg@10"
         ]["value"]
         log(f"{name}: recency_decay={decay} ndcg@10={value:.4f}")
+        trials.append(
+            {
+                "trial": number,
+                "params": {"recency_decay": decay, "l2_normalize": True},
+                "ndcg@10": float(value),
+                "seconds": round(time.time() - t0, 1),
+            }
+        )
         if best is None or value > best[0]:
             best = (value, decay)
     assert best is not None
+    _save_search(name, trials, tune_users, ds.version)
     model = PooledEmbedding(label=name, l2_normalize=True, recency_decay=best[1], family="content")
     model.set_embeddings(emb)
     note = "content only: no interaction data is used to build the item vectors"

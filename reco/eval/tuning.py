@@ -69,6 +69,7 @@ def _search(record: dict[str, Any]) -> dict[str, Any] | None:
         "minutes": sum(float(t.get("seconds", 0.0)) for t in trials) / 60.0,
         "eval_users": record.get("eval_users", record.get("val_users")),
         "ranker": "sources" in record,
+        "grid": record.get("search") == "grid",
     }
 
 
@@ -182,6 +183,9 @@ def lab_doc(result: dict[str, Any]) -> dict[str, Any]:
         )
     if nothing:
         budget_parts.append("Nothing to search (no settings): " + ", ".join(nothing) + ".")
+    grids = [n for n in order if searched[n].get("grid")]
+    if grids:
+        budget_parts.append("A fixed grid over one setting, not random draws: " + ", ".join(grids) + ".")
     unrecorded = result.get("unrecorded") or []
     if unrecorded:
         budget_parts.append(
