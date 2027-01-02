@@ -413,6 +413,14 @@ that created it. A new session creates it again (tool `CronCreate`, loaded throu
     room. A restart of the laptop would clear it, and it would also end this session and its
     resume job, so it is the owner's to do ("Needs the user" item 28). Nothing of the laptop runs
     was kept (`artifacts/tuning-stage/` holds only a copy of `configs/` and the text vectors).
+    **The unowned commit grows** (16.4 GB at 10:26, 18.2 GB at 11:54 with the laptop idle apart
+    from the Colab checks; not GPU memory: the adapter's counters show 0.9 GB). Since 11:55 a
+    background shell logs it every five minutes (`scripts/local/commit_watch.ps1`, log
+    `artifacts/logs/commit-watch.log`: commit, limit, private bytes, the rest, pagefile, free
+    disk). Read its last lines at every visit. The commit limit is 35.2 GB; when commit crosses
+    it the pagefile takes another 9.5 GB of C: in one step (19 GB were free at 11:54). If the
+    rest keeps growing by a gigabyte an hour, tell the owner again that the laptop needs a
+    restart before the second step; do not restart it yourself.
     **The VM's queue:** `gru4rec`, `sasrec_gbce`, `sasrec_sampled` (first loop), then
     `scripts/colab/tune_after.sh twotower bpr multvae lightgcn` (it waits for the first loop,
     makes the text vectors, keeps the watchdog alive; its own messages in
