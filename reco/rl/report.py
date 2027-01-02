@@ -578,7 +578,7 @@ def build_presets(out_dir: Path | None = None, results_dir: Path | None = None) 
 
 
 BENCH_PAIRS = (("GRU-SQN", "GRU"), ("GRU-SAC", "GRU"), ("GRU4Rec", "GRU-SQN"), ("GRU4Rec", "GRU"))
-BENCH_PAIR_KEYS = ("purchase_hr10", "purchase_ndcg10", "click_hr10", "click_ndcg10")
+BENCH_PAIR_KEYS = ("purchase_hr10", "click_hr10")
 
 
 def _benchmark_pairs(bench: dict[str, Any]) -> list[dict[str, Any]]:
@@ -650,7 +650,8 @@ def _benchmark_section(bench: dict[str, Any]) -> dict[str, Any]:
             {
                 "model": name,
                 "source": "Xin et al. 2020, Table 3",
-                **{k: ld.ci(v, v, v) for k, v in row.items()},
+                # a published number has no interval here: the page then shows the value alone
+                **{k: {"value": v, "ci_low": None, "ci_high": None} for k, v in row.items()},
             }
         )
     summary = bench["summary"]
@@ -734,14 +735,13 @@ def _benchmark_section(bench: dict[str, Any]) -> dict[str, Any]:
                         [
                             ("pair", "Difference", "text"),
                             ("purchase_hr10", "Purchase HR@10", "ci"),
-                            ("purchase_ndcg10", "Purchase NDCG@10", "ci"),
                             ("click_hr10", "Click HR@10", "ci"),
-                            ("click_ndcg10", "Click NDCG@10", "ci"),
-                            ("ahead", "Seeds where the first is higher (purchase HR@10)", "text"),
+                            ("ahead", "First is higher in", "text"),
                         ],
                         pairs,
                         caption="Differences inside each seed, mean and 95% interval over seeds. Every seed has its "
-                        "own test split, so two models are compared on the same sequences only inside a seed.",
+                        "own test split, so two models are compared on the same sequences only inside a seed. The "
+                        "last column counts the seeds where the first model has the higher purchase HR@10.",
                     )
                 ]
                 if pairs

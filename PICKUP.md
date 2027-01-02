@@ -57,7 +57,8 @@ that created it. A new session creates it again (tool `CronCreate`, loaded throu
 - Public repository `spearb0lt/RecommendStore`, branch `main`. The last commit holds everything
   described below; run `git status --short` and `git log --oneline -5` to confirm that the tree is
   clean and `gh run list --limit 3` for CI.
-- Servers: none running. Docker Desktop is **stopped since 01:20 on 2027-01-02** (`docker desktop
+- Servers: none running. Docker Desktop is **stopped since 09:47 on 2027-01-02** (it ran from 09:45
+  for the browser check of the benchmark's Lab section; before that it was stopped since 01:20) (`docker desktop
   stop`, after `docker compose ... --profile core stop`; the Postgres and Valkey containers had
   been up for 13 hours; their data is kept). It is needed only for the integration tests on
   Postgres and for the store (`docker desktop start`, then

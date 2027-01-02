@@ -1555,7 +1555,10 @@ Written up in `docs/rl.md` ("RetailRocket benchmark (real data)", with the paper
 seed and says when GRU-SAC's chosen model is from before its weighting began
 (`_benchmark_pairs`, `_benchmark_sac_sentence` in `reco/rl/report.py`; test
 `test_benchmark_section_compares_models_inside_each_seed`). The result file now records the
-warm-up length. Plan item and sub-item ticked. The reduced run of 2026-12-26 is kept as
+warm-up length. The page `/lab/docs/presets` was looked at in a browser at 09:46 (Docker, the API
+and the built web app started at 09:45 and stopped at 09:47): the benchmark table with the
+paper's rows as plain values, the difference table without sideways scrolling, both badges.
+Full suite without torch: exit 0 (`artifacts/logs/tests-unit.log`). Plan item and sub-item ticked. The reduced run of 2026-12-26 is kept as
 `artifacts/rl/retailrocket.reduced.json`. Not done: the official GRU4Rec on this dataset, a wider
 grid, five seeds as in the paper.
 
