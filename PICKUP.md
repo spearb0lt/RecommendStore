@@ -457,14 +457,18 @@ that created it. A new session creates it again (tool `CronCreate`, loaded throu
     folders). BPR's first epochs repeat the morning's numbers exactly (loss 0.4171, validation
     0.0043). If the session ended while it ran: the loop died with it; look for `DONE` lines,
     and start it again with the models that have none (a finished model is complete in the
-    staging folder). **When the laptop has finished a model, take it out of the VM's queue**
-    before the VM gets there (the VM's second loop is `tune_after.sh twotower bpr multvae
-    lightgcn`, pid 13141, which starts after `sasrec_sampled`): first read how the waiting
-    refit shell (pid 13851) decides that the tuning is over (`cat /proc/13851/cmdline | tr
-    '\0' ' '`), then stop `tune_after.sh` and start it again with the models still owed
-    (`nohup bash scripts/colab/tune_after.sh lightgcn >> /content/tune_after.log 2>&1 &`), so
-    that no model's test period is read on two machines. What follows is the record of the
-    morning:
+    staging folder). **`bpr` is DONE on the laptop (14:01; test NDCG@10 0.0078, `adopt_tuned.py`
+    says ok with `artifacts/tuning-stage` as a source); `twotower` runs since 14:02 (text
+    features on).** **The VM's second loop was cut to `lightgcn` at 08:44:48 UTC (14:14 local):**
+    a new `tune_after.sh lightgcn` (pid 80323) was started and the old one (pid 13141) killed,
+    in that order, because the waiting refit shell (pid 13851) starts when no process matching
+    `colab/tune_[al]` is left. So the VM does `sasrec_gbce`, `sasrec_sampled`, `lightgcn`, then
+    the SASRec/HSTU refit; the laptop does `bpr`, `twotower`, `multvae`. **When the laptop's loop
+    has printed ALLDONE, start `lightgcn` there too** (rename `artifacts/logs/tune-laptop.log`
+    first: the guard ends when it finds ALLDONE in that file; same two commands as above with
+    `lightgcn` as the only model); if it finishes on the laptop before the VM gets to it
+    (after `sasrec_sampled`, not before 21:00 local), kill the VM's `tune_after.sh`, so that no
+    model's test period is read on two machines. What follows is the record of the morning:
     Two starts of `bpr`, `twotower`, `multvae` on the laptop (10:03 and 10:16, into a folder of
     their own, `artifacts/tuning-stage/`, through `RECO_ROOT`) both ended with C: under 1.1 GB
     free: the first stopped by hand at 10:10, the second by the guard at 10:25

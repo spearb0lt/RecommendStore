@@ -6,7 +6,7 @@ what was measured, where the build deviated from the plan, and what is still ope
 ## Resume here
 
 Kept current so that a new session can continue without re-reading everything. Last update:
-2027-01-02, 13:49 local. **`PICKUP.md` in the project root is the detailed handover** (work in
+2027-01-02, 14:15 local. **`PICKUP.md` in the project root is the detailed handover** (work in
 flight, uncommitted files, exact commands); this section is the summary.
 
 Both Stage 11 training runs finished on 2026-12-26: the semantic-ID retriever at 08:08
@@ -2633,3 +2633,13 @@ ahead (1.16 of the official score; the intervals do not overlap)", 0.0119 (0.011
 against 0.0102 (0.0097 to 0.0109). That is ten trials against two untuned parameter files, and
 the card will say so. The real check file is untouched until the adoption; the rebuild script's
 `pages` stage runs the refresh. Tests: 5 for the refresh, one more assertion for the card.
+
+**2027-01-02, 14:14: BPR tuned on the laptop, the fourth of nine; the VM's queue shortened.** Ten
+trials in 41 minutes (validation NDCG@10 of the trials: 0.0078, 0.0077, 0.0078, 0.0080, 0.0080,
+0.0079, 0.0080, 0.0079, 0.0077, 0.0080; trial 9 chosen: 96 dimensions, 11 epochs). Test: NDCG@10
+0.0078 (0.0073 to 0.0083), recall@10 0.0126, coverage@10 0.119. The four-trial model in the
+checkout has the same 0.0078 and 0.0126 with coverage 0.141: six more trials bought nothing for
+this model, which is a result too. The files are under `artifacts/tuning-stage/` and the adoption
+check accepts them. The two-tower model is being tuned there now, with its text features. In the
+VM, `sasrec_gbce` had its first trial at 0.0124 (24 minutes a trial), 26 of 36 RL cells were
+saved at 14:14, and the second loop was cut to `lightgcn`, the one model the laptop is not doing.
