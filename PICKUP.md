@@ -243,7 +243,16 @@ that created it. A new session creates it again (tool `CronCreate`, loaded throu
     0.0127 [0.0121, 0.0133], so ten trials bought 0.0005 inside overlapping intervals. Its files
     are on the laptop in `artifacts/colab/20270102-0350/` (not yet put into `artifacts/` or
     `configs/`: all nine come in together, see below). **HSTU started at 03:46** (929,074 training
-    sequences; its first trial took 18 minutes, 0.0135 at epoch 4, so about 07:15 for the model). The loop: one model after another, ten trials each, in this order: sasrec, hstu,
+    sequences; five trials were done at 05:59 local, best 0.0135; about 08:45 for the model).
+    **Plan for the rest of this VM (it ends at 17:43 at the latest):** GRU4Rec follows HSTU and
+    should end at about 13:30. The fourth model (`sasrec_gbce`) cannot finish before the VM ends,
+    so when GRU4Rec is done and downloaded, stop the loop (find it with `pgrep -af 'train run'`
+    and the shell around it with `ps -ef --forest | grep -B2 'train run'`; kill the shell first,
+    then the `sasrec_gbce` run) and write `ALLDONE` into `/content/tune.log` by hand
+    (`echo ALLDONE >> /content/tune.log`): the watchdog then wakes every RL worker and gives them
+    all eight cores, which is the only way the 33 full-catalog cells (17 done at 06:14, about 1.3
+    an hour next to the tuning) are finished in this VM. The six models left are tuned in the
+    second VM. The loop: one model after another, ten trials each, in this order: sasrec, hstu,
     gru4rec, sasrec_gbce, sasrec_sampled, twotower, bpr, multvae, lightgcn
     (`reco train run --models <m> --trials 10 --max-minutes 90`; a failed model prints
     `FAILED <m>` and the loop goes on; `ALLDONE` at the end). **How the tuned models come into
