@@ -2,7 +2,7 @@
 
 Written for a new session (any model) that has none of the previous conversation. Read this file
 top to bottom, then `CLAUDE.md` (rules, commands, machine limits), then the "Resume here" section
-of `PROGRESS.md`. `PLAN.md` section 16 is the checklist. Last update: 2027-01-02, 18:26 local. The owner stopped the session on 2026-12-26 at 10:00 ("stop
+of `PROGRESS.md`. `PLAN.md` section 16 is the checklist. Last update: 2027-01-02, 18:53 local. The owner stopped the session on 2026-12-26 at 10:00 ("stop
 now store everything") and started it again on 2027-01-01 ("continue ... keep the auto resume
 script and everything from the past session and run").
 
@@ -560,7 +560,16 @@ that created it. A new session creates it again (tool `CronCreate`, loaded throu
     wins, `als` has new settings: then `reco eval run --models als` on the laptop, both
     rankers again (`ltr` is in the rebuild; `ltr_lite` by the command in
     `scripts/clean_clone_run.sh` stage `rest`), the pack, and the `ltr_lite` numbers in the
-    documents. (c) New since 18:30: the Lab page "Tuning" (`reco eval tuning-report`,
+    documents. **RESULT, read in the VM at 18:53 local (ALS10_DONE 13:22 UTC): the best is
+    still trial 5 with the same settings** (factors 96, regularization 0.00364631, alpha
+    34.729, 25 iterations; validation 0.006118 there, 0.006114 on the laptop). The ten trials:
+    0.00579, 0.004535, 0.005954, 0.005581, 0.004246, 0.006118, 0.005659, 0.004355, 0.005889,
+    0.006034; the laptop's eight: 0.00579, 0.00454, 0.005954, 0.005581, 0.004246, 0.006114,
+    0.005659, 0.004355. So `als` does not change. TO DO when `m5.zip` is unpacked: copy its
+    `artifacts/eval/tuning/als.json` and `configs/models/als.yaml` into the checkout (the yaml
+    differs only in `validation_score` and `trials: 10`; check that with `diff` first), run
+    `reco eval tuning-report` and `reco eval leaderboard`, export `docs/model-cards.md` and
+    `docs/tuning.md`, note it in the build log. (c) New since 18:30: the Lab page "Tuning" (`reco eval tuning-report`,
     `docs/tuning.md`); the rebuild's `pages` stage builds it with the rows from before.
     What follows is the record of the morning:
     Two starts of `bpr`, `twotower`, `multvae` on the laptop (10:03 and 10:16, into a folder of
