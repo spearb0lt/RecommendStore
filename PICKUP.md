@@ -2,7 +2,7 @@
 
 Written for a new session (any model) that has none of the previous conversation. Read this file
 top to bottom, then `CLAUDE.md` (rules, commands, machine limits), then the "Resume here" section
-of `PROGRESS.md`. `PLAN.md` section 16 is the checklist. Last update: 2027-01-02, 21:12 local. The owner stopped the session on 2026-12-26 at 10:00 ("stop
+of `PROGRESS.md`. `PLAN.md` section 16 is the checklist. Last update: 2027-01-02, 21:13 local. The owner stopped the session on 2026-12-26 at 10:00 ("stop
 now store everything") and started it again on 2027-01-01 ("continue ... keep the auto resume
 script and everything from the past session and run").
 
@@ -835,6 +835,47 @@ builder of a listing's request), `lib/use-revealed.ts` (the rail's entry animati
 Motion package), `components/layout/photo-host-hint.tsx`, and `npm test`.
 
 ## 6. What comes next, in this order
+
+Rewritten at 21:13 on 2027-01-02. The state behind each step is in section 4, in the block that
+begins "STATE AT 21:04"; the list that stood here before is kept below as history.
+
+1. **Same-budget tuning (`PLAN.md` line 974).** Eight of nine models are ready (`sasrec`, `hstu`,
+   `gru4rec`, `sasrec_gbce`, `sasrec_sampled` in `artifacts/colab/2027*`; `twotower`, `bpr`,
+   `multvae` in `artifacts/tuning-stage`). `lightgcn` runs on the laptop (log
+   `artifacts/logs/tune-laptop.log`, ends with `DONE lightgcn` and `ALLDONE`). Then, with no
+   training job running:
+   `uv run --no-sync python scripts/adopt_tuned.py --models sasrec,hstu,gru4rec,sasrec_gbce,sasrec_sampled,twotower,bpr,multvae,lightgcn artifacts/colab/2027* artifacts/tuning-stage`
+   (dry run; every line must say ok), the same with `--apply` (backup under
+   `artifacts/backup/before-tuning/`), `bash scripts/rebuild_after_tuning.sh >>
+   artifacts/logs/rebuild-after-tuning.log 2>&1` (ranker, complements, exports, shuffle study,
+   studies, measurements, Lab pages, pack, documents; hours), then the hand-written lines its
+   `docs` stage lists (README headline and bullets with "Not yet equal"; `docs/report.md`
+   sections 1 to 6, 12, 14, 17; `docs/hstu.md` 4 and 5; `docs/semantic-ids.md` 4;
+   `docs/portfolio-entry.md`; `docs/mlops.md` "Measured"), the full test suites, a dated note in
+   `PROGRESS.md`, the tick, commit and push.
+2. **Full-catalog RL (`PLAN.md` lines 1005 and 1007; simulated data).** The third GPU VM
+   computes the five missing cells and then the rl stage (`/content/rl.log`, `RLDONE`). Zips as
+   the state block says. On the laptop: the steps under "Where the full-catalog results go on
+   the laptop" in section 4 (rename the three 3,000-item summaries to `*.small.json`, put the
+   VM's summaries and cells in, `reco rl report`), the preset models `artifacts/models/rl_*`
+   from the zip, the text of `docs/rl.md` and `docs/report.md`, a dated note, the two ticks.
+3. **`semantic_ids` with ten trials** (my addition, so that "same budget for every model" has
+   no exception among the trained models): last in the third VM's queue. If it comes back:
+   adopt it like the others (`adopt_tuned.py --models semantic_ids <its folder>`), then `reco
+   eval cold-start --models semantic_ids --resume`, the `pages` stage of the rebuild script and
+   `docs/semantic-ids.md` section 4. If the VM ends first it stays at one trial, which the
+   Lab's Tuning page says.
+4. **Clean-clone run, the rest (`PLAN.md` line 1094),** after step 1 is pushed: in a VM at that
+   commit, `bash scripts/clean_clone_run.sh install data classical neural rest summary` (the
+   neural models are fitted from their recorded settings with `reco train refit`, two fits a
+   model), a zip of `artifacts/eval`, and `scripts/compare_rows.py` against the laptop's rows.
+   Rows already in hand from VMs: the classical models, `ltr_lite`, `text_emb` and `image_emb`
+   (log values), and the tuned models that were searched in a VM.
+5. **Waiting for the owner** ("Needs the user" in `PROGRESS.md`): deployment accounts, gate
+   thresholds, whether simulated-data policies are offered publicly, the exposure floors, the
+   dataset licence posture, the video upload, a screen-reader session, the portfolio entry.
+
+### The list of 2027-01-01 (history)
 
 1. Done 2027-01-01: every test suite passes on the synced environment (1,073 passed and 2
    skipped without torch, 65 with torch, 113 passed and 1 skipped on Postgres; logs
