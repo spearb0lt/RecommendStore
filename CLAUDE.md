@@ -91,11 +91,18 @@ Reviews 2023, eight departments. Store name: RecommendStore. Folder name stays `
   stop. Do not start it with less than 12 GB free, and not next to a heavy job. **And not while a
   Colab VM holds results that are not downloaded:** the GPU VM of 2027-01-01 was lost in those
   same two minutes (cause not established).
-- **The loss of C: under load is not explained by the pagefile alone** (2027-01-02): 9.6 GB went
-  within five minutes of starting one torch job and came back twenty seconds after it was
-  stopped, while `pagefile.sys` stayed between 19.5 and 19.9 GB; the same job started again kept
-  C: at 10 GB. Run a long laptop job under the guard (`scripts/local/disk_guard.ps1`, see `PICKUP.md`): it
-  logs disk, pagefile and commit and stops the job under 2 GB free.
+- **The pagefile grows in one step of 9.5 GB when committed memory crosses the commit limit**
+  (measured 2027-01-02 with `scripts/local/disk_guard.ps1`: `pagefile.sys` 19.46 GB to 28.97 GB
+  between two readings ten seconds apart, C: from 10.0 to 0.5 GB free; back to 19.9 GB half a
+  minute after the job was stopped). Read the file's size with `Get-ChildItem C:\ -Force`;
+  `Win32_PageFileUsage.AllocatedBaseSize` lags and showed 20.4 GB during such a step. That day
+  the laptop also held about 15 GB of committed memory that belongs to no process (28 GB
+  committed with 11.8 GB of private bytes in all processes and 1.6 GB of kernel pools, nothing
+  running; it appeared during a day of CUDA jobs and only a reboot clears it). With it, one torch
+  job sits 1 GB under the limit and any second Python process tips it over. Check
+  `\Memory\Committed Bytes` against `\Memory\Commit Limit` before starting a torch job: with
+  less than 10 GB between them, do not start it; and run a long job under the guard, which
+  stops it under 2 GB free.
 - Colab VMs end without notice (one did after 16 hours). Their helper scripts live in
   `scripts/colab/`; download a zip after every finished model.
 

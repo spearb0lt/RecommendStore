@@ -294,3 +294,49 @@ def train_and_evaluate(
         tags={"family": final.family, "dataset_version": ds.version, "stage": "final"},
     )
     return summary
+
+
+def refit_training_period(
+    name: str,
+    ds: Dataset,
+    eval_users: int | None = 50000,
+    seed: int = 0,
+    device: str | None = None,
+) -> dict[str, Any]:
+    """Fit `name` on the training period with the settings in its config file and save that model.
+
+    `train_and_evaluate` saves two models: the served one (fitted up to validation) and the
+    training-period one the ranker's features and the validation studies read. This rebuilds only
+    the second, for a tuned model whose training-period copy is missing (it was tuned on another
+    machine and that folder did not come back). It runs the epochs the tuning chose, scores the
+    validation period and never reads the test period; the served model and the test row stay as
+    they are. The validation row it writes is this fit's, not the tuning fit's: same settings and
+    seed, but a different run.
+    """
+    entry = NEURAL[name]
+    cfg_path = config.CONFIGS / "models" / f"{name}.yaml"
+    cfg = yaml.safe_load(cfg_path.read_text())
+    if cfg.get("dataset_version") != ds.version:
+        raise ValueError(
+            f"{cfg_path.name} was chosen on dataset {cfg.get('dataset_version')}, this is {ds.version}"
+        )
+    params = {**entry.defaults, **cfg["params"]}
+    model, report = entry.fit(ds, TRAIN, params, label=name, validate=False, seed=seed, device=device)
+    note = (
+        f"{cfg.get('trials', 1)} tuning trial(s); {params['epochs']} epochs chosen on validation; "
+        f"training-period model fitted again from the saved settings on {report.device}"
+    )
+    val = evaluate_and_save(model, ds, VAL, round(report.seconds, 1), notes=note, max_users=eval_users)
+    log(
+        f"{name} val (refit): ndcg@10={val.metrics['ndcg@10']['value']:.4f} "
+        f"recall@10={val.metrics['recall@10']['value']:.4f}; tuning had {cfg.get('validation_score')}"
+    )
+    model.meta.update(trained_upto="train", dataset_version=ds.version)
+    model.save(MODEL_TRAIN_DIR / name)
+    return {
+        "model": name,
+        "epochs": int(params["epochs"]),
+        "val": {k: v["value"] for k, v in val.metrics.items()},
+        "tuning_validation_score": cfg.get("validation_score"),
+        "fit_seconds": round(report.seconds, 1),
+    }

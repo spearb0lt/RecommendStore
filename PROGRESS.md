@@ -64,8 +64,9 @@ GRU4Rec tuning trials, two RL cells, the VM's files. Kept on the laptop: tuned S
 of 36 RL cells, the ratio study, the logs to 08:19. **A second VM runs since 10:05** (same tab):
 the 21 cells were put back and are read, the tuning there does `gru4rec`, `sasrec_gbce`,
 `sasrec_sampled`, and the RL studies continue (13 preset cells and 2 mode cells left). **The
-laptop tunes `bpr`, `twotower` and `multvae` since 10:03** into `artifacts/tuning-stage/`
-(`artifacts/logs/tune-laptop.log`). The VM's helper scripts are now in the repository
+laptop cannot take a GPU job until it is restarted** (two tries, both ended with C: under 1.1 GB
+free; cause measured, see the note), so `twotower`, `bpr`, `multvae` and `lightgcn` are queued in
+the VM behind the first three. The VM's helper scripts are now in the repository
 (`scripts/colab/`). Rule: no Docker Desktop on the laptop while a Colab VM holds results that are
 not downloaded. Note of 2027-01-02 at the end of Stage 12.
 **Image-embedding neighbours are
@@ -191,6 +192,7 @@ Next steps, in order:
 | 24 | Disk held by Docker | Settled for now on 2026-12-26: on your instruction everything of Bermudes was removed from Docker and the disk file was compacted (43.99 GB to 30.0 GB; 34.4 GB after this project's image was rebuilt). What remains in it belongs to other projects (`repo-coder`, `jekyll`, `al-folio`, `icd-api`, `twiggy-pg`, 12.9 GB of shared build cache) and is yours to prune; a compaction after that needs your click on the Windows prompt again. I do not build images with less than 5 GB free | When C: runs short again |
 | 26 | Publish the demo video, and choose its catalog | `npm run tour` writes `artifacts/tour/tour.mp4` (98 s, 8 MB, captions drawn in, plus `tour.vtt`); nothing is uploaded. Uploading it through GitHub's editor or to a video host is an action on your account. GitHub's documentation (read 2027-01-01) takes `.mp4`, `.mov` and `.webm` uploads up to 10 MB on a free plan and recommends H.264, which this file is; whether a video committed to the repository would play inside the README is not stated there and was not tried. The recording in the README is the made-up demo catalog. A recording of the real catalog exists locally (`artifacts/tour-real/`, 106 s, 14 MB, so above that limit as it is) and looks better, but it shows Amazon product photos and names, so publishing it goes with item 6 (licence posture) | Before the public launch |
 | 27 | Listen to the store with a screen reader | The structure a reader is given is tested (`apps/web/e2e/reading.spec.ts`), but what NVDA or Narrator actually says, and whether it is pleasant to use, can only be judged by someone listening; I cannot hear. Ten minutes on the demo store: home, a product, add to cart, checkout | Before the public launch |
+| 28 | Restart the laptop when it suits you | About 15 GB of committed memory belongs to no process since 2027-01-01 (measured 2027-01-02: 28 GB committed, 11.8 GB in all processes). With it, one GPU job fills memory and Windows takes 9.5 GB of C: for the pagefile in one step. A restart clears it, and it ends this Claude session and its resume job, so start a new session afterwards (it reads `PICKUP.md`). Until then the laptop's GPU is not used and all training runs in Colab | When convenient; it halves the time the remaining tuning needs |
 | 25 | Publish the portfolio entry | A draft page in the format of your other project pages, with CV lines, is in `docs/portfolio-entry.md`. Putting it on your site is a change to your portfolio repository: it needs a picture (`assets/img/project/recommendstore.jpg`), a category (`recommender-systems` is new there) and your reading of the text | When you want it public |
 | 28 | How results leave Colab | **Answered 2027-01-01:** through Google Drive (`MyDrive/RecommendStore/`); you click Google's permission window yourself, and when it is not clicked within 10 minutes that job switches to a zip download. Still open: Drive for desktop is not installed on this laptop, so files on Drive reach it only by a browser download from Drive (which I ask about first) or if you install it. Colab showed 198.12 compute units at 18:39 (about 2.25 an hour on the T4 with high RAM; your earlier screenshot showed 724.98, so say if the lower figure is unexpected). The account accepted one GPU session at a time. **22:36 on 2027-01-01:** the GPU notebook (first Colab tab) asked for Drive; the window was not clicked within 10 minutes and the mount failed, so that VM's results will come as zip files into your Downloads folder (tuning results first, when the first models finish). If you would rather have Drive, say so and I run the mount cell again for you to click. | When the first results are on Drive |
 
@@ -2463,7 +2465,20 @@ which Docker Desktop was started on the laptop for a browser check and C: droppe
   a day of one GPU worker); the tuning is split between the VM (`gru4rec`, `sasrec_gbce`,
   `sasrec_sampled`) and the laptop's GPU (`bpr`, `twotower`, `multvae`, into
   `artifacts/tuning-stage/`), which is the same search on either machine because the random
-  search is seeded and no fit comes near the 90-minute limit.
+  search is seeded and no fit comes near the 90-minute limit. **The laptop half was given up the
+  same hour** (next bullet); all seven models are tuned in the VM.
+- **Why the laptop's disk empties under load, measured at last.** Two starts of the laptop tuning
+  took C: from 10 GB to about 1 GB free. A guard script (`scripts/local/disk_guard.ps1`: free
+  space, size of `pagefile.sys`, committed memory, every ten seconds; stops the job under 2 GB)
+  recorded the second one: committed memory crossed the commit limit (35.4 of 35.7 GB) when a
+  torch unit test started next to the tuning, and `pagefile.sys` grew from 19.46 to 28.97 GB
+  between two readings. So Windows extends the pagefile in one step of 9.5 GB, not by what is
+  needed. The figure Windows reports through WMI lagged (20.4 GB), which for half an hour made
+  it look as if the pagefile was not the cause; that wrong sentence was in `CLAUDE.md` and
+  `PICKUP.md` for one commit and is corrected. The deeper cause is 15 GB of committed memory that
+  no process owns (28 GB committed with 11.8 GB of private bytes and 1.6 GB of kernel pools,
+  nothing running), present since a day of CUDA jobs; its owner was not identified. A restart
+  clears it ("Needs the user" item 28).
 - Correction to earlier notes: the full-catalog studies have 36 cells, not 33 (the mode study has
   six: SQN and SAC, three seeds each).
 - **Found while planning the split: the clean-clone run of 2027-01-01 trained the two-tower model

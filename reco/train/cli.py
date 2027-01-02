@@ -53,6 +53,32 @@ def run(
         raise typer.Exit(code=1)
 
 
+@app.command("refit-train")
+def refit_train(
+    models: str = typer.Option(..., help="Comma-separated names."),
+    max_users: int = typer.Option(50_000, help="Users for the validation score. 0 = all."),
+    device: str = typer.Option("", help="cuda or cpu. Default: cuda when available."),
+    seed: int = 0,
+) -> None:
+    """Rebuild only the training-period model of a tuned model from its saved settings (no test read)."""
+    from reco.data.store import Dataset
+    from reco.train import runner
+
+    names = [m.strip() for m in models.split(",") if m.strip()]
+    unknown = [n for n in names if n not in runner.NEURAL]
+    if unknown:
+        raise typer.BadParameter(f"unknown model(s) {unknown}; choose from {sorted(runner.NEURAL)}")
+    ds = Dataset.load()
+    for name in names:
+        out = runner.refit_training_period(
+            name, ds, eval_users=max_users or None, seed=seed, device=device or None
+        )
+        typer.echo(
+            f"{name}: {out['epochs']} epochs, validation ndcg@10 {out['val']['ndcg@10']:.4f} "
+            f"(tuning: {out['tuning_validation_score']}); saved {runner.MODEL_TRAIN_DIR / name}"
+        )
+
+
 @app.command("embed-text")
 def embed_text(model: str = "", batch_size: int = 256, device: str = "") -> None:
     """Sentence embeddings of the product text, and the content-neighbour model built on them."""

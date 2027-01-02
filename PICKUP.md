@@ -385,32 +385,32 @@ that created it. A new session creates it again (tool `CronCreate`, loaded throu
     the summary `r2_presets.json` is the helper's (four variants): run the presets command once
     more without `--variants` (it only reads cells), then `reco rl export-presets --device cuda`
     and `reco rl report` if the script did not get there.
-    **Tuning is split between the VM and the laptop** (the random search is seeded, so trial t has
-    the same settings on either machine; no fit comes near the 90-minute limit on either):
-    the VM tunes `gru4rec`, `sasrec_gbce`, `sasrec_sampled`; **the laptop tunes `bpr`, `twotower`
-    and `multvae` since 10:15:59 local** (background shell in this session, log
-    `artifacts/logs/tune-laptop.log`, `ALLDONE` at its end; about 50 minutes, 45 minutes and 8
-    hours by the one-trial times). **It runs under a guard** (`scripts/local/disk_guard.ps1`, a second
-    background shell; log `artifacts/logs/tune-laptop-guard.log`, one line every ten seconds: free
-    space on C:, size of `pagefile.sys`, committed memory, the job's private bytes): under 6 GB
-    free it records the files in the root of C: and every large new file it can find, under 2 GB
-    it stops the training and writes `artifacts/logs/tune-laptop.stop`, which also keeps the loop
-    from starting the next model. Why: the first start at 10:03 was stopped by hand at 10:10
-    because C: had fallen from 10.7 to 1.07 GB free within five minutes; it was back at 9.9 GB
-    twenty seconds after the stop. **That loss was not the pagefile** (`pagefile.sys` was 19.9 GB
-    then and 19.5 GB after; the commit limit moved from 35.2 to 34.7 GB), so the sentence in
-    `CLAUDE.md` that C: follows the pagefile does not explain it, and what took the 9.6 GB is not
-    known. In the second start the disk has stayed at 10.0 GB (read at 10:22, second trial
-    running, commit 33.4 of 34.7 GB). If the guard's log shows a snapshot, read it: it is the
-    first evidence of what the space goes to. The same size (9.7 GB) went and came back when
-    Docker Desktop was started at 09:45. The laptop run writes into a folder of its own,
-    `artifacts/tuning-stage/` (`RECO_ROOT` points there: its `configs/models/*.yaml`,
-    `artifacts/eval/`, `artifacts/models/`; `RECO_DATA_DIR` is the real `data/`; the text vectors
-    were copied in), so the repository's models and settings stay as they are until all nine are
-    adopted together. To start it again after a reboot (it begins the current model anew; take
-    finished models out of the list):
-    `export RECO_ROOT="$(pwd -W)/artifacts/tuning-stage" RECO_DATA_DIR="$(pwd -W)/data"; uv run --no-sync python -m reco train run --models multvae --trials 10 --max-minutes 90 >> artifacts/logs/tune-laptop.log 2>&1`.
-    `lightgcn` (about an hour a trial) goes to whichever machine is free first.
+    **All tuning is in the VM; the laptop's GPU cannot be used until the laptop is restarted.**
+    Two starts of `bpr`, `twotower`, `multvae` on the laptop (10:03 and 10:16, into a folder of
+    their own, `artifacts/tuning-stage/`, through `RECO_ROOT`) both ended with C: under 1.1 GB
+    free: the first stopped by hand at 10:10, the second by the guard at 10:25
+    (`scripts/local/disk_guard.ps1`, log `artifacts/logs/tune-laptop-guard.log`). The guard's log
+    shows the cause: `pagefile.sys` went from 19.46 to 28.97 GB in one step when committed memory
+    crossed the limit (35.4 of 35.7 GB), which happened when a second Python process (a torch
+    unit test) ran next to the tuning. The laptop holds about 15 GB of committed memory that
+    belongs to no process (28 GB committed, 11.8 GB private bytes in all processes, 1.6 GB kernel
+    pools, nothing running; up since 2027-01-01 12:14), so a single torch job leaves under 1 GB of
+    room. A restart of the laptop would clear it, and it would also end this session and its
+    resume job, so it is the owner's to do ("Needs the user" item 28). Nothing of the laptop runs
+    was kept (`artifacts/tuning-stage/` holds only a copy of `configs/` and the text vectors).
+    **The VM's queue:** `gru4rec`, `sasrec_gbce`, `sasrec_sampled` (first loop), then
+    `scripts/colab/tune_after.sh twotower bpr multvae lightgcn` (it waits for the first loop,
+    makes the text vectors, keeps the watchdog alive; its own messages in
+    `/content/tune_after.log`, the tuning in `/content/tune.log`).
+    **Owed for SASRec and HSTU: their training-period models.** The zips of 03:50 and 08:20 held
+    `artifacts/models` but not `artifacts/models_train`, and the rankers and the validation
+    studies read the training-period copy. `reco train refit-train --models sasrec,hstu` (new,
+    tested) fits it again from the tuned settings (no test read; it rewrites the validation row
+    with its own score). It needs the tuned `configs/models/sasrec.yaml` and `hstu.yaml` (in
+    `artifacts/colab/20270102-0350/configs/models/` and `.../20270102-0820/configs/models/`) at
+    the place where it runs: put them into the VM (two small files, through the upload route
+    above) when the queue is through, run it there, and take `artifacts/models_train` in the zip
+    (`pack.sh ... models` includes it).
     **The two-tower model must be tuned where the text vectors are** (`artifacts/embeddings/
     text.npy`): without the file it trains with "text features off" and says so only in the log.
     The clean-clone run of 2027-01-01 did exactly that (the script made the vectors in a later

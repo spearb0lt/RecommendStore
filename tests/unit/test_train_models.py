@@ -333,6 +333,44 @@ def test_refit_without_validation_runs_the_given_epochs(tiny_ds):
         sequential.fit_sequential("sasrec", tiny_ds, VAL, params, validate=True, device="cpu")
 
 
+def test_training_period_refit_uses_the_saved_settings_and_never_the_test_period(
+    tiny_ds, tmp_path, monkeypatch
+):
+    import yaml
+
+    from reco import config
+    from reco.train import runner
+
+    cfg_dir = tmp_path / "configs" / "models"
+    cfg_dir.mkdir(parents=True)
+    saved = {
+        "model": "bpr",
+        "params": {**SMALL, "lr": 2e-2, "epochs": 3},
+        "trials": 10,
+        "validation_score": 0.5,
+    }
+    (cfg_dir / "bpr.yaml").write_text(yaml.safe_dump({**saved, "dataset_version": tiny_ds.version}))
+    monkeypatch.setattr(config, "CONFIGS", tmp_path / "configs")
+    monkeypatch.setattr(runner, "MODEL_TRAIN_DIR", tmp_path / "models_train")
+    seen: dict = {}
+
+    def scored(model, ds, split, fit_seconds=None, notes=None, max_users=None, **_):
+        seen.update(split=split, notes=notes)
+        return evaluate(model, ds, EvalConfig(split=split, ks=(10,), n_boot=0))
+
+    monkeypatch.setattr(runner, "evaluate_and_save", scored)
+    out = runner.refit_training_period("bpr", tiny_ds, device="cpu")
+    assert seen["split"] == VAL and "fitted again" in seen["notes"] and "10 tuning trial(s)" in seen["notes"]
+    assert out["epochs"] == 3 and out["tuning_validation_score"] == 0.5 and out["val"]["ndcg@10"] > 0
+    model = load_model(tmp_path / "models_train" / "bpr")
+    assert model.meta["trained_upto"] == "train" and model.params["epochs"] == 3
+    assert not (tmp_path / "models").exists()  # the served model is not touched
+
+    (cfg_dir / "bpr.yaml").write_text(yaml.safe_dump({**saved, "dataset_version": "another"}))
+    with pytest.raises(ValueError, match="chosen on dataset another"):
+        runner.refit_training_period("bpr", tiny_ds, device="cpu")
+
+
 def test_bpr_trains_and_reloads(tiny_ds, tmp_path, random_floor):
     model, report = pooled.fit_bpr(tiny_ds, TRAIN, {**SMALL, "lr": 2e-2, "epochs": 8}, device="cpu")
     assert report.best_metric > 2 * random_floor
