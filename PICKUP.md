@@ -348,6 +348,60 @@ that created it. A new session creates it again (tool `CronCreate`, loaded throu
     started again. If a helper's summary was written last, run `reco rl presets --items 0
     --sessions 400000 --eval-sessions 50000 --device cuda` once more at the end (it only reads
     cells then).
+  - **The second GPU VM (tab 1, the same notebook; T4 with high RAM, 8 cores, 50 GB; booted
+    04:16 UTC = 09:46 local on 2027-01-02).** Set up from the terminal: clone at `main` into
+    `/content/rs`, `bash scripts/clean_clone_run.sh install data` (log `/content/cc.log`; done
+    04:34:29 UTC, 171 of 171 checks). **The 21 saved full-catalog RL cells were put back** into
+    `/content/rs/artifacts/rl/cells/` before any RL command ran, and the studies read them
+    ("read from ... cells" in the logs). How a small file gets from the laptop into the VM (no
+    Drive, no typing): zip it under the project folder (`.uvtmp/rl_cells.zip`, 109,787 bytes),
+    add an `<input type=file id=rs-upload>` to the Colab page with `javascript_tool`, give it the
+    file with the extension's `file_upload` tool (10 MB a call), read it in the page as base64
+    and write a cell's text through Monaco (`import base64, io, zipfile` ...
+    `zipfile.ZipFile(io.BytesIO(base64.b64decode("..."))).extractall("/content/rs")`), stop the
+    keep-alive cell (`touch /content/stop`), run that cell, start keep-alive again, and set the
+    cell's text back to the short download text.
+    **Running there since 04:35:06 UTC (10:05 local):**
+    (a) the tuning loop `scripts/colab/tune_loop.sh gru4rec sasrec_gbce sasrec_sampled`
+    (log `/content/tune.log`; ten trials each; `ALLDONE` at the end);
+    (b) `bash scripts/clean_clone_run.sh rl` (log `/content/rl.log`: world, presets in nine
+    variants, ratio, modes, preset models for serving, report; SIMULATED DATA);
+    (c) two helpers started 04:36 UTC: `reco rl modes --items 0 --sessions 400000 --device cuda`
+    (`/content/rl_modes.log`; two cells left, SAC seeds 1 and 2) and `reco rl presets --items 0
+    --sessions 400000 --eval-sessions 50000 --device cuda --variants
+    drift,price_sensitive,redundancy,cascade` (`/content/rl_h1.log`);
+    (d) the watchdog `scripts/colab/governor.sh 2` (log `/content/gov.log`: tuning on cores 0-3,
+    `reco rl` on 4-7, two training workers awake; at `ALLDONE` it wakes all and ends);
+    (e) the keep-alive cell.
+    One screen of state: `bash scripts/colab/status.sh`. A zip for download:
+    `bash scripts/colab/pack.sh /content/r1.zip` (numbers, settings, RL cells, logs) or
+    `... /content/m3.zip models` (plus the saved models); the download cell's text is
+    `files.download('/content/r1.zip')`, set it to the zip's name each time.
+    **36 cells in all** (presets 27, ratio 3, modes 6: SQN and SAC with three seeds each; the "33"
+    written earlier counted modes as three). 21 were done at the start: presets 14 (base 3, steep
+    1, single_choice 3, redundancy 2, noisy_taste 3, drift 2), ratio 3, modes 4. Left: 13 preset
+    cells and 2 mode cells.
+    **When the studies have ended:** if `rl_h1.log` ended after `rl.log` reached "ratio sweep",
+    the summary `r2_presets.json` is the helper's (four variants): run the presets command once
+    more without `--variants` (it only reads cells), then `reco rl export-presets --device cuda`
+    and `reco rl report` if the script did not get there.
+    **Tuning is split between the VM and the laptop** (the random search is seeded, so trial t has
+    the same settings on either machine; no fit comes near the 90-minute limit on either):
+    the VM tunes `gru4rec`, `sasrec_gbce`, `sasrec_sampled`; **the laptop tunes `bpr`, `twotower`
+    and `multvae` since 10:03 local** (background shell in this session, log
+    `artifacts/logs/tune-laptop.log`, `ALLDONE` at its end; about 50 minutes, 45 minutes and 8
+    hours by the one-trial times). The laptop run writes into a folder of its own,
+    `artifacts/tuning-stage/` (`RECO_ROOT` points there: its `configs/models/*.yaml`,
+    `artifacts/eval/`, `artifacts/models/`; `RECO_DATA_DIR` is the real `data/`; the text vectors
+    were copied in), so the repository's models and settings stay as they are until all nine are
+    adopted together. To start it again after a reboot (it begins the current model anew; take
+    finished models out of the list):
+    `export RECO_ROOT="$(pwd -W)/artifacts/tuning-stage" RECO_DATA_DIR="$(pwd -W)/data"; uv run --no-sync python -m reco train run --models multvae --trials 10 --max-minutes 90 >> artifacts/logs/tune-laptop.log 2>&1`.
+    `lightgcn` (about an hour a trial) goes to whichever machine is free first.
+    **The two-tower model must be tuned where the text vectors are** (`artifacts/embeddings/
+    text.npy`): without the file it trains with "text features off" and says so only in the log.
+    The clean-clone run of 2027-01-01 did exactly that (the script made the vectors in a later
+    stage; fixed in `35e8ba0`).
   - Tab 2 (a second notebook 01, CPU): ran with the Drive mount at 18:32 to 18:42, saved the
     dataset to `MyDrive/RecommendStore/processed/` (7 files, "matches the reference build: True")
     and the fitted world to `MyDrive/RecommendStore/artifacts/sim/world_41a308703b3f_seed0.npz`;

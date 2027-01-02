@@ -6,7 +6,7 @@ what was measured, where the build deviated from the plan, and what is still ope
 ## Resume here
 
 Kept current so that a new session can continue without re-reading everything. Last update:
-2027-01-02, 09:38 local. **`PICKUP.md` in the project root is the detailed handover** (work in
+2027-01-02, 10:12 local. **`PICKUP.md` in the project root is the detailed handover** (work in
 flight, uncommitted files, exact commands); this section is the summary.
 
 Both Stage 11 training runs finished on 2026-12-26: the semantic-ID retriever at 08:08
@@ -58,6 +58,16 @@ steps). **HSTU, ten trials, ended 08:14** (test NDCG@10 0.0128 [0.0122, 0.0135] 
 08:14. **The full RetailRocket benchmark ended at 09:34 (exit 0), is written up and ticked** (note
 at the end of Stage 7: the tuned GRU4Rec wins by a wide margin). 23 of 33 full-catalog RL cells
 were done at 09:34.
+**The Colab GPU VM ended without notice at 09:44 on 2027-01-02, after 16 hours** (cause unknown;
+it fell in the two minutes in which Docker Desktop was started on the laptop). Lost: two of ten
+GRU4Rec tuning trials, two RL cells, the VM's files. Kept on the laptop: tuned SASRec and HSTU, 21
+of 36 RL cells, the ratio study, the logs to 08:19. **A second VM runs since 10:05** (same tab):
+the 21 cells were put back and are read, the tuning there does `gru4rec`, `sasrec_gbce`,
+`sasrec_sampled`, and the RL studies continue (13 preset cells and 2 mode cells left). **The
+laptop tunes `bpr`, `twotower` and `multvae` since 10:03** into `artifacts/tuning-stage/`
+(`artifacts/logs/tune-laptop.log`). The VM's helper scripts are now in the repository
+(`scripts/colab/`). Rule: no Docker Desktop on the laptop while a Colab VM holds results that are
+not downloaded. Note of 2027-01-02 at the end of Stage 12.
 **Image-embedding neighbours are
 done** (13:24 to 14:00 on the CPU; note under Stage 4, ticked). **The review text of all eight
 departments is extracted (finished 18:23), validated and loaded into Postgres** (921,359 reviews
@@ -2434,3 +2444,35 @@ durations are not timings of the models.
 - The Colab files are still in the VM (`/content/rs`, log `/content/cc.log`; a copy of the
   evaluation files as they were at the end of this run in `/content/cc_eval`). The same VM now
   tunes the neural models with ten trials each (Stage 4 item "same-budget tuning").
+
+**2027-01-02: the Colab VM was lost after 16 hours; what that cost and what changed.** At 09:44
+local (04:14 UTC) the terminal of the GPU VM showed "[disconnected]"; reconnecting attached a new,
+empty VM (6 minutes old at 04:22 UTC). Colab gave no reason. The VM had run since 17:43 on
+2027-01-01, inside the 24 hours a Colab Pro VM may live. The disconnect fell in the two minutes in
+which Docker Desktop was started on the laptop for a browser check and C: dropped from 11.0 to
+1.3 GB; whether the two are connected is not known.
+
+- Lost: the GRU4Rec tuning (two of ten trials done), two full-catalog RL cells that finished
+  after the last download (08:19) and the hours the running cells had done, the clone with its
+  data build and logs, and the three helper scripts that existed only in the VM.
+- Not lost, because a zip had been downloaded after every finished model: tuned SASRec, tuned
+  HSTU, 21 RL cells, the finished ratio study, every log up to 08:19.
+- Changed: the helper scripts are in the repository (`scripts/colab/`: tuning loop, watchdog,
+  status, pack); a small file can be put into a VM from the laptop through the page (the 21 cells
+  went back this way and the studies read them instead of computing them again, which saves about
+  a day of one GPU worker); the tuning is split between the VM (`gru4rec`, `sasrec_gbce`,
+  `sasrec_sampled`) and the laptop's GPU (`bpr`, `twotower`, `multvae`, into
+  `artifacts/tuning-stage/`), which is the same search on either machine because the random
+  search is seeded and no fit comes near the 90-minute limit.
+- Correction to earlier notes: the full-catalog studies have 36 cells, not 33 (the mode study has
+  six: SQN and SAC, three seeds each).
+- **Found while planning the split: the clean-clone run of 2027-01-01 trained the two-tower model
+  without its text features.** The script made the text vectors in a later stage, and the trainer
+  falls back silently apart from one log line ("text features off"). Its row in the note above
+  (0.0104, recall 0.0169, coverage 0.211) is therefore a different model from the laptop's
+  (0.0104, 0.0170, 0.131): the same accuracy to four digits with four trials each and the same
+  seed, and a wider coverage without the text. That comparison was not planned and is one run per
+  side; it says only that on this split the text features did not show in NDCG@10. The script now
+  makes the vectors before the two-tower model (`35e8ba0`); the sub-item "the rest in the same
+  way" stays open and will include the two-tower model trained as the repository's was.
+
