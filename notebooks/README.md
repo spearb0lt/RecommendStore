@@ -89,6 +89,7 @@ VM was lost. So for long jobs from the Terminal panel:
 | `tune_loop.sh <models>` | Same-budget tuning, one model after another (ten trials, 90 minutes at most for one fit); prints `ALLDONE` at the end |
 | `governor.sh 2` | When the tuning and the full-catalog RL studies share one GPU and eight cores: tuning on the first half of the cores, `reco rl` on the second, two RL training workers awake; wakes everything when the tuning log says `ALLDONE` |
 | `status.sh` | One screen: clock, GPU, tuning progress, finished RL cells, processes |
+| `rl_cells.sh <variant:seeds> ...` | The named full-catalog preset cells side by side, one process each, then the `rl` stage of `clean_clone_run.sh`, which reads every cell; prints `RLDONE`. For a VM that continues an earlier one's studies: put the saved cells into `artifacts/rl/cells/` first and name only the missing ones |
 | `pack.sh <zip> [models]` | Zip of settings, evaluation files, RL cells and logs; with `models` also the saved models |
 
 - A study that caches its cells (`artifacts/rl/cells/`) reads them back in a new VM if the files
