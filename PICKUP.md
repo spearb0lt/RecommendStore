@@ -2,7 +2,7 @@
 
 Written for a new session (any model) that has none of the previous conversation. Read this file
 top to bottom, then `CLAUDE.md` (rules, commands, machine limits), then the "Resume here" section
-of `PROGRESS.md`. `PLAN.md` section 16 is the checklist. Last update: 2027-01-02, 23:16 local. The owner stopped the session on 2026-12-26 at 10:00 ("stop
+of `PROGRESS.md`. `PLAN.md` section 16 is the checklist. Last update: 2027-01-03, 00:18 local. The owner stopped the session on 2026-12-26 at 10:00 ("stop
 now store everything") and started it again on 2027-01-01 ("continue ... keep the auto resume
 script and everything from the past session and run").
 
@@ -438,8 +438,11 @@ that created it. A new session creates it again (tool `CronCreate`, loaded throu
     99%, 31 cell files.
     **23:16: 32 of 36 RL cells are on the laptop** (`redundancy` seed 2 ended in the VM at about
     17:43 UTC; `m7.zip`, 201,363 bytes, unpacked in `artifacts/colab/20270102-2315/`; the other
-    three processes were in their evaluation phase then). The next zip of this kind is `m8.zip`
-    (set the download cell's text). **Unpack the zips that hold refit rows into
+    three processes were in their evaluation phase then).
+    **2027-01-03, 00:18: 35 of 36 RL cells are on the laptop** (`m8.zip`, 219,474 bytes,
+    taken at 18:44 UTC, unpacked in `artifacts/colab/20270103-0018/`; it holds no refit rows,
+    the queue had not started). Only `cascade` seed 2 still ran then, alone on the GPU. The
+    next zip is `m9.zip` (set the download cell's text). **Unpack the zips that hold refit rows into
     `artifacts/colab-refit/<stamp>/`, not under `artifacts/colab/`:** the adoption command reads
     `artifacts/colab/2027*` as sources, and a refit's models must not be taken for a search's.
     **The queue behind the RL work was replaced at 16:04 UTC (21:34 local; the first one, pid
