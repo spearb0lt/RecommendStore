@@ -1008,9 +1008,9 @@ Durations are my estimates for part-time work and will move **[D]**. Stages over
   - [x] Six presets trained on one simulated log and measured side by side; Lab view with the per-preset and guardrail tables (3,000 items, base simulator).
   - [x] Purchase-to-click ratio sweep and the SQN-against-SAC comparison at study scale (3,000 items, base variant, three seeds; run 2026-12-26).
   - [x] The preset, ratio and SQN-against-SAC studies again with the corrected trainer (fault found 2027-01-01: SQN and SAC fits ran without dropout; note in `PROGRESS.md` Stage 7). Run the same day: the numbers moved in the second decimal, no conclusion changed.
-- [ ] Reproduce the tuned-GRU4Rec comparison on RetailRocket and report it plainly.
+- [x] Reproduce the tuned-GRU4Rec comparison on RetailRocket and report it plainly.
   - [x] Reduced run on real data (15,000 of 195,478 sequences, one seed, CPU): GRU4Rec 0.422 purchase HR@10 against 0.267 for GRU-SQN; reported as a pipeline check, not a reproduction.
-  - [ ] The full run (all sequences, several seeds; GPU or notebook 06).
+  - [x] The full run (all sequences, several seeds; GPU or notebook 06). Run on the laptop's GPU, three seeds, ended 2027-01-02 09:34: purchase HR@10 GRU4Rec 0.756, GRU-SQN 0.588, GRU 0.578, GRU-SAC 0.536; inside each seed GRU4Rec is ahead of GRU-SQN by 0.167 [0.142, 0.192] (`docs/rl.md`, "RetailRocket benchmark").
 - [x] Robustness: results across simulator seeds and misspecifications.
   - [x] R1: nine simulator variants, three seeds.
   - [x] R2 presets in all nine variants; R3 in the three variants that differ for it, both logs; three seeds each (2026-12-26). The ratio sweep and SQN against SAC are in the base variant only.

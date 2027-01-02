@@ -6,7 +6,7 @@ what was measured, where the build deviated from the plan, and what is still ope
 ## Resume here
 
 Kept current so that a new session can continue without re-reading everything. Last update:
-2027-01-02, 08:21 local. **`PICKUP.md` in the project root is the detailed handover** (work in
+2027-01-02, 09:38 local. **`PICKUP.md` in the project root is the detailed handover** (work in
 flight, uncommitted files, exact commands); this section is the summary.
 
 Both Stage 11 training runs finished on 2026-12-26: the semantic-ID retriever at 08:08
@@ -55,8 +55,9 @@ tuned model is back from Colab: SASRec, ten trials, ended 03:46** (test NDCG@10 
 not yet adopted: the nine tuned models come into the repository together, `PICKUP.md` has the
 steps). **HSTU, ten trials, ended 08:14** (test NDCG@10 0.0128 [0.0122, 0.0135] against 0.0124
 [0.0118, 0.0131] with one trial; `artifacts/colab/20270102-0820/`). GRU4Rec is being tuned since
-08:14. Benchmark seed 1 ended at 05:50; seed 2 runs. 21 of 33 full-catalog RL cells were done at
-08:19.
+08:14. **The full RetailRocket benchmark ended at 09:34 (exit 0), is written up and ticked** (note
+at the end of Stage 7: the tuned GRU4Rec wins by a wide margin). 23 of 33 full-catalog RL cells
+were done at 09:34.
 **Image-embedding neighbours are
 done** (13:24 to 14:00 on the CPU; note under Stage 4, ticked). **The review text of all eight
 departments is extracted (finished 18:23), validated and loaded into Postgres** (921,359 reviews
@@ -1515,6 +1516,48 @@ more purchases per session. Written into `docs/rl.md` under "Finished on 2026-12
 small table. **Still open for the plan item "The same at the full 48,000-item catalog":** the
 presets in nine variants (27 cells; 7 finished at 02:36), SQN against SAC (1 of 3), the preset
 models for serving (`reco rl export-presets`) and the Lab page built from the full-catalog files.
+
+**2027-01-02: the full RetailRocket benchmark (REAL DATA).** `reco rl benchmark --epochs 20 --seeds
+0,1,2 --device cuda` on the laptop's GPU, third start, 2027-01-01 22:03 to 2027-01-02 09:34, exit 0
+(`artifacts/logs/rl-benchmark-full.log`; seeds ended 02:05, 05:50 and 09:34). All 195,478
+sequences, the protocol of Xin et al. (random 8:1:1 split by sequence, state of 10 items, every
+event ranked against all 70,837 items), four models on the same four-point grid, sixteen fits a
+seed. A seed fixes the split and the initial weights. Every exported model matched PyTorch within
+1.4e-5.
+
+| Model | Purchase HR@10 | Purchase NDCG@10 | Click HR@10 | Click NDCG@10 |
+|---|---:|---:|---:|---:|
+| GRU (supervised, as in the paper) | 0.578 [0.529, 0.626] | 0.445 [0.403, 0.486] | 0.328 [0.317, 0.339] | 0.230 [0.219, 0.241] |
+| GRU-SQN | 0.588 [0.547, 0.630] | 0.460 [0.430, 0.490] | 0.332 [0.321, 0.344] | 0.235 [0.224, 0.246] |
+| GRU-SAC | 0.536 [0.502, 0.571] | 0.419 [0.387, 0.451] | 0.301 [0.291, 0.311] | 0.211 [0.202, 0.220] |
+| This project's GRU4Rec (tied embeddings) | 0.756 [0.729, 0.782] | 0.638 [0.622, 0.655] | 0.400 [0.385, 0.415] | 0.296 [0.281, 0.310] |
+
+Differences inside each seed (the seeds have different test splits): GRU4Rec minus GRU-SQN +0.167
+[+0.142, +0.192] in purchase HR@10 and +0.068 [+0.062, +0.074] in click HR@10; GRU-SQN minus GRU
++0.011 [+0.002, +0.020] and +0.004 [-0.001, +0.009]; GRU-SAC minus GRU -0.041 [-0.062, -0.021] and
+-0.027 [-0.031, -0.023]. Each sign is the same in all three seeds.
+
+What it says: (1) the tuned GRU4Rec wins by a wide margin, as the plan expected and as Rajapakse
+and Jannach report; at 20 it has 0.453 (clicks) and 0.789 (purchases) against their 0.480 and
+0.824 with the official implementation, while this project's GRU-SQN (0.382, 0.637) is far above
+the GRU-SQN they measured (0.271, 0.331), which was not looked into. (2) SQN adds a fifth of the
+paper's gain (+0.011 against +0.048) to a plain GRU that is much stronger here than in the paper
+(0.578 against 0.511). (3) SAC is behind the plain GRU in every seed, unlike in the paper, and in
+every seed the model validation chose is from epoch 4, the last epoch of the SQN warm-up: the
+Q-weighted phase never produced the chosen model. Whether that is the method at this tuning or
+this implementation was not separated. (4) The two supervised rows differ only in the output
+layer (`head: dense` against `head: tied`), and that is worth sixteen times what the Q-head adds.
+(5) Three of the four models chose the largest grid point in every seed, so the grid is small.
+
+Written up in `docs/rl.md` ("RetailRocket benchmark (real data)", with the paper's rows, and in
+"What RL did and did not buy us" and the deviations) and `docs/report.md`. The Lab section
+(`presets` document, section `benchmark`) now also has a table of the differences inside each
+seed and says when GRU-SAC's chosen model is from before its weighting began
+(`_benchmark_pairs`, `_benchmark_sac_sentence` in `reco/rl/report.py`; test
+`test_benchmark_section_compares_models_inside_each_seed`). The result file now records the
+warm-up length. Plan item and sub-item ticked. The reduced run of 2026-12-26 is kept as
+`artifacts/rl/retailrocket.reduced.json`. Not done: the official GRU4Rec on this dataset, a wider
+grid, five seeds as in the paper.
 
 ### Stage 8: MLOps (2026-12-25 and 2026-12-26, partly open)
 

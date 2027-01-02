@@ -11,9 +11,10 @@ world restricted to its 3,000 most popular items (of 48,000), three seeds. Inter
 intervals over the three seeds, so they are wide and say so. The studies that were first cut for memory
 (R3 in the remaining simulator variants, the presets in all nine, the ratio sweep, SQN against SAC, and a
 reduced RetailRocket run) were finished on 2026-12-26; their results are under "Finished on 2026-12-26".
-The full-catalog runs and the full RetailRocket benchmark need the GPU; the commands are at the end. Of the
-full-catalog runs the ratio sweep is finished (2027-01-02, under "Finished on 2026-12-26"); the presets, SQN
-against SAC and the benchmark were still running when this was written. Constrained policy learning (Stage 11) was added on 2026-12-26 at the same scale
+The full RetailRocket benchmark (real data, all sequences, three seeds) ran on the laptop's GPU and ended on
+2027-01-02; it has its own section. The full-catalog runs need a larger GPU; the commands are at the end. Of
+them the ratio sweep is finished (2027-01-02, under "Finished on 2026-12-26"); the presets and SQN against
+SAC were still running when this was written. Constrained policy learning (Stage 11) was added on 2026-12-26 at the same scale
 and has its own section. The Decision Transformer (R4) was added on 2027-01-02 at the same scale.
 
 ## What was built
@@ -263,37 +264,75 @@ are kept next to the new ones as `artifacts/rl/r2_{presets,ratio,modes}.rev1.jso
 
 ## RetailRocket benchmark (real data)
 
-**Run at reduced scale only.** The pipeline (`reco/rl/benchmark.py`, `reco rl benchmark`, notebook 06) was
-run on a random sample of 15,000 of the 195,478 sequences (28,828 items, 93,304 clicks, 4,407 purchases),
-twelve epochs, one seed, on the CPU. That is a check that the pipeline works on real data and a first look
-at the direction, not a reproduction: the numbers are not comparable with the paper's, and one seed has no
-interval. Its GRU-SQN and GRU-SAC rows were trained with the fault described above (no dropout) and are
-not measured again at this scale; the full run with the corrected trainer replaces them.
-
-| Model (15,000 sequences, 1 seed) | Purchase HR@10 | Purchase NDCG@10 | Click HR@10 | Click NDCG@10 |
-|---|---:|---:|---:|---:|
-| GRU (supervised, as in the paper) | 0.241 | 0.186 | 0.108 | 0.074 |
-| GRU-SQN | 0.267 | 0.198 | 0.115 | 0.083 |
-| GRU-SAC | 0.217 | 0.169 | 0.089 | 0.064 |
-| This project's GRU4Rec (tied embeddings, full softmax) | 0.422 | 0.326 | 0.182 | 0.133 |
-
-Read with that caution: SQN is ahead of the plain GRU by 0.026 in purchase hit rate, as in the paper, SAC
-is behind it, unlike in the paper, and GRU4Rec is ahead of all three by more than half again. The last
-point is the direction Rajapakse and Jannach report. Whether any of it holds on the full data and over
-seeds is what the GPU run is for.
+**Run in full on 2027-01-01 and 2027-01-02** (`reco rl benchmark --epochs 20 --seeds 0,1,2 --device cuda`,
+22:03 to 09:34 on the laptop's GPU, 3 h 45 min to 4 h a seed; code `reco/rl/benchmark.py`, also notebook 06).
+All 195,478 sequences, three seeds, the corrected trainer. A seed fixes both the random 8:1:1 split of the
+sequences and the initial weights, so the intervals below (95% Student-t over three seeds) carry both.
 
 The preprocessing on the real file: 2,733,184 view and cart events, and after the filters of Xin et al.
 195,478 sequences, 70,837 items, 1,176,557 clicks and 56,869 purchases, against 195,523, 70,852, 1,176,680
 and 57,269 in their Table 1 (close, not equal; see "Unverified").
 
-What it compares, each with the same four-point grid tuned on the validation split and the chosen model
-scored on the test split once: the supervised GRU of the paper, GRU-SQN, GRU-SAC, and this project's GRU4Rec
-(tied item embeddings, full softmax). For reference, Xin et al. report for RetailRocket (Table 3, purchase
-HR@10 / NDCG@10, click HR@10 / NDCG@10): GRU 0.5107 / 0.3995, 0.2673 / 0.1878; GRU-SQN 0.5589 / 0.4289,
-0.2967 / 0.2094; GRU-SAC 0.5464 / 0.4341, 0.2930 / 0.2074. Rajapakse and Jannach (SIGIR 2025) report that a
-tuned official GRU4Rec reaches a click hit rate at 20 of 0.480 against 0.271 for GRU-SQN on this dataset
-under the same protocol. PLAN.md expects the tuned GRU4Rec to win or tie; the reduced run points that way
-and the full run is still owed.
+What it compares, each with the same four-point grid tuned on the validation split (early stopping, at most
+20 epochs) and the chosen model scored on the test split once: the supervised GRU of the paper, GRU-SQN,
+GRU-SAC, and this project's GRU4Rec (tied item embeddings, full softmax). A test split has about 5,900
+purchases and 121,000 clicks; every event is ranked against all 70,837 items.
+
+| Model | Purchase HR@10 | Purchase NDCG@10 | Click HR@10 | Click NDCG@10 |
+|---|---:|---:|---:|---:|
+| GRU (supervised, as in the paper) | 0.578 [0.529, 0.626] | 0.445 [0.403, 0.486] | 0.328 [0.317, 0.339] | 0.230 [0.219, 0.241] |
+| GRU-SQN | 0.588 [0.547, 0.630] | 0.460 [0.430, 0.490] | 0.332 [0.321, 0.344] | 0.235 [0.224, 0.246] |
+| GRU-SAC | 0.536 [0.502, 0.571] | 0.419 [0.387, 0.451] | 0.301 [0.291, 0.311] | 0.211 [0.202, 0.220] |
+| This project's GRU4Rec (tied embeddings, full softmax) | 0.756 [0.729, 0.782] | 0.638 [0.622, 0.655] | 0.400 [0.385, 0.415] | 0.296 [0.281, 0.310] |
+| Xin et al., Table 3: GRU | 0.5107 | 0.3995 | 0.2673 | 0.1878 |
+| Xin et al., Table 3: GRU-SQN | 0.5589 | 0.4289 | 0.2967 | 0.2094 |
+| Xin et al., Table 3: GRU-SAC | 0.5464 | 0.4341 | 0.2930 | 0.2074 |
+
+The three seeds use three different test splits, so the fair comparison of two models is the difference
+inside each seed (mean of the three differences, 95% interval over seeds):
+
+| Difference | Purchase HR@10 | Click HR@10 | In each of the three seeds |
+|---|---:|---:|---|
+| GRU-SQN minus GRU | +0.011 [+0.002, +0.020] | +0.004 [-0.001, +0.009] | ahead every time: +0.015, +0.009, +0.009 on purchases |
+| GRU-SAC minus GRU | -0.041 [-0.062, -0.021] | -0.027 [-0.031, -0.023] | behind every time |
+| GRU4Rec minus GRU-SQN | +0.167 [+0.142, +0.192] | +0.068 [+0.062, +0.074] | ahead every time |
+
+Read plainly:
+
+- **The tuned GRU4Rec wins, by a wide margin, on purchases and on clicks.** 0.756 against 0.588 in purchase
+  hit rate at 10 and 0.400 against 0.332 in click hit rate, in every seed. PLAN.md expected it to win or
+  tie. This is the direction Rajapakse and Jannach (SIGIR 2025) report. The size differs from theirs: at 20
+  they report 0.480 against 0.271 for clicks and 0.824 against 0.331 for purchases, with the official
+  GRU4Rec; here it is 0.453 against 0.382 and 0.789 against 0.637. So this project's GRU4Rec is a little
+  below their tuned official one, and this project's GRU-SQN is far above the GRU-SQN they measured. Why
+  theirs is so low was not looked into; their figures are quoted as read (see "Unverified").
+- **SQN is ahead of the plain GRU, by a fifth of what the paper reports.** +0.011 in purchase hit rate
+  (+0.048 in the paper), positive in all three seeds, and not separated from zero on click hit rate. The
+  plain GRU here is much stronger than the paper's (0.578 against 0.511 on purchases, 0.328 against 0.267
+  on clicks): it was tuned on the same grid as the others and stopped early. Against a baseline tuned like
+  this, most of the paper's gain is gone.
+- **SAC is behind the plain GRU in every seed** (-0.041 on purchases, -0.027 on clicks), unlike in the paper
+  (+0.036), **and the actor-critic step itself never helped.** The loss is SQN's for a warm-up of four
+  epochs and Q-weighted from the fifth. In all three seeds the chosen model is the smallest of the grid (64
+  units, learning rate 0.005) at epoch 4, the last epoch of the warm-up: validation fell as soon as the
+  weighting began, and early stopping kept the model from before it. So the GRU-SAC row is a small SQN model
+  trained for four epochs, and the paper's gain from SAC is not reproduced here. The weights are the raw
+  Q-values, as in the released code; whether the fault is in the method at this tuning or in this
+  implementation of it (warm-up length, weight scale) was not separated.
+- **The grid is small and three of the four models sit at its edge**: GRU, GRU-SQN and GRU4Rec chose the
+  largest point (128-dimensional embeddings, 256 hidden units, dropout 0.3) in every seed. A wider grid
+  could move all three. The GRU4Rec's best epoch was the fourth and its four grid fits took 28 minutes a
+  seed; GRU-SQN's best epoch was 11 to 13 and its four fits took about two hours.
+- Every exported model matched PyTorch within 1.4e-5 on the check that stopped the second start.
+
+The two supervised rows run through the same trainer, grid and data and differ in the output layer only:
+the "GRU" of the paper has a separate output matrix, the GRU4Rec scores with the item embeddings
+(`head: dense` against `head: tied` in `reco/rl/benchmark.py`). On this dataset that one choice is worth
++0.178 in purchase hit rate at 10, sixteen times what the Q-head adds.
+
+**The reduced run of 2026-12-26** (15,000 of the sequences, one seed, twelve epochs, CPU, old trainer) is
+kept as `artifacts/rl/retailrocket.reduced.json`. It pointed the same way (GRU4Rec 0.422, GRU-SQN 0.267,
+GRU 0.241, GRU-SAC 0.217 in purchase hit rate at 10) and is not comparable in level.
 
 ## R3: offline RL on sessions that can end
 
@@ -825,8 +864,10 @@ modelled shoppers, not about the store.
 - A constraint that can be certified from the log. The policy that the log called feasible missed its
   long-tail floor by 6 points in the simulator in every seed. The floors held only after the shares had
   been measured once outside the log.
-- Nothing here is served. The one check against real data, RetailRocket, was run on a 15,000-sequence sample
-  with one seed only; there the tuned GRU4Rec is far ahead of the GRU with either RL loss.
+- On real data the RL losses did not beat a tuned supervised model. On the full RetailRocket benchmark
+  (three seeds, 2027-01-02) the tuned GRU4Rec has a purchase hit rate at 10 of 0.756 against 0.588 for
+  GRU-SQN and 0.536 for GRU-SAC; SQN adds 0.011 to the plain GRU it is built on, SAC takes 0.041 away.
+- Nothing here is served.
 
 **What follows for the store.** Keep the rule-based presets as the thing the storefront switches between;
 the trained ones have not earned their place. If one learned policy is taken further, it is the Top-K
@@ -898,8 +939,9 @@ sessions now stay in the denominator, and a test holds the estimator to the logg
 
 ## Deviations from the plan
 
-- **Scale.** PLAN.md asks for the store's catalog; these runs use its 3,000 most popular items, on a CPU.
-  Nothing was run on the GPU.
+- **Scale.** PLAN.md asks for the store's catalog; the simulator runs use its 3,000 most popular items, on a
+  CPU (the ratio sweep also at the full catalog, on Colab). The RetailRocket benchmark ran in full on the
+  laptop's GPU.
 - **R1 is a linear softmax over pool features in NumPy**, trained on one-slot logs. Chen et al. train a
   neural policy over a catalog of millions; the estimator is the same, the policy class is not.
 - **R3 is one slot per request**, in NumPy, on a two-layer MLP. CQL is built on double DQN with a squared

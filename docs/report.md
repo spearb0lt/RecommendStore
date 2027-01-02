@@ -617,10 +617,24 @@ trainer.
   of 5,000 held-out sessions as effective sample; in the narrow log its interval excluded the
   truth in all three seeds. The effective sample size is the number to read first.
 
-**Real data, reduced scale.** On a 15,000-sequence sample of RetailRocket (one seed, CPU), the
-self-supervised Q-learning loss of Xin et al. (SIGIR 2020) is ahead of the plain GRU by 0.026 in
-purchase hit rate, as in the paper; the actor-critic variant is behind it, unlike in the paper; and
-a tuned GRU4Rec is far ahead of all three. This is not a reproduction and has no interval.
+**Real data, full scale (2027-01-02).** On RetailRocket under the protocol of Xin et al. (SIGIR
+2020), all 195,478 sequences, three seeds, every model tuned on the same grid:
+
+| Model | Purchase HR@10 | Click HR@10 |
+|---|---:|---:|
+| GRU (supervised, as in the paper) | 0.578 [0.529, 0.626] | 0.328 [0.317, 0.339] |
+| GRU-SQN | 0.588 [0.547, 0.630] | 0.332 [0.321, 0.344] |
+| GRU-SAC | 0.536 [0.502, 0.571] | 0.301 [0.291, 0.311] |
+| This project's GRU4Rec (tied embeddings, full softmax) | 0.756 [0.729, 0.782] | 0.400 [0.385, 0.415] |
+
+The tuned GRU4Rec wins by 0.167 [0.142, 0.192] in purchase hit rate over GRU-SQN, in every seed,
+which is the direction Rajapakse and Jannach (SIGIR 2025) report. The self-supervised Q-learning
+loss adds 0.011 [0.002, 0.020] to the plain GRU it is built on (0.048 in the paper, against a
+weaker baseline); the actor-critic variant is 0.041 behind it in every seed, unlike in the paper,
+and its chosen model is in every seed the one from before the actor-critic weighting began. The
+GRU4Rec is this project's implementation, not the official one, and the grid has four points. The
+two supervised rows differ only in the output layer (separate matrix against tied to the item
+embeddings): that choice is worth sixteen times what the Q-head adds.
 
 ### Constrained policy learning
 
@@ -920,8 +934,8 @@ The first three were found by running the whole loop end to end, not by a test.
 - Real visitors. Every live mechanism (experiments, bandit, canary, monitors) is tested and has
   seen no real traffic.
 - Equal tuning budgets. The neural rows are lower bounds.
-- Full-catalog reinforcement-learning runs and the full RetailRocket benchmark (both need the GPU;
-  both were running on 2027-01-01).
+- Full-catalog reinforcement-learning runs (they need a larger GPU; running on Colab on
+  2027-01-02, the purchase-to-click sweep finished). The full RetailRocket benchmark was run.
 - HSTU at the scale of its paper: the layer was trained at SASRec's size on the laptop only
   ([hstu.md](hstu.md)).
 - Alert delivery, a scheduled refresh job, and more than one API worker.

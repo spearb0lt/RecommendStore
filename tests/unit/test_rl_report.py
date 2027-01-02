@@ -287,3 +287,66 @@ def test_everything_but_the_trainer_imports_without_torch():
     )
     done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=False)
     assert done.returncode == 0, done.stderr[-2000:]
+
+
+def test_benchmark_section_compares_models_inside_each_seed():
+    """Real data. Two models are compared on the same test split only inside a seed, and the section
+    says when the model chosen for GRU-SAC is from before its Q-weighting began."""
+    from reco.rl import benchmark
+
+    keys = [f"{kind}_{m}{k}" for kind in ("purchase", "click") for m in ("hr", "ndcg") for k in (5, 10, 20)]
+    level = {"GRU": 0.50, "GRU-SQN": 0.52, "GRU-SAC": 0.45, "GRU4Rec": 0.70}
+    per_seed = []
+    for seed, shift in enumerate((0.00, 0.04, -0.03)):  # the split moves every model of a seed together
+        models = {}
+        for name, base in level.items():
+            wobble = 0.002 * seed if name == "GRU-SQN" else 0.0
+            models[name] = {key: base + shift + wobble for key in keys}
+            models[name]["best_epoch"] = benchmark.SAC_WARMUP_EPOCHS if name == "GRU-SAC" else 9
+        per_seed.append({"seed": seed, "models": models})
+    counts = {"sequences": 10, "items": 5, "clicks": 40, "purchases": 4}
+    bench = {
+        "data": {
+            "used": counts,
+            "filtered": counts,
+            "paper_table1": benchmark.PAPER_TABLE1,
+            "sampled": False,
+        },
+        "full_scale": True,
+        "seeds": [0, 1, 2],
+        "trainer_revision": 2,
+        "summary": {
+            name: {key: ex.t_interval([s["models"][name][key] for s in per_seed]) for key in keys}
+            for name in level
+        },
+        "per_seed": per_seed,
+        "paper_table3": benchmark.PAPER_TABLE3,
+        "reassessment_hr20": benchmark.REASSESSMENT_HR20,
+    }
+    section = report._benchmark_section(bench)
+    tables = [b for b in section["blocks"] if b["type"] == "table"]
+    assert len(tables) == 2
+    pairs = {row["pair"]: row for row in tables[1]["rows"]}
+    assert set(pairs) == {
+        "GRU-SQN minus GRU",
+        "GRU-SAC minus GRU",
+        "GRU4Rec minus GRU-SQN",
+        "GRU4Rec minus GRU",
+    }
+    # the split's shift cancels inside a seed: the paired interval is far narrower than either model's own
+    sqn = pairs["GRU-SQN minus GRU"]["purchase_hr10"]
+    assert sqn["value"] == pytest.approx(0.022, abs=1e-9)
+    assert sqn["ci_low"] > 0.015 and sqn["ci_high"] < 0.03
+    own = bench["summary"]["GRU-SQN"]["purchase_hr10"]
+    assert own["ci_high"] - own["ci_low"] > 10 * (sqn["ci_high"] - sqn["ci_low"])
+    assert pairs["GRU-SQN minus GRU"]["ahead"] == "3 of 3"
+    assert pairs["GRU-SAC minus GRU"]["ahead"] == "0 of 3"
+    assert pairs["GRU-SAC minus GRU"]["purchase_hr10"]["value"] == pytest.approx(-0.05)
+    assert "ahead of GRU-SQN by +0.17" in section["text"]
+    assert "In 3 of 3 seeds the model chosen on validation is from epoch 4 or earlier" in section["text"]
+    # a later best epoch says nothing, and one seed has no paired interval
+    for s in per_seed:
+        s["models"]["GRU-SAC"]["best_epoch"] = benchmark.SAC_WARMUP_EPOCHS + 3
+    assert "before the weighting began" not in report._benchmark_section(bench)["text"]
+    bench["per_seed"] = per_seed[:1]
+    assert len([b for b in report._benchmark_section(bench)["blocks"] if b["type"] == "table"]) == 1

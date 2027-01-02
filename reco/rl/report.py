@@ -577,6 +577,51 @@ def build_presets(out_dir: Path | None = None, results_dir: Path | None = None) 
     return ld.write_doc("presets", "Reward presets", summary, sections, badges=badges, out_dir=out_dir)
 
 
+BENCH_PAIRS = (("GRU-SQN", "GRU"), ("GRU-SAC", "GRU"), ("GRU4Rec", "GRU-SQN"), ("GRU4Rec", "GRU"))
+BENCH_PAIR_KEYS = ("purchase_hr10", "purchase_ndcg10", "click_hr10", "click_ndcg10")
+
+
+def _benchmark_pairs(bench: dict[str, Any]) -> list[dict[str, Any]]:
+    """Differences of two models inside each seed. A seed has its own random split, so the models of
+    one seed were scored on the same test sequences and the models of two seeds were not."""
+    seeds = bench.get("per_seed") or []
+    rows: list[dict[str, Any]] = []
+    if len(seeds) < 2:
+        return rows
+    for first, second in BENCH_PAIRS:
+        if not all(first in s["models"] and second in s["models"] for s in seeds):
+            continue
+        row: dict[str, Any] = {"pair": f"{first} minus {second}"}
+        for key in BENCH_PAIR_KEYS:
+            diffs = [s["models"][first][key] - s["models"][second][key] for s in seeds]
+            row[key] = _ci(ex.t_interval(diffs))
+            if key == "purchase_hr10":
+                row["ahead"] = f"{sum(d > 0 for d in diffs)} of {len(diffs)}"
+        rows.append(row)
+    return rows
+
+
+def _benchmark_sac_sentence(bench: dict[str, Any]) -> str:
+    """Whether the Q-weighted phase of GRU-SAC ever produced the model that validation chose."""
+    from reco.rl.benchmark import SAC_WARMUP_EPOCHS
+
+    warmup = int(bench.get("sac_warmup_epochs", SAC_WARMUP_EPOCHS))
+    epochs = [
+        s["models"]["GRU-SAC"]["best_epoch"]
+        for s in bench.get("per_seed") or []
+        if s["models"].get("GRU-SAC", {}).get("best_epoch") is not None
+    ]
+    before = sum(e <= warmup for e in epochs)
+    if not before:
+        return ""
+    return (
+        f" GRU-SAC trains with the SQN loss for {warmup} warm-up epochs and weights the supervised loss by the "
+        f"Q-value after them. In {before} of {len(epochs)} seed{'s' if len(epochs) != 1 else ''} the model chosen on "
+        f"validation is from epoch {warmup} or earlier: from before the weighting began, so the actor-critic step "
+        "itself did not produce it."
+    )
+
+
 def _benchmark_section(bench: dict[str, Any]) -> dict[str, Any]:
     used = bench["data"]["used"]
     filt = bench["data"]["filtered"]
@@ -620,6 +665,20 @@ def _benchmark_section(bench: dict[str, Any]) -> dict[str, Any]:
                 + (f", GRU-SAC {sac['value']:.4f}" if sac else "")
                 + "."
             )
+    pairs = _benchmark_pairs(bench)
+    by_pair = {row["pair"]: row for row in pairs}
+    for pair, lead in (
+        ("GRU4Rec minus GRU-SQN", "Inside each seed the tuned GRU4Rec is ahead of GRU-SQN"),
+        ("GRU-SQN minus GRU", "GRU-SQN differs from the plain GRU it is built on"),
+        ("GRU-SAC minus GRU", "GRU-SAC differs from the plain GRU"),
+    ):
+        if pair in by_pair:
+            d = by_pair[pair]["purchase_hr10"]
+            verdict += (
+                f" {lead} by {d['value']:+.3f} [{d['ci_low']:+.3f}, {d['ci_high']:+.3f}] in purchase hit rate@10 "
+                f"(higher in {by_pair[pair]['ahead']} seeds)."
+            )
+    verdict += _benchmark_sac_sentence(bench)
     text = (
         "REAL DATA. RetailRocket under the protocol of Xin et al. (SIGIR 2020): views are clicks, add-to-carts are "
         "purchases, one sequence per visitor, random 8:1:1 split by sequence, state of the last 10 items, every "
@@ -666,7 +725,27 @@ def _benchmark_section(bench: dict[str, Any]) -> dict[str, Any]:
                 ],
                 rows,
                 caption=("Full data." if full else "Reduced run: not comparable with the paper's rows.")
-                + " Real data, CC BY-NC-SA 4.0.",
+                + " Real data, CC BY-NC-SA 4.0. Intervals are over seeds; a seed fixes the random split and the "
+                "initial weights.",
+            ),
+            *(
+                [
+                    ld.table(
+                        [
+                            ("pair", "Difference", "text"),
+                            ("purchase_hr10", "Purchase HR@10", "ci"),
+                            ("purchase_ndcg10", "Purchase NDCG@10", "ci"),
+                            ("click_hr10", "Click HR@10", "ci"),
+                            ("click_ndcg10", "Click NDCG@10", "ci"),
+                            ("ahead", "Seeds where the first is higher (purchase HR@10)", "text"),
+                        ],
+                        pairs,
+                        caption="Differences inside each seed, mean and 95% interval over seeds. Every seed has its "
+                        "own test split, so two models are compared on the same sequences only inside a seed.",
+                    )
+                ]
+                if pairs
+                else []
             ),
             ld.note(
                 "Reduced run. The full comparison is `reco rl benchmark --epochs 20 --seeds 0,1,2` on a GPU, or notebook 06."

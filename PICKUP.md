@@ -2,7 +2,7 @@
 
 Written for a new session (any model) that has none of the previous conversation. Read this file
 top to bottom, then `CLAUDE.md` (rules, commands, machine limits), then the "Resume here" section
-of `PROGRESS.md`. `PLAN.md` section 16 is the checklist. Last update: 2027-01-02, 08:21 local. The owner stopped the session on 2026-12-26 at 10:00 ("stop
+of `PROGRESS.md`. `PLAN.md` section 16 is the checklist. Last update: 2027-01-02, 09:38 local. The owner stopped the session on 2026-12-26 at 10:00 ("stop
 now store everything") and started it again on 2027-01-01 ("continue ... keep the auto resume
 script and everything from the past session and run").
 
@@ -107,8 +107,12 @@ that created it. A new session creates it again (tool `CronCreate`, loaded throu
   sub-item is ticked. Nothing is owed here. The old results are kept as
   `artifacts/rl/r2_{presets,ratio,modes}.rev1.json`; `.uvtmp/rl_tables.py` (untracked scratch)
   prints the document's tables from a result file.
-- **Running since 22:03 on 2027-01-01 on the laptop GPU: the full RetailRocket benchmark, third
-  start.** The second start (17:50) trained all sixteen fits of seed 0 in about four hours and
+- **The full RetailRocket benchmark is finished (2027-01-02, 09:34, exit 0), written up and
+  ticked** (`docs/rl.md` "RetailRocket benchmark (real data)", `docs/report.md`, the note at the
+  end of Stage 7 in `PROGRESS.md`; the Lab section has a new table of differences inside each
+  seed). Nothing is owed for it and nothing runs on the laptop. The rest of this entry is the
+  history of the run. It ran since 22:03 on 2027-01-01 on the laptop GPU, third
+  start. The second start (17:50) trained all sixteen fits of seed 0 in about four hours and
   then stopped at the export check: this card runs cuDNN GRUs in TF32 by default, the reference
   scores were computed on the GPU, and they differed from the exact exported model by more than
   the check allows (third Stage 7 note of 2027-01-01; logs

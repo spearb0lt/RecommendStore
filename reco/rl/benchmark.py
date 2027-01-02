@@ -323,6 +323,7 @@ def run(
         "grid": list(grid),
         "seeds": list(seeds),
         "trainer_revision": jobs.TRAINER_REVISION,
+        "sac_warmup_epochs": SAC_WARMUP_EPOCHS,
         "summary": summary,
         "per_seed": per_seed,
         "paper_table3": PAPER_TABLE3,
