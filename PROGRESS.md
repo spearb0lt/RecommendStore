@@ -2822,14 +2822,14 @@ Downloads, 123 entries, unpacked to `artifacts/colab/20270102-1925/`).
 *`sasrec_sampled`, ten trials* (VM, 12:08 to 13:40 UTC). Validation NDCG@10 of the trials:
 0.0113, 0.0118, 0.0106, 0.0120, 0.0123, 0.0123, 0.0108, 0.0113, 0.0111, 0.0116; trial 5 chosen
 (96 dimensions, dropout 0.11, learning rate 0.0018, 4,096 negatives, 6 epochs; validation
-0.012345 against 0.012337 for trial 4). Test: NDCG@10 0.0113 (0.0106 to 0.0119), recall@10
+0.012345 against 0.012336 for trial 4). Test: NDCG@10 0.0113 (0.0106 to 0.0119), recall@10
 0.0182, coverage@10 0.173. The one-trial model in the checkout: 0.0124 (0.0118 to 0.0130),
 0.0198, 0.196. **The tuned model is lower on the test period, and the two intervals only just
 touch.** It is adopted all the same: settings are chosen on validation (there the tuned model
 has 0.0123 on 50,000 users, the one-trial model 0.0122), never on the test period. What the
 records show besides: the default settings gave 0.0120 on the laptop in December (best epoch 10
-of 13) and 0.0113 in the VM today (best epoch 4 of 7), same seed, same code path; six of the
-VM's ten trials stopped at epoch 4. So this model's validation curve is noisy enough for the
+of 13) and 0.0113 in the VM today (best epoch 4 of 7), same seed, same code path; seven of the
+VM's ten trials had their best epoch at 4. So this model's validation curve is noisy enough for the
 early-stopping rule (three epochs without a gain) to end a run early on one machine and not on
 the other, and the clean-clone run of 2027-01-01 had the same picture (0.0111 on test, below
 the laptop's interval). Not investigated further; the Tuning page will show the row as it is.
