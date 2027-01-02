@@ -408,9 +408,12 @@ that created it. A new session creates it again (tool `CronCreate`, loaded throu
     tested) fits it again from the tuned settings (no test read; it rewrites the validation row
     with its own score). It needs the tuned `configs/models/sasrec.yaml` and `hstu.yaml` (in
     `artifacts/colab/20270102-0350/configs/models/` and `.../20270102-0820/configs/models/`) at
-    the place where it runs: put them into the VM (two small files, through the upload route
-    above) when the queue is through, run it there, and take `artifacts/models_train` in the zip
-    (`pack.sh ... models` includes it).
+    the place where it runs. **Queued in the VM (05:00 UTC on 2027-01-02):** the two files are in
+    `/content/tuned_configs/` (put there through the upload route above), and a waiting shell
+    (`pgrep -af 'tune_\[al\]'` shows it) copies them into `configs/models/` and runs the command
+    when both tuning loops have ended; log `/content/refit.log`, last line `REFITDONE`. Take
+    `artifacts/models_train` in the zip afterwards (`pack.sh ... models` includes it). The clone
+    in the VM then has two changed tracked files (`git status`), which is intended.
     **The two-tower model must be tuned where the text vectors are** (`artifacts/embeddings/
     text.npy`): without the file it trains with "text features off" and says so only in the log.
     The clean-clone run of 2027-01-01 did exactly that (the script made the vectors in a later
