@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 # The pipeline from a clean clone on a Linux machine: install, build the catalog, evaluate the
-# classical models, train and evaluate the neural ones, print the test scores.
+# classical models, fit and evaluate the neural ones, print the test scores. Every model is
+# fitted with the settings configs/models/ records, so this checks the models, not the searches
+# that chose the settings (a search is repeated with `reco train run --models M --trials 10
+# --max-minutes 90`, or for several models by scripts/colab/tune_loop.sh).
 #
 #   git clone https://github.com/spearb0lt/RecommendStore.git && cd RecommendStore
 #   bash scripts/clean_clone_run.sh                    # every stage below, in order
@@ -13,14 +16,14 @@
 #   data       `reco data all` (downloads about 1 GB, streams about 8 GB, stores neither) and
 #              `reco data validate`.
 #   classical  `reco eval run` with the tuned settings of configs/models/.
-#   neural     `reco train run` for NEURAL (one trial), the text vectors (the two-tower model reads
-#              them), then NEURAL_TUNED (four trials), as the repository's models were trained.
+#   neural     the text vectors (the two-tower model reads them), then `reco train refit` for
+#              NEURAL: each model's two copies from its recorded settings and number of epochs.
 #   summary    dataset version and the test scores of every model that was evaluated.
-#   rest       the models the five stages leave out, as the repository's were made: Mult-VAE and
-#              LightGCN (one trial), the text vectors if `neural` did not make them, the two
-#              learned rankers (six trials; they read the retrievers of the stages before), the
-#              image vectors (asks for every product photo once, keeps none) and the semantic-ID
-#              retriever (one trial, 60 minutes).
+#   rest       the models the five stages leave out: Mult-VAE and LightGCN (recorded settings),
+#              the text vectors if `neural` did not make them, the two learned rankers (six
+#              trials; they read the retrievers of the stages before), the image vectors (asks
+#              for every product photo once, keeps none) and the semantic-ID retriever (recorded
+#              settings).
 #   rl         SIMULATED DATA: the reward-preset studies at the whole catalog and the preset models
 #              for serving (needs the GPU; hours).
 #
@@ -29,8 +32,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-NEURAL="${NEURAL:-sasrec,gru4rec,sasrec_sampled,sasrec_gbce,hstu}"
-NEURAL_TUNED="${NEURAL_TUNED:-twotower,bpr}"
+NEURAL="${NEURAL:-sasrec,gru4rec,sasrec_sampled,sasrec_gbce,hstu,twotower,bpr}"
 # the sources of configs/models/ltr.yaml and ltr_lite.yaml, with their list lengths
 LTR_LITE_SOURCES="${LTR_LITE_SOURCES:-rp3beta:150,ease:150,itemknn:100,copurchase:100,als:100,trending:50,popular:50}"
 LTR_SOURCES="${LTR_SOURCES:-rp3beta:150,ease:150,itemknn:100,copurchase:100,als:100,sasrec:150,gru4rec:100,twotower:150,multvae:100,bpr:100,lightgcn:100,text_emb:100,trending:50,popular:50}"
@@ -72,16 +74,14 @@ for stage in "${STAGES[@]}"; do
       reco eval run
       ;;
     neural)
-      step "neural, one trial: ${NEURAL}"
-      reco train run --models "${NEURAL}" --trials 1
       # The two-tower model reads the text vectors and trains without them if the file is missing
       # (it says "text features off"), which is what the run of 2027-01-01 did.
       if [ ! -f artifacts/embeddings/text.npy ]; then
         step "neural: text vectors (the two-tower model reads them)"
         reco train embed-text
       fi
-      step "neural, four trials: ${NEURAL_TUNED}"
-      reco train run --models "${NEURAL_TUNED}" --trials 4
+      step "neural, recorded settings: ${NEURAL}"
+      reco train refit --models "${NEURAL}"
       ;;
     summary)
       step "summary"
@@ -104,8 +104,8 @@ for path in sorted(Path("artifacts/eval/test").glob("*.json")):
 PY
       ;;
     rest)
-      step "rest: Mult-VAE and LightGCN, one trial"
-      reco train run --models multvae,lightgcn --trials 1
+      step "rest: Mult-VAE and LightGCN, recorded settings"
+      reco train refit --models multvae,lightgcn
       if [ ! -f artifacts/embeddings/text.npy ]; then
         step "rest: text vectors and their neighbour model"
         reco train embed-text
@@ -119,7 +119,7 @@ PY
       step "rest: image vectors and their neighbour model"
       reco train embed-images
       step "rest: semantic-ID retriever"
-      reco train run --models semantic_ids --trials 1 --max-minutes 60
+      reco train refit --models semantic_ids
       ;;
     rl)
       step "rl (SIMULATED DATA): fit the world"

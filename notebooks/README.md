@@ -61,7 +61,9 @@ Measured on a Google AI Pro account, not taken from Colab's documentation:
 
 **The same pipeline without a notebook.** `scripts/clean_clone_run.sh` runs the repository itself
 from a clean clone (install from the lock file, build the catalog, evaluate the classical models,
-train the neural ones, print the test scores). Two more stages run only when named: `rest`
+fit the neural ones with the settings `configs/models/` records, print the test scores). It checks
+the models, not the searches that chose their settings: `reco train refit` fits a model's two
+copies for the recorded number of epochs, two fits where a ten-trial search has twelve. Two more stages run only when named: `rest`
 (Mult-VAE, LightGCN, the text and image vectors, the two learned rankers, the semantic-ID
 retriever; it needs the stages before it) and `rl` (the reward-preset studies at the whole
 catalog, simulated data). In a Colab VM, from a code cell or the Terminal panel:

@@ -2,7 +2,7 @@
 
 Written for a new session (any model) that has none of the previous conversation. Read this file
 top to bottom, then `CLAUDE.md` (rules, commands, machine limits), then the "Resume here" section
-of `PROGRESS.md`. `PLAN.md` section 16 is the checklist. Last update: 2027-01-02, 21:05 local. The owner stopped the session on 2026-12-26 at 10:00 ("stop
+of `PROGRESS.md`. `PLAN.md` section 16 is the checklist. Last update: 2027-01-02, 21:12 local. The owner stopped the session on 2026-12-26 at 10:00 ("stop
 now store everything") and started it again on 2027-01-01 ("continue ... keep the auto resume
 script and everything from the past session and run").
 
@@ -432,11 +432,30 @@ that created it. A new session creates it again (tool `CronCreate`, loaded throu
     artifacts/eval /content/*.log; ls -l /content/m7.zip; touch /content/stop`, then the download
     cell, whose text already names `m7.zip`; rerun the keep-alive cell). **At `RLDONE`: a second
     one with `artifacts/rl artifacts/models/rl_* artifacts/lab artifacts/eval /content/*.log`**,
-    then on the laptop the steps of PLAN 1005/1007 (section 6 below). After RL, in this VM, in
-    this order: `reco train embed-text` (its `text_emb` row is the clean-clone row), `TRIALS=10
-    MAX_MINUTES=60 bash scripts/colab/tune_loop.sh semantic_ids` (log `/content/tune.log`), and
-    `reco train embed-images` last (both earlier VMs ended within the hour after it ran; for
-    the second one the cause is my click, for the first it is not established).
+    then on the laptop the steps of PLAN 1005/1007 (section 6 below).
+    **Checked at 15:40 UTC:** install and data done at 15:36:13 (171 of 171 checks, dataset
+    `41a308703b3f`), world fitted, the four cell processes started 15:36:28 to 15:37:28, GPU at
+    99%, 31 cell files.
+    **A second waiting shell (pid 3337, log `/content/queue.log`) runs after `rl_cells.sh` has
+    ended, in this order:** `reco train embed-text` (its `text_emb` row is the clean-clone row),
+    `reco train run --models multvae --trials 1` (the clean-clone row of Mult-VAE: its tuned
+    settings are the defaults), `reco train embed-images` (the `image_emb` row), then `TRIALS=10
+    MAX_MINUTES=60 bash scripts/colab/tune_loop.sh semantic_ids` (log `/content/tune.log`, about
+    eleven hours), and it prints `QUEUE_DONE`. Take a zip after each of the first three (`zip
+    -qr /content/mN.zip configs/models artifacts/eval artifacts/lab artifacts/rl /content/*.log`)
+    and one with `artifacts/models/semantic_ids artifacts/models_train/semantic_ids` at the end.
+    `/content/rs2` in that VM is a second clone (branch `refit-settings`, used once to run the
+    new command's tests on the VM's CPU: 32 passed); nothing runs from it.
+    **New at 21:12: `reco train refit --models X`** (commits `531f279`, `a43562f`): fits a tuned
+    model's two copies from `configs/models/X.yaml` without a search and refuses where a test
+    row of the model exists. `scripts/clean_clone_run.sh` uses it now in `neural` and `rest`
+    (every neural model from its recorded settings, text vectors first). **This is what makes
+    the last open part of PLAN 1094 affordable:** once the tuning is adopted and pushed, a VM
+    at that commit runs `bash scripts/clean_clone_run.sh install data classical neural rest
+    summary` (in a VM that already has test rows of some neural models, e.g. this third one
+    after its queue, remove those rows first or run the stages' commands by hand: `refit`
+    refuses them and the script stops at the first failure), and the rows are compared with
+    `scripts/compare_rows.py` as for the first clean-clone run.
     **The laptop:** `multvae` is DONE (15:33:57 UTC; ten trials, the defaults win with 0.0080,
     test row equal to the one-trial model's to the sixth decimal; `adopt_tuned.py --models
     multvae artifacts/tuning-stage` says ok): **eight of nine ready.** **LightGCN runs on the
