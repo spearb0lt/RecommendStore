@@ -179,8 +179,26 @@ that created it. A new session creates it again (tool `CronCreate`, loaded throu
   are open in the extension's tab group; never close any of them.
   - **The account runs one GPU session at a time** (a second GPU notebook answers "Too many
     sessions"; a CPU session next to it was accepted). So everything on the GPU shares one VM.
-  - **Tab 1, notebook 01, T4 with high RAM, the one GPU VM** (started 17:43 local; a Colab Pro VM
-    lives 24 hours at most). Read and type in the Terminal panel (tab "Terminal" in the right
+  - **THE FIRST GPU VM IS GONE (2027-01-02, 09:44 local = 04:14 UTC, after 16 hours).** The
+    terminal in tab 1 showed "[disconnected]" with its clock stopped at 04:14 UTC; "Reconnect"
+    attached a new, empty VM (`uptime` 6 minutes at 04:22 UTC, `/content` holds only
+    `sample_data`). The cause is not known: Colab gave no message. It fell in the same two minutes
+    in which Docker Desktop was started on the laptop for a browser check and C: dropped to
+    1.3 GB, which may be chance. **Lost:** the GRU4Rec tuning (two of ten trials), two full-catalog
+    RL cells finished after 08:19 and the partial work of the running ones, the VM's clone, data
+    build, helper scripts and logs after 08:19. **Safe on the laptop:** tuned SASRec
+    (`artifacts/colab/20270102-0350/`), tuned HSTU, 21 of the 33 full-catalog RL cells and the
+    logs up to 08:19 (`artifacts/colab/20270102-0820/`), the finished ratio study
+    (`artifacts/colab/20270102-0236/`). **Everything below about "this VM" up to the next bold
+    heading "The second GPU VM" is the record of the first VM**, kept for the method (terminal,
+    download cell, keep-alive cell, pinning), not as state.
+    **Rules taken from it:** (1) do not start Docker Desktop, or anything else that takes the
+    laptop's memory to its limit, while a Colab VM holds results that are not downloaded; (2) take
+    a zip after every finished model and at least every three hours for the RL cells; (3) the VM's
+    helper scripts now live in the repository (`scripts/colab/`: `tune_loop.sh`, `governor.sh`,
+    `status.sh`, `pack.sh`), so a new VM has them after the clone.
+  - **Tab 1, notebook 01, T4 with high RAM, the first GPU VM** (started 17:43 local on
+    2027-01-01, gone 09:44 on 2027-01-02). Read and type in the Terminal panel (tab "Terminal" in the right
     panel; click inside the terminal before typing; never click the x next to the word Terminal).
     **Look before typing that the right panel shows "Terminal" and not "Resources"** (its tab label
     is at about x 859, y 112 in a 1,000-wide screenshot): at about 02:30 on 2027-01-02 the panel
@@ -258,7 +276,7 @@ that created it. A new session creates it again (tool `CronCreate`, loaded throu
     one-trial model has 0.0124 [0.0118, 0.0131]. Its files came with `/content/m2.zip` (35,169,055
     bytes, 08:20) and are in `artifacts/colab/20270102-0820/` (also 21 full-catalog RL cells and
     the logs), not yet adopted. **GRU4Rec started at 08:14** (02:44:16 UTC).
-    **Plan for the rest of this VM (it ends at 17:43 at the latest):** GRU4Rec follows HSTU and
+    **(Obsolete: the VM ended at 09:44, during GRU4Rec.) Plan for the rest of this VM (it ends at 17:43 at the latest):** GRU4Rec follows HSTU and
     should end at about 13:30. The fourth model (`sasrec_gbce`) cannot finish before the VM ends,
     so when GRU4Rec is done and downloaded, stop the loop (find it with `pgrep -af 'train run'`
     and the shell around it with `ps -ef --forest | grep -B2 'train run'`; kill the shell first,
