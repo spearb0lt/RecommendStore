@@ -29,9 +29,11 @@
 #                official side is kept: it does not depend on this project's model), leaderboard,
 #                model cards (and docs/model-cards.md), gate report.
 #   pack         the files of the live profile, and its check.
-#   docs         lists the lines of the hand-written documents that still show a number the
-#                stages above replaced (`scripts/stale_numbers.py`, against the backup). It edits
-#                nothing; rewrite the lines, then name this stage again until it lists none.
+#   docs         rewrites the model tables of README.md and docs/report.md from the saved test
+#                rows (`scripts/results_tables.py`), then lists the other lines of the
+#                hand-written documents that still show a number the stages above replaced
+#                (`scripts/stale_numbers.py`, against the backup). It edits no prose; rewrite the
+#                lines, then name this stage again until it lists none.
 # Only when named:
 #   gru4rec-check  trains the official GRU4Rec again and compares (GPU, 3.6 hours last time). Not
 #                  needed for the cards: `pages` brings the saved check up to date.
@@ -161,6 +163,8 @@ PY
       reco serve pack --profile live --check
       ;;
     docs)
+      step "docs: the model tables of README.md and docs/report.md from the saved rows"
+      uv run --no-sync python scripts/results_tables.py --write
       step "docs: hand-written lines that still show a replaced number"
       code=0
       uv run --no-sync python scripts/stale_numbers.py --backup "${BACKUP}" || code=$?

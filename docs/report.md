@@ -170,8 +170,8 @@ in anyone's top 10.
 | `ltr` | LambdaMART over 14 retrievers | 0.0159 | 0.0152 to 0.0166 | 0.0262 | 0.235 | 6 |
 | `ltr_lite` | LambdaMART over 7 classical retrievers | 0.0134 | 0.0128 to 0.0141 | 0.0216 | 0.211 | 6 |
 | `sasrec` | Transformer, full cross-entropy | 0.0127 | 0.0121 to 0.0133 | 0.0207 | 0.176 | 1 |
-| `sasrec_sampled` | Transformer, sampled softmax | 0.0124 | 0.0118 to 0.0130 | 0.0198 | 0.196 | 1 |
 | `hstu` | HSTU layers in the SASRec harness | 0.0124 | 0.0118 to 0.0131 | 0.0196 | 0.167 | 1 |
+| `sasrec_sampled` | Transformer, sampled softmax | 0.0124 | 0.0118 to 0.0130 | 0.0198 | 0.196 | 1 |
 | `sasrec_gbce` | Transformer, gBCE loss | 0.0121 | 0.0115 to 0.0127 | 0.0195 | 0.131 | 1 |
 | `gru4rec` | GRU, full cross-entropy | 0.0112 | 0.0106 to 0.0118 | 0.0177 | 0.100 | 1 |
 | `twotower` | Two-tower retrieval with text features | 0.0104 | 0.0098 to 0.0109 | 0.0170 | 0.131 | 4 |

@@ -2770,3 +2770,16 @@ the Terminal panel stopped taking keys** (its clock stood at 12:15 UTC for about
 kernel was fine. So the keep-alive cell now removes the stop file itself when it starts (`rm -f
 /content/stop; while ...`), and no terminal is needed to start it again after a download.
 
+
+**2027-01-02, 18:05: the two model tables of the hand-written documents are now rewritten by a
+script.** `scripts/results_tables.py` reads `artifacts/eval/test/<model>.json` and the trial
+count in `configs/models/<model>.yaml` and rewrites the number cells of the README's "Results so
+far" table and of the table in section 4 of `docs/report.md`; the text cells (family, kind) stay,
+the rows are sorted by the unrounded NDCG@10 again, and a row without a saved result stops the
+run. Without `--write` it prints the difference and exits 1. Checked on the current checkout: it
+reproduces the README table exactly and the report's table except for one thing, which was a
+mistake in the hand-written table: `hstu` (0.012436) was printed below `sasrec_sampled`
+(0.012374), both shown as 0.0124. That order is corrected. The `docs` stage of
+`scripts/rebuild_after_tuning.sh` runs it before it lists the prose lines with replaced numbers,
+so after the tuning only sentences are rewritten by hand. Seven tests
+(`tests/unit/test_results_tables.py`); which models a table shows is still decided by hand.

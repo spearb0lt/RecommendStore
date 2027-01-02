@@ -311,10 +311,11 @@ that created it. A new session creates it again (tool `CronCreate`, loaded throu
     similar-rail studies alone (they read none of the nine). Hours in all, memory-heavy in the
     cold-start stage: no tuning next to it. The official GRU4Rec check is a stage of its own
     (`gru4rec-check`, GPU, 3.6 hours): the model card quotes our side of it, so run it or say on
-    the card that the check was made with the one-trial model. Its last stage, `docs`, lists the
-    lines of the hand-written documents that still show a replaced number
-    (`scripts/stale_numbers.py`; tried on a copy with three tuned models: it found the rows of
-    the README's and the report's tables). Then by hand those lines and the sentences around
+    the card that the check was made with the one-trial model. Its last stage, `docs`, first rewrites
+    the two model tables (README "Results so far", report section 4) from the saved test rows
+    (`scripts/results_tables.py --write`; numbers, trial counts and row order, text cells kept)
+    and then lists the other lines of the hand-written documents that still show a replaced
+    number (`scripts/stale_numbers.py`). Then by hand those lines and the sentences around
     them, in `README.md` (headline, "Results so far"), `docs/report.md` (sections 1 to 6, 12, 14,
     17), `docs/hstu.md` (4, 5), `docs/semantic-ids.md` (4), `docs/portfolio-entry.md`,
     `docs/mlops.md` ("Measured"), and `bash scripts/rebuild_after_tuning.sh docs` again until it
