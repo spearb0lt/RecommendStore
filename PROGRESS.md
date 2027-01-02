@@ -6,7 +6,7 @@ what was measured, where the build deviated from the plan, and what is still ope
 ## Resume here
 
 Kept current so that a new session can continue without re-reading everything. Last update:
-2027-01-02, 10:08 local. **`PICKUP.md` in the project root is the detailed handover** (work in
+2027-01-02, 13:20 local. **`PICKUP.md` in the project root is the detailed handover** (work in
 flight, uncommitted files, exact commands); this section is the summary.
 
 Both Stage 11 training runs finished on 2026-12-26: the semantic-ID retriever at 08:08
@@ -69,6 +69,16 @@ free; cause measured, see the note), so `twotower`, `bpr`, `multvae` and `lightg
 the VM behind the first three. The VM's helper scripts are now in the repository
 (`scripts/colab/`). Rule: no Docker Desktop on the laptop while a Colab VM holds results that are
 not downloaded. Note of 2027-01-02 at the end of Stage 12.
+**The laptop's memory fault is found and gone without a restart (13:15 on 2027-01-02):** the 15 GB
+(20 GB by 13:15) of committed memory that belonged to no process was held by Chrome's process for
+the Colab tab that had been connected since 17:35 the day before. The VM was moved to a fresh tab
+(nothing in the VM was interrupted; the old tab now shows the project's GitHub page) and committed
+memory fell from 31.9 to 16.5 GB. Every connected Colab tab grows like this (0.8 GB an hour), so
+the VM gets a fresh page about every eight hours; steps in `notebooks/README.md`, the tool is
+`scripts/local/section_census.ps1`. The laptop's GPU can be used again when the commit check of
+`CLAUDE.md` allows it. At 13:03 the VM had eight of GRU4Rec's ten trials (best validation NDCG@10
+0.0123) and 24 of 36 RL cells (the modes study is complete; 12 preset cells left). Second note of
+2027-01-02 at the end of Stage 12.
 **Image-embedding neighbours are
 done** (13:24 to 14:00 on the CPU; note under Stage 4, ticked). **The review text of all eight
 departments is extracted (finished 18:23), validated and loaded into Postgres** (921,359 reviews
@@ -192,7 +202,7 @@ Next steps, in order:
 | 24 | Disk held by Docker | Settled for now on 2026-12-26: on your instruction everything of Bermudes was removed from Docker and the disk file was compacted (43.99 GB to 30.0 GB; 34.4 GB after this project's image was rebuilt). What remains in it belongs to other projects (`repo-coder`, `jekyll`, `al-folio`, `icd-api`, `twiggy-pg`, 12.9 GB of shared build cache) and is yours to prune; a compaction after that needs your click on the Windows prompt again. I do not build images with less than 5 GB free | When C: runs short again |
 | 26 | Publish the demo video, and choose its catalog | `npm run tour` writes `artifacts/tour/tour.mp4` (98 s, 8 MB, captions drawn in, plus `tour.vtt`); nothing is uploaded. Uploading it through GitHub's editor or to a video host is an action on your account. GitHub's documentation (read 2027-01-01) takes `.mp4`, `.mov` and `.webm` uploads up to 10 MB on a free plan and recommends H.264, which this file is; whether a video committed to the repository would play inside the README is not stated there and was not tried. The recording in the README is the made-up demo catalog. A recording of the real catalog exists locally (`artifacts/tour-real/`, 106 s, 14 MB, so above that limit as it is) and looks better, but it shows Amazon product photos and names, so publishing it goes with item 6 (licence posture) | Before the public launch |
 | 27 | Listen to the store with a screen reader | The structure a reader is given is tested (`apps/web/e2e/reading.spec.ts`), but what NVDA or Narrator actually says, and whether it is pleasant to use, can only be judged by someone listening; I cannot hear. Ten minutes on the demo store: home, a product, add to cart, checkout | Before the public launch |
-| 28 | Restart the laptop when it suits you | About 15 GB of committed memory belongs to no process since 2027-01-01 (measured 2027-01-02: 28 GB committed, 11.8 GB in all processes). With it, one GPU job fills memory and Windows takes 9.5 GB of C: for the pagefile in one step. A restart clears it, and it ends this Claude session and its resume job, so start a new session afterwards (it reads `PICKUP.md`). Until then the laptop's GPU is not used and all training runs in Colab | When convenient; it halves the time the remaining tuning needs |
+| 28 | ~~Restart the laptop when it suits you~~ | **Not needed any more (2027-01-02, 13:15).** The 15 GB of committed memory that belonged to no process was held by Chrome's process for the Colab tab that had been connected to a VM since 17:35 the day before (7,937 shared-memory blocks of 2 MB, eight more every minute). The VM was moved to a fresh tab and the old tab sent to the project's GitHub page (it is still open, nothing was closed): committed memory fell from 31.9 to 16.5 GB and C: went from 17.5 to 20.5 GB free. Every connected Colab tab does this, so I move the VM to a fresh page about every eight hours (`notebooks/README.md`). Nothing for you to do | Closed |
 | 25 | Publish the portfolio entry | A draft page in the format of your other project pages, with CV lines, is in `docs/portfolio-entry.md`. Putting it on your site is a change to your portfolio repository: it needs a picture (`assets/img/project/recommendstore.jpg`), a category (`recommender-systems` is new there) and your reading of the text | When you want it public |
 | 28 | How results leave Colab | **Answered 2027-01-01:** through Google Drive (`MyDrive/RecommendStore/`); you click Google's permission window yourself, and when it is not clicked within 10 minutes that job switches to a zip download. Still open: Drive for desktop is not installed on this laptop, so files on Drive reach it only by a browser download from Drive (which I ask about first) or if you install it. Colab showed 198.12 compute units at 18:39 (about 2.25 an hour on the T4 with high RAM; your earlier screenshot showed 724.98, so say if the lower figure is unexpected). The account accepted one GPU session at a time. **22:36 on 2027-01-01:** the GPU notebook (first Colab tab) asked for Drive; the window was not clicked within 10 minutes and the mount failed, so that VM's results will come as zip files into your Downloads folder (tuning results first, when the first models finish). If you would rather have Drive, say so and I run the mount cell again for you to click. | When the first results are on Drive |
 
@@ -2491,3 +2501,51 @@ which Docker Desktop was started on the laptop for a browser check and C: droppe
   makes the vectors before the two-tower model (`35e8ba0`); the sub-item "the rest in the same
   way" stays open and will include the two-tower model trained as the repository's was.
 
+**2027-01-02: the memory that belonged to no process was Chrome's, for the connected Colab tab.**
+The logger started at 11:55 (`scripts/local/commit_watch.ps1`) showed the unowned part of the
+commit total growing steadily with the laptop idle: 18.21 GB at 11:55, 19.36 at 12:50, 20.03 at
+13:15, against a limit of 35.18 GB, so a second pagefile step of 9.5 GB was about three hours
+away. What was ruled out first: GPU memory (the adapter's counters showed 0.9 GB), WSL (no
+distribution running), kernel pools (flat at 1.5 GB), Chrome's main process. What pointed at the
+cause: one Chrome renderer process (started 17:35:45 on 2027-01-01) had 8,536 handles where the
+other Colab tabs' processes had under 700, and the number rose by eight every 45 seconds. The
+page of the GPU tab reported its own start as 17:35:48, so the process is that tab's.
+
+A new script, `scripts/local/section_census.ps1`, reads every process's handle table and adds up
+the sections that are backed by the pagefile (sizes only, no contents; reserved sections left
+out). Result at 13:07: that process held 7,957 sections, 15,819 MB, almost all of 2 MB; two
+minutes later 7,974 sections and 15,846 MB (eight or nine a minute, 0.8 GB an hour, which over
+the 19.5 hours since the tab was opened is the 15.8 GB). All other processes together held under
+1.2 GB. In the same two and a half minutes the page made 26 requests to the VM: 13 for its
+resources and 13 for a settings file, each pair every eleven seconds. That the blocks are the
+buffers of these requests is an inference from the rate (10.7 requests against 8.4 blocks a
+minute), not something measured; what is measured is which process holds them and that they go
+when the tab leaves Colab.
+
+What was done, in this order, with the VM's jobs running throughout (they are started with
+`nohup` and the terminal is a tmux session of the VM: checked, every job ignores the hangup
+signal and has the tmux shell or init as parent): the same notebook address was opened in a new
+tab; it stayed at "Connecting / Resuming execution" while the keep-alive cell of the old tab ran
+and attached by itself within a minute of that cell ending (`touch /content/stop`); its Terminal
+panel showed the same tmux session; a keep-alive cell and a download cell were added there and
+the keep-alive started (Colab asked again whether to run a notebook loaded from GitHub); the old
+tab's notebook was downloaded (`artifacts/colab/notebooks/01_data_stream_filter__gpu-vm2__20270102-1315.ipynb`)
+and the old tab was sent to the repository's GitHub page. No tab was closed. Twenty seconds later
+the old process was gone, committed memory was 16.52 GB instead of 31.90, the unowned part 4.39
+GB instead of 19.6, the pagefile 15.25 GB instead of 19.93, and C: had 20.48 GB free instead of
+17.48.
+
+Corrections this makes to earlier notes: the note of 2027-01-02 above called the unowned memory
+"present since a day of CUDA jobs; its owner was not identified" and offered a restart as the
+remedy, and `CLAUDE.md` said "it appeared during a day of CUDA jobs and only a reboot clears it".
+The link to the CUDA jobs and the reboot were never measured, and both are wrong: the CUDA jobs
+only used up what the tab had left. The two laptop tuning
+starts of 10:03 and 10:16 failed because of it, and the request to restart the laptop ("Needs the
+user" item 28) is withdrawn. Whether the loss of the first VM at 09:44 has to do with it is not
+known: at that moment Docker's start pushed the commit over the limit, and a browser process that
+cannot get memory may lose its page; that is a guess and stays one.
+
+Standing consequences: every connected Colab tab grows at this rate, so the VM is moved to a
+fresh page before the unowned part passes 8 GB (`CLAUDE.md`, machine constraints; steps in
+`notebooks/README.md`, "A page that has been connected for hours"). The laptop's GPU is usable
+again under the commit check.

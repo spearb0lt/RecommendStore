@@ -373,6 +373,35 @@ that created it. A new session creates it again (tool `CronCreate`, loaded throu
     (d) the watchdog `scripts/colab/governor.sh 2` (log `/content/gov.log`: tuning on cores 0-3,
     `reco rl` on 4-7, two training workers awake; at `ALLDONE` it wakes all and ends);
     (e) the keep-alive cell.
+    **THE VM IS ATTACHED TO A NEW TAB SINCE 13:13 ON 2027-01-02** (the newest tab titled
+    "01_data_stream_filter.ipynb - Colab"; the tab that had it before now shows the
+    repository's GitHub page and is still open). Why: Chrome's process for a connected Colab tab
+    gains 0.8 GB of committed memory an hour that no process list shows; the old tab held
+    15.8 GB after 19.5 hours (measured with `scripts/local/section_census.ps1`; second note of
+    2027-01-02 at the end of Stage 12 in `PROGRESS.md`). **Do this again about every eight
+    hours, or when `artifacts/logs/commit-watch.log` shows `unowned` above 8:** (1) File >
+    Download > Download .ipynb in the connected tab, copy it to `artifacts/colab/notebooks/`;
+    (2) `touch /content/stop` in the terminal and wait until the keep-alive cell has ended (a
+    fresh page stays at "Connecting / Resuming execution" while a cell runs); (3) open a new
+    tab with `https://colab.research.google.com/github/spearb0lt/RecommendStore/blob/main/notebooks/01_data_stream_filter.ipynb`:
+    it attaches by itself (RAM and disk indicator, "T4 High-RAM" at the bottom right; never
+    click Connect or change the runtime type); (4) click "Terminal" at the bottom left: the same
+    tmux session appears; `rm -f /content/stop`; (5) "+ Code" twice, set the two empty cells'
+    texts through Monaco (keep-alive: `%%bash` and `while [ ! -f /content/stop ]; do sleep 60;
+    done; echo stopped`; download: `from google.colab import files` and
+    `files.download('/content/m3.zip')`), click into the keep-alive code, `ctrl+Enter`, and
+    answer Colab's "This notebook was not authored by Google" question with "Run anyway" (it is
+    the project's own notebook from the owner's repository); (6) send the old tab to
+    `https://github.com/spearb0lt/RecommendStore` with the navigate tool (`force: true` after
+    its "Leave site?" refusal: the unsaved cells are the ones added by hand and are in the
+    download of step 1). Check afterwards: the old renderer process is gone and
+    `\Memory\Committed Bytes` has fallen. The jobs are not touched by any of this (started with
+    `nohup`; the terminal is tmux inside the VM). In the new tab the cells are
+    `cell-XacNPh4hWwSs` (keep-alive) and `cell-bvRtz-hgW0ta` (download); the `rs-upload` file
+    input does not exist there until it is added again. Without the find panel on the left the
+    terminal is at about x 1010 to 1540: click (1270,400), zoom `[1005,100,1550,300]`; the
+    page is drawn at two thirds, so a position from page JavaScript is 1.5 times the
+    screenshot's.
     **Take a screenshot before the first click of every visit and read where the terminal is.**
     At 11:10 on 2027-01-02 the owner had made the window wider (1568 px instead of 958); the
     click at the old place landed in the first code cell and the status command was typed into
@@ -400,7 +429,11 @@ that created it. A new session creates it again (tool `CronCreate`, loaded throu
     the summary `r2_presets.json` is the helper's (four variants): run the presets command once
     more without `--variants` (it only reads cells), then `reco rl export-presets --device cuda`
     and `reco rl report` if the script did not get there.
-    **All tuning is in the VM; the laptop's GPU cannot be used until the laptop is restarted.**
+    **All tuning is in the VM. The laptop's GPU can be used again since 13:15 on 2027-01-02**
+    (the memory fault described next was the old Colab tab's; committed memory is 16.5 GB of a
+    30.5 GB limit). Before a torch job: the commit check of `CLAUDE.md`, the stop file
+    `artifacts/logs/tune-laptop.stop` removed, the guard running. What follows is the record of
+    the morning:
     Two starts of `bpr`, `twotower`, `multvae` on the laptop (10:03 and 10:16, into a folder of
     their own, `artifacts/tuning-stage/`, through `RECO_ROOT`) both ended with C: under 1.1 GB
     free: the first stopped by hand at 10:10, the second by the guard at 10:25
@@ -410,17 +443,16 @@ that created it. A new session creates it again (tool `CronCreate`, loaded throu
     unit test) ran next to the tuning. The laptop holds about 15 GB of committed memory that
     belongs to no process (28 GB committed, 11.8 GB private bytes in all processes, 1.6 GB kernel
     pools, nothing running; up since 2027-01-01 12:14), so a single torch job leaves under 1 GB of
-    room. A restart of the laptop would clear it, and it would also end this session and its
-    resume job, so it is the owner's to do ("Needs the user" item 28). Nothing of the laptop runs
+    room. (It was the old Colab tab's renderer process; no restart is needed, item 28 of "Needs
+    the user" is closed.) Nothing of the laptop runs
     was kept (`artifacts/tuning-stage/` holds only a copy of `configs/` and the text vectors).
     **The unowned commit grows** (16.4 GB at 10:26, 18.2 GB at 11:54 with the laptop idle apart
     from the Colab checks; not GPU memory: the adapter's counters show 0.9 GB). Since 11:55 a
     background shell logs it every five minutes (`scripts/local/commit_watch.ps1`, log
     `artifacts/logs/commit-watch.log`: commit, limit, private bytes, the rest, pagefile, free
-    disk). Read its last lines at every visit. The commit limit is 35.2 GB; when commit crosses
-    it the pagefile takes another 9.5 GB of C: in one step (19 GB were free at 11:54). If the
-    rest keeps growing by a gigabyte an hour, tell the owner again that the laptop needs a
-    restart before the second step; do not restart it yourself.
+    disk). Read its last lines at every visit: `unowned` was 20.03 at 13:15:18 and 4.39 after
+    the old tab left Colab; above 8, give the VM a fresh page (steps above). When commit crosses
+    the limit the pagefile takes another 9.5 GB of C: in one step.
     **The VM's queue:** `gru4rec`, `sasrec_gbce`, `sasrec_sampled` (first loop), then
     `scripts/colab/tune_after.sh twotower bpr multvae lightgcn` (it waits for the first loop,
     makes the text vectors, keeps the watchdog alive; its own messages in

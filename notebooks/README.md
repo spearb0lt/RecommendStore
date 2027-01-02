@@ -95,6 +95,25 @@ VM was lost. So for long jobs from the Terminal panel:
 - Train the two-tower model only where `artifacts/embeddings/text.npy` exists (`reco train
   embed-text`). Without the file it trains without text features and says so in one log line.
 
+**A page that has been connected for hours.** Measured on Windows with Chrome on 2027-01-02: the
+browser process of a Colab tab that is connected to a VM gained eight shared-memory blocks of 2 MB
+every minute (0.8 GB an hour; the page asks the VM for its resources and a settings file every
+eleven seconds). After 19.5 hours it held 15.8 GB that no process list shows, and the laptop's
+pagefile grew by 9.5 GB. `scripts/local/section_census.ps1` shows which process holds such memory.
+The memory comes back when the tab leaves Colab. A VM moves to a fresh page without losing
+anything, because jobs started with `nohup` from the Terminal panel run inside a tmux session of
+the VM and not in the page:
+
+1. Download the notebook of the old page if its cell outputs matter (File > Download).
+2. End the cell that is running (for the keep-alive loop: `touch /content/stop` in the terminal,
+   up to a minute). A fresh page stays at "Connecting" as long as a cell runs.
+3. Open the same notebook address in a new tab. It attaches to the VM by itself: the RAM and disk
+   indicator and the runtime type appear, with no click on Connect.
+4. Open the Terminal panel there: it shows the same tmux session. `rm -f /content/stop`, add the
+   keep-alive cell again and run it (Colab asks once more whether to run a notebook from GitHub).
+5. Send the old tab to any other site. Its "Leave site?" question is about the cells added by
+   hand, which the download of step 1 holds.
+
 ## Adding a notebook
 
 Append one row to the table. Keep the columns: notebook, purpose, input data, output, runtime type, hardware

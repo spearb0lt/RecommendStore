@@ -98,11 +98,20 @@ Reviews 2023, eight departments. Store name: RecommendStore. Folder name stays `
   `Win32_PageFileUsage.AllocatedBaseSize` lags and showed 20.4 GB during such a step. That day
   the laptop also held about 15 GB of committed memory that belongs to no process (28 GB
   committed with 11.8 GB of private bytes in all processes and 1.6 GB of kernel pools, nothing
-  running; it appeared during a day of CUDA jobs and only a reboot clears it). With it, one torch
-  job sits 1 GB under the limit and any second Python process tips it over. Check
-  `\Memory\Committed Bytes` against `\Memory\Commit Limit` before starting a torch job: with
-  less than 10 GB between them, do not start it; and run a long job under the guard, which
-  stops it under 2 GB free.
+  running). With it, one torch job sits 1 GB under the limit and any second Python process tips
+  it over. Check `\Memory\Committed Bytes` against `\Memory\Commit Limit` before starting a torch
+  job: with less than 10 GB between them, do not start it; and run a long job under the guard,
+  which stops it under 2 GB free.
+- **A Colab tab that is connected to a VM makes Chrome hold 0.8 GB more committed memory every
+  hour, and that was the 15 GB** (found 2027-01-02 with `scripts/local/section_census.ps1`: the
+  tab's renderer process held 7,937 shared-memory sections of 2 MB, 15.8 GB, eight more every
+  minute; they are in no process's private bytes, so Task Manager shows nothing). They are freed
+  when the tab leaves Colab, not by a reboot only: after the tab was sent to another site, commit
+  fell from 31.9 to 16.5 GB and C: had 3 GB more within a minute. Read
+  `artifacts/logs/commit-watch.log` (`scripts/local/commit_watch.ps1`) at every visit and give
+  the VM a fresh page before the unowned part passes 8 GB (about every eight hours); the steps
+  are in `notebooks/README.md` ("A page that has been connected for hours") and lose nothing in
+  the VM. Never let two old connected tabs pile up.
 - Colab VMs end without notice (one did after 16 hours). Their helper scripts live in
   `scripts/colab/`; download a zip after every finished model.
 
