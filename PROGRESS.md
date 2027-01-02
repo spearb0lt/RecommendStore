@@ -6,7 +6,7 @@ what was measured, where the build deviated from the plan, and what is still ope
 ## Resume here
 
 Kept current so that a new session can continue without re-reading everything. Last update:
-2027-01-02, 14:15 local. **`PICKUP.md` in the project root is the detailed handover** (work in
+2027-01-02, 14:42 local. **`PICKUP.md` in the project root is the detailed handover** (work in
 flight, uncommitted files, exact commands); this section is the summary.
 
 Both Stage 11 training runs finished on 2026-12-26: the semantic-ID retriever at 08:08
@@ -82,7 +82,7 @@ the VM gets a fresh page about every eight hours; steps in `notebooks/README.md`
 **GRU4Rec's tuning ended at 13:30 and is on the laptop** (`artifacts/colab/20270102-1333/`: test
 NDCG@10 0.0119 against 0.0112 with one trial; 25 RL cells). **The laptop tunes `bpr`, `twotower`
 and `multvae` since 13:19** (`artifacts/logs/tune-laptop.log`, results in
-`artifacts/tuning-stage/`); the VM does `sasrec_gbce` (since 13:30), `sasrec_sampled`, `lightgcn`
+`artifacts/tuning-stage/`; `bpr` done 14:01, `twotower` done 14:39, `multvae` running); the VM does `sasrec_gbce` (since 13:30), `sasrec_sampled`, `lightgcn`
 and the SASRec/HSTU refit. Third note of 2027-01-02 at the end of Stage 12.
 **Image-embedding neighbours are
 done** (13:24 to 14:00 on the CPU; note under Stage 4, ticked). **The review text of all eight
@@ -2656,3 +2656,12 @@ page every eight hours; that was one page generalised. `CLAUDE.md`, `notebooks/R
 `PICKUP.md` now say what was measured: watch the log, and when it climbs, run the census.
 Colab's panel also showed the account's balance: 155.3 compute units, used at about 2.17 an hour
 by this VM (read 14:34). The work left in the VM is about ten hours by my estimate.
+
+**2027-01-02, 14:42: the two-tower model tuned on the laptop, the fifth of nine.** Ten trials in
+38 minutes (14:01:55 to 14:39:40), with the text features. Validation NDCG@10 of the trials:
+0.0096, 0.0096, 0.0096, 0.0095, 0.0086, 0.0095, 0.0095, 0.0095, 0.0095, 0.0101; trial 9 chosen
+(learning rate 0.0030, temperature 0.096, ID dropout 0.15, 10 epochs). Test: NDCG@10 0.0102
+(0.0097 to 0.0108), recall@10 0.0168, coverage@10 0.114. The four-trial model in the checkout:
+0.0104 (0.0098 to 0.0109), 0.0170, 0.131. The two intervals cover each other, so the search
+did not move this model either; the lower coverage is the one visible change. The adoption check
+accepts the files (`artifacts/tuning-stage`). Mult-VAE runs on the laptop since 14:39.

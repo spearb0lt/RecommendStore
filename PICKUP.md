@@ -2,7 +2,7 @@
 
 Written for a new session (any model) that has none of the previous conversation. Read this file
 top to bottom, then `CLAUDE.md` (rules, commands, machine limits), then the "Resume here" section
-of `PROGRESS.md`. `PLAN.md` section 16 is the checklist. Last update: 2027-01-02, 09:38 local. The owner stopped the session on 2026-12-26 at 10:00 ("stop
+of `PROGRESS.md`. `PLAN.md` section 16 is the checklist. Last update: 2027-01-02, 14:42 local. The owner stopped the session on 2026-12-26 at 10:00 ("stop
 now store everything") and started it again on 2027-01-01 ("continue ... keep the auto resume
 script and everything from the past session and run").
 
@@ -460,8 +460,8 @@ that created it. A new session creates it again (tool `CronCreate`, loaded throu
     0.0043). If the session ended while it ran: the loop died with it; look for `DONE` lines,
     and start it again with the models that have none (a finished model is complete in the
     staging folder). **`bpr` is DONE on the laptop (14:01; test NDCG@10 0.0078, `adopt_tuned.py`
-    says ok with `artifacts/tuning-stage` as a source); `twotower` runs since 14:02 (text
-    features on).** **The VM's second loop was cut to `lightgcn` at 08:44:48 UTC (14:14 local):**
+    says ok with `artifacts/tuning-stage` as a source). `twotower` is DONE there too (14:39;
+    test NDCG@10 0.0102, adoption check ok). `multvae` runs since 14:39.** **The VM's second loop was cut to `lightgcn` at 08:44:48 UTC (14:14 local):**
     a new `tune_after.sh lightgcn` (pid 80323) was started and the old one (pid 13141) killed,
     in that order, because the waiting refit shell (pid 13851) starts when no process matching
     `colab/tune_[al]` is left. So the VM does `sasrec_gbce`, `sasrec_sampled`, `lightgcn`, then
