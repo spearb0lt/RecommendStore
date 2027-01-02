@@ -15,7 +15,8 @@ Results of a Colab VM come back as unpacked zips shaped like the repository
 
 1. takes the source with the newest complete tuning (settings, trials, summary, test row, served
    model), and for the last two pieces the newest source whose training-period model was fitted
-   with those same settings (it can be another source: `reco train refit-train` makes one);
+   with those same settings: the tuning run's own (its best trial, stopped at the chosen epoch)
+   or one made by `reco train refit-train`, which can be in another source;
 2. checks that the pieces belong together (same dataset, same settings in every file, the served
    model's recorded test score equal to the test row, enough trials);
 3. with `--apply`, copies what is in the checkout now to a backup folder and puts the pieces in.
@@ -142,9 +143,15 @@ def _check_run(
 
 
 def _check_train(
-    source: Path, model: str, chosen: dict[str, Any], dataset_version: str
+    source: Path, model: str, chosen: dict[str, Any], dataset_version: str, validation_score: float | None
 ) -> tuple[str | None, list[str]]:
-    """When `source` holds a training-period model of `model` fitted with `chosen`: its row's timestamp."""
+    """When `source` holds a training-period model of `model` fitted with `chosen`: its row's timestamp.
+
+    Such a model is made in one of two ways and both are accepted. The tuning run saves its best
+    trial: that fit was stopped early, so its settings still carry the search's epoch limit, its
+    weights are those of its best epoch, and it recorded the validation score the settings file
+    has. `reco train refit-train` fits for exactly the chosen number of epochs without validating.
+    """
     paths = {name: source / rel.format(m=model) for name, rel in TRAIN_PIECES.items()}
     missing = [name for name, p in paths.items() if not p.exists()]
     if missing or not (paths["training-period model"] / "model.json").is_file():
@@ -152,14 +159,33 @@ def _check_train(
     saved = _json(paths["training-period model"] / "model.json")
     row = _json(paths["validation row"])
     why: list[str] = []
-    if not _holds(saved.get("params", {}), chosen):
-        why.append("the training-period model has other settings")
+    epochs = chosen.get("epochs")
+    rest = {k: v for k, v in chosen.items() if k != "epochs"}
+    params = saved.get("params", {})
     meta = saved.get("meta", {})
+    training = meta.get("training") or {}
+    if not _holds(params, rest):
+        why.append("the training-period model has other settings")
+    elif training.get("best_epoch") != epochs:
+        why.append(
+            f"the training-period model holds the weights of epoch {training.get('best_epoch')}, "
+            f"the settings chose {epochs}"
+        )
+    elif params.get("epochs") != epochs and training.get("best_metric") != validation_score:
+        why.append(
+            "the training-period model is the best epoch of another run "
+            "(its validation score is not the settings')"
+        )
     if meta.get("trained_upto") != "train":
         why.append(f"it is fitted up to {meta.get('trained_upto')!r}, not the training period")
     if meta.get("dataset_version") != dataset_version:
         why.append(f"it is for dataset {meta.get('dataset_version')}")
-    if row.get("split") != "val" or not _holds(row.get("params", {}), chosen):
+    row_params = row.get("params", {})
+    if (
+        row.get("split") != "val"
+        or not _holds(row_params, rest)
+        or row_params.get("epochs") != params.get("epochs")
+    ):
         why.append("the validation row has other settings")
     return (str(row.get("evaluated_at", "")) if not why else None), why
 
@@ -185,7 +211,7 @@ def plan_model(model: str, sources: list[Path], dataset_version: str, min_trials
     trains: list[tuple[str, Path]] = []
     rejected = []
     for source in sources:
-        stamp, why = _check_train(source, model, facts["chosen"], dataset_version)
+        stamp, why = _check_train(source, model, facts["chosen"], dataset_version, facts["validation_score"])
         if stamp is not None:
             trains.append((stamp, source))
         elif not why[0].startswith("missing"):

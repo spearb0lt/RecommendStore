@@ -475,6 +475,11 @@ that created it. A new session creates it again (tool `CronCreate`, loaded throu
     disk). Read its last lines at every visit: `unowned` was 20.03 at 13:15:18 and 4.39 after
     the old tab left Colab; above 8, give the VM a fresh page (steps above). When commit crosses
     the limit the pagefile takes another 9.5 GB of C: in one step.
+    **State of the VM's tuning at 13:31 on 2027-01-02:** `gru4rec` DONE at 08:00:03 UTC (test
+    NDCG@10 0.0119) and downloaded (`m3.zip`, unpacked in `artifacts/colab/20270102-1333/` with
+    both model folders and 25 RL cells; `adopt_tuned.py` says ok for it); `sasrec_gbce` runs
+    since 08:00:03 UTC (about 3.5 hours a model). Next zip: `m4.zip` when `DONE sasrec_gbce`
+    is in `/content/tune.log` (set the download cell's text to the new name).
     **The VM's queue:** `gru4rec`, `sasrec_gbce`, `sasrec_sampled` (first loop), then
     `scripts/colab/tune_after.sh twotower bpr multvae lightgcn` (it waits for the first loop,
     makes the text vectors, keeps the watchdog alive; its own messages in

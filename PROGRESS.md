@@ -6,7 +6,7 @@ what was measured, where the build deviated from the plan, and what is still ope
 ## Resume here
 
 Kept current so that a new session can continue without re-reading everything. Last update:
-2027-01-02, 13:20 local. **`PICKUP.md` in the project root is the detailed handover** (work in
+2027-01-02, 13:36 local. **`PICKUP.md` in the project root is the detailed handover** (work in
 flight, uncommitted files, exact commands); this section is the summary.
 
 Both Stage 11 training runs finished on 2026-12-26: the semantic-ID retriever at 08:08
@@ -79,6 +79,11 @@ the VM gets a fresh page about every eight hours; steps in `notebooks/README.md`
 `CLAUDE.md` allows it. At 13:03 the VM had eight of GRU4Rec's ten trials (best validation NDCG@10
 0.0123) and 24 of 36 RL cells (the modes study is complete; 12 preset cells left). Second note of
 2027-01-02 at the end of Stage 12.
+**GRU4Rec's tuning ended at 13:30 and is on the laptop** (`artifacts/colab/20270102-1333/`: test
+NDCG@10 0.0119 against 0.0112 with one trial; 25 RL cells). **The laptop tunes `bpr`, `twotower`
+and `multvae` since 13:19** (`artifacts/logs/tune-laptop.log`, results in
+`artifacts/tuning-stage/`); the VM does `sasrec_gbce` (since 13:30), `sasrec_sampled`, `lightgcn`
+and the SASRec/HSTU refit. Third note of 2027-01-02 at the end of Stage 12.
 **Image-embedding neighbours are
 done** (13:24 to 14:00 on the CPU; note under Stage 4, ticked). **The review text of all eight
 departments is extracted (finished 18:23), validated and loaded into Postgres** (921,359 reviews
@@ -2549,3 +2554,32 @@ Standing consequences: every connected Colab tab grows at this rate, so the VM i
 fresh page before the unowned part passes 8 GB (`CLAUDE.md`, machine constraints; steps in
 `notebooks/README.md`, "A page that has been connected for hours"). The laptop's GPU is usable
 again under the commit check.
+
+**2027-01-02, 13:33: the tuned GRU4Rec is on the laptop, the third of nine; and a fault in the
+adoption check.** The VM's loop finished GRU4Rec at 08:00:03 UTC: ten trials (validation NDCG@10
+of the trials on 15,000 users: 0.0113, 0.0117, 0.0121, 0.0118, 0.0123, 0.0118, 0.0116, 0.0119,
+0.0112, 0.0121), trial 4 chosen (hidden 256, dropout 0.263, learning rate 0.00267, 4 epochs),
+then the refit on training plus validation and the one test reading: NDCG@10 0.0119, recall@10
+0.0188, coverage@10 0.135. The one-trial model in the checkout has 0.0112, 0.0177 and 0.100. The
+zip (`m3.zip`, 70,646,208 bytes, same size in the VM and in Downloads) is unpacked in
+`artifacts/colab/20270102-1333/`: the served model, the training-period model (`pack.sh ...
+models` carries it now), every evaluation file and 25 of the 36 full-catalog RL cells. Nothing
+is adopted into the checkout yet (all nine together, see the note above on why).
+
+This first complete zip showed that `scripts/adopt_tuned.py` refused a correct training-period
+model. The tuning run saves its best trial as that model: a fit stopped early under the search's
+limit, so its recorded settings say `epochs: 30` while the settings file says the chosen 4. The
+check compared all settings literally, and its tests used a made-up layout in which they agreed.
+It now accepts the two ways such a model is made and tells them from anything else: the run's
+own best trial (same settings apart from `epochs`, weights of the chosen epoch, and the recorded
+validation score equal to the settings file's) or a refit by `reco train refit-train` (exactly
+the chosen epochs). Three refusals are tested in addition (weights of another epoch, the best
+epoch of another run, a validation row of another fit); 13 tests pass, and on the real folders
+the script says GRU4Rec is ready and SASRec and HSTU wait for their refit, which is queued in the
+VM. All nine saved training-period models in the checkout record the history the check reads.
+
+**The laptop tunes again since 13:19** (`bpr`, `twotower`, `multvae` into
+`artifacts/tuning-stage/`, under the disk guard): with the tab's memory gone, commit is 22.9 of
+30.5 GB with the job running and C: has 20.3 GB free. BPR's trials repeat the morning's first
+numbers exactly. The VM keeps `sasrec_gbce`, `sasrec_sampled` and `lightgcn`; its second loop
+will be shortened before it reaches the models the laptop has done.

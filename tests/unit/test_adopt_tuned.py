@@ -67,15 +67,35 @@ def _run(
     return chosen
 
 
-def _train(source: Path, model: str, chosen: dict, *, at="2027-01-02T01:05:00+00:00") -> None:
-    """The two training-period pieces."""
+def _train(
+    source: Path,
+    model: str,
+    chosen: dict,
+    *,
+    at="2027-01-02T01:05:00+00:00",
+    refit=False,
+    best_epoch=None,
+    best_metric=0.03,
+) -> None:
+    """The two training-period pieces: as the tuning run leaves them (its best trial, stopped early
+    under the search's limit of 30 epochs), or with `refit` as `reco train refit-train` does."""
+    if refit:
+        params = {**chosen, "label": model}
+        training = {"epochs_run": chosen["epochs"], "best_epoch": chosen["epochs"], "best_metric": None}
+    else:
+        best = chosen["epochs"] if best_epoch is None else best_epoch
+        params = {**chosen, "epochs": 30, "label": model}
+        training = {"epochs_run": best + 3, "best_epoch": best, "best_metric": best_metric}
     _write(
         source / "artifacts/eval/val" / f"{model}.json",
-        {"split": "val", "params": {**chosen, "label": model}, "evaluated_at": at},
+        {"split": "val", "params": params, "evaluated_at": at},
     )
     _write(
         source / "artifacts/models_train" / model / "model.json",
-        {"params": {**chosen, "label": model}, "meta": {"trained_upto": "train", "dataset_version": VERSION}},
+        {
+            "params": params,
+            "meta": {"trained_upto": "train", "dataset_version": VERSION, "training": training},
+        },
     )
     (source / "artifacts/models_train" / model / "weights.bin").write_bytes(b"train " + source.name.encode())
 
@@ -125,12 +145,38 @@ def test_the_training_period_model_may_come_from_another_source_if_its_settings_
     plan = adopt.plan_model("a", [vm1, stale], VERSION, 10)
     assert not plan.complete and "refit-train" in plan.problems[0] and "other settings" in plan.problems[0]
 
-    _train(vm2, "a", chosen, at="2027-01-02T09:00:00+00:00")  # fitted again from the saved settings
+    _train(vm2, "a", chosen, at="2027-01-02T09:00:00+00:00", refit=True)  # fitted again from the settings
     plan = adopt.plan_model("a", [vm1, stale, vm2], VERSION, 10)
     assert plan.complete and plan.run_source == vm1 and plan.train_source == vm2
     assert adopt.main(["--models", "a", "--dest", str(dest), "--apply", str(vm1), str(stale), str(vm2)]) == 0
     assert _served(dest, "a") == b"served vm1"
     assert (dest / "artifacts/models_train/a/weights.bin").read_bytes() == b"train vm2"
+
+
+@pytest.mark.parametrize(
+    ("how", "said"),
+    [
+        ({"best_epoch": 5}, "holds the weights of epoch 5, the settings chose 3"),
+        ({"best_metric": 0.02}, "the best epoch of another run"),
+    ],
+)
+def test_a_training_period_model_of_another_fit_is_refused(adopt, tmp_path, how, said):
+    """The tuning run's own model is known by its best epoch and the validation score it recorded."""
+    vm = tmp_path / "vm1"
+    _train(vm, "a", _run(vm, "a"), **how)
+    plan = adopt.plan_model("a", [vm], VERSION, 10)
+    assert not plan.complete and said in plan.problems[0]
+
+
+def test_a_validation_row_of_another_fit_is_refused(adopt, tmp_path):
+    vm = tmp_path / "vm1"
+    _train(vm, "a", _run(vm, "a"))
+    row_path = vm / "artifacts/eval/val/a.json"
+    row = json.loads(row_path.read_text())
+    row["params"]["epochs"] = 3  # a row written by a refit next to the tuning run's model
+    row_path.write_text(json.dumps(row))
+    plan = adopt.plan_model("a", [vm], VERSION, 10)
+    assert not plan.complete and "the validation row has other settings" in plan.problems[0]
 
 
 def test_the_newest_complete_tuning_wins(adopt, tmp_path):
