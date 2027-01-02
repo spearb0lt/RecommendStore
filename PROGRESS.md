@@ -6,7 +6,7 @@ what was measured, where the build deviated from the plan, and what is still ope
 ## Resume here
 
 Kept current so that a new session can continue without re-reading everything. Last update:
-2027-01-02, 15:16 local. **`PICKUP.md` in the project root is the detailed handover** (work in
+2027-01-02, 17:47 local. **`PICKUP.md` in the project root is the detailed handover** (work in
 flight, uncommitted files, exact commands); this section is the summary.
 
 Both Stage 11 training runs finished on 2026-12-26: the semantic-ID retriever at 08:08
@@ -82,7 +82,7 @@ the VM gets a fresh page about every eight hours; steps in `notebooks/README.md`
 **GRU4Rec's tuning ended at 13:30 and is on the laptop** (`artifacts/colab/20270102-1333/`: test
 NDCG@10 0.0119 against 0.0112 with one trial; 25 RL cells). **The laptop tunes `bpr`, `twotower`
 and `multvae` since 13:19** (`artifacts/logs/tune-laptop.log`, results in
-`artifacts/tuning-stage/`; `bpr` done 14:01, `twotower` done 14:39, `multvae` running); the VM does `sasrec_gbce` (since 13:30), `sasrec_sampled`, `lightgcn`
+`artifacts/tuning-stage/`; `bpr` done 14:01, `twotower` done 14:39, `multvae` running); `sasrec_gbce` is done in the VM and on the laptop (17:44, `artifacts/colab/20270102-1746/`): six of nine; the VM does `sasrec_gbce` (since 13:30), `sasrec_sampled`, `lightgcn`
 and the SASRec/HSTU refit. Third note of 2027-01-02 at the end of Stage 12.
 **Image-embedding neighbours are
 done** (13:24 to 14:00 on the CPU; note under Stage 4, ticked). **The review text of all eight
@@ -2725,4 +2725,48 @@ bodies discarded. What starts the polling is not known (it was off, or harmless,
 responses, because what the page does with such a file is unknown. `CLAUDE.md`,
 `notebooks/README.md` and `PICKUP.md` now carry the cause and the rule: the fix goes into every
 Colab page after every load, and the watch log stays the check.
+
+**2027-01-02, 17:47: gBCE SASRec tuned in the VM, the sixth of nine; the classical models from the
+clean clone agree with the laptop.** Two things came down in one zip (`m4.zip`, 93,266,055
+bytes in the VM and in Downloads, 112 entries, unpacked to `artifacts/colab/20270102-1746/`).
+
+*`sasrec_gbce`, ten trials* (08:00 to 12:08 UTC; 234 minutes of trials). Validation NDCG@10 of
+the trials: 0.0124, 0.0118, 0.0117, 0.0118, 0.0123, 0.0124, 0.0124, 0.0120, 0.0124, 0.0124;
+trial 9 chosen by the fifth decimal (128 dimensions, 128 negatives, t 0.64, 8 epochs). Test:
+NDCG@10 0.0118 (0.0112 to 0.0125), recall@10 0.0189, coverage@10 0.131. The one-trial model in
+the checkout: 0.0121 (0.0115 to 0.0127), 0.0195, 0.131. Six of ten settings land within 0.0001
+of each other on validation and the test intervals cover each other: for this model, too, the
+search found a plateau and not a better model. The adoption check accepts the files.
+
+*The classical models from a clean clone, second run.* The VM's clone (commit `db00247`, which
+has the evaluator's tie rule) had no classical models, and its CPU was mostly idle, so `reco
+eval run` ran there at 11:40 UTC with three BLAS threads (28 minutes for the ten models).
+`scripts/compare_rows.py artifacts/eval/test artifacts/colab/20270102-1746/artifacts/eval/test`,
+test NDCG@10 and recall@10 on the same 50,000 users:
+
+| Model | Laptop NDCG@10 | VM NDCG@10 | Agree to | Recall@10 agrees to |
+|---|---|---|---|---|
+| `random` | 0.000102 | 0.000102 | 6 places | 6 |
+| `popular` | 0.004014 | 0.004014 | 6 places | 6 |
+| `trending` | 0.007341 | 0.007341 | 6 places | 6 |
+| `category_affinity` | 0.000634 | 0.000634 | 6 places | 6 |
+| `itemknn` | 0.006471 | 0.006471 | 6 places | 6 |
+| `rp3beta` | 0.008150 | 0.008150 | 6 places | 6 |
+| `als` | 0.006162 | 0.006162 | 6 places | 6 |
+| `category_popular` | 0.005536 | 0.005538 | 5 places | 4 |
+| `copurchase` | 0.007635 | 0.007627 | 5 places | 4 |
+| `ease` | 0.007470 | 0.007462 | 4 places | 4 |
+
+Every value lies inside the laptop's interval. Seven of ten are the same to six decimal places,
+among them `category_affinity`, the row that differed in the first clean-clone run and led to
+the tie rule: the rule does on a second machine what it was written for. Three differ in the
+fifth or sixth decimal; I have not looked for the reason (scores that differ in their last bits
+between the two machines' linear algebra would do it; not verified). Coverage@10 agrees to
+between two and six places (`itemknn` 0.695458 against 0.695937).
+
+Also from the same job, still running: `reco rank prepare` and the compact ranker `ltr_lite`
+from the clean clone (log `/content/rest_lite.log` in the VM). **While the 93 MB download ran,
+the Terminal panel stopped taking keys** (its clock stood at 12:15 UTC for about a minute); the
+kernel was fine. So the keep-alive cell now removes the stop file itself when it starts (`rm -f
+/content/stop; while ...`), and no terminal is needed to start it again after a download.
 

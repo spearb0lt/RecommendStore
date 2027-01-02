@@ -2,7 +2,7 @@
 
 Written for a new session (any model) that has none of the previous conversation. Read this file
 top to bottom, then `CLAUDE.md` (rules, commands, machine limits), then the "Resume here" section
-of `PROGRESS.md`. `PLAN.md` section 16 is the checklist. Last update: 2027-01-02, 17:10 local. The owner stopped the session on 2026-12-26 at 10:00 ("stop
+of `PROGRESS.md`. `PLAN.md` section 16 is the checklist. Last update: 2027-01-02, 17:47 local. The owner stopped the session on 2026-12-26 at 10:00 ("stop
 now store everything") and started it again on 2027-01-01 ("continue ... keep the auto resume
 script and everything from the past session and run").
 
@@ -386,6 +386,26 @@ that created it. A new session creates it again (tool `CronCreate`, loaded throu
     (d) the watchdog `scripts/colab/governor.sh 2` (log `/content/gov.log`: tuning on cores 0-3,
     `reco rl` on 4-7, two training workers awake; at `ALLDONE` it wakes all and ends);
     (e) the keep-alive cell.
+    **STATE AT 17:47 ON 2027-01-02.** `sasrec_gbce` is DONE in the VM (12:08:09 UTC) and on the
+    laptop: `m4.zip` (93,266,055 bytes) is unpacked in `artifacts/colab/20270102-1746/` and
+    `adopt_tuned.py` says ok for it (test NDCG@10 0.0118). The VM tunes `sasrec_sampled` since
+    12:08 UTC; its zip will be `m5.zip`. **Do not use `pack.sh ... models` in this VM any more:**
+    its `artifacts/models` now also holds the classical models. Zip by hand, with the model
+    that finished: `cd /content/rs && rm -f /content/m5.zip && zip -qr /content/m5.zip
+    configs/models artifacts/eval artifacts/lab artifacts/rl/cells
+    artifacts/models/sasrec_sampled artifacts/models_train/sasrec_sampled $(ls
+    artifacts/rl/*.json 2>/dev/null) /content/*.log; ls -l /content/m5.zip; touch /content/stop`.
+    Then: wait until the keep-alive cell shows "stopped" (up to a minute), set the download
+    cell's text to the zip's name through Monaco, click into its code, `ctrl+Enter`, wait for
+    the file in Downloads with the size `ls -l` showed, then click into the keep-alive cell's
+    code and `ctrl+Enter` (**its text is now `rm -f /content/stop; while [ ! -f /content/stop ];
+    do sleep 60; done; echo stopped`, so it needs no terminal to start again**; the Terminal
+    panel stopped taking keys for about a minute during the download: if it stays dead, close
+    its tab in the side panel and click "Terminal" at the bottom left, the same tmux session
+    comes back). Unpack with `uv run --no-sync python -I scripts/local/unzip_checked.py
+    "C:/Users/Shubhro Dev/Downloads/m5.zip" artifacts/colab/<date>-<time>` (a new folder; the
+    script checks the archive and the paths). The ten classical rows of the clean clone are in
+    `m4.zip` and compared (note of 17:47 in `PROGRESS.md`); `ltr_lite` was still fitting then.
     **ALSO RUNNING IN THE VM SINCE 11:40:01 UTC (17:10 local), CPU only: a part of the
     clean-clone "rest" stage** (plan sub-item "The rest in the same way"). This VM's clone is at
     commit `db00247` and held only the models it tuned (no classical ones), and its CPU was
