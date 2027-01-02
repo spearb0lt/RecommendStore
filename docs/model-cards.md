@@ -1,6 +1,6 @@
 # Model cards
 
-<!-- Written on 2027-01-01 by `reco eval export-markdown model_cards`. Do not edit by hand: regenerate it. -->
+<!-- Written on 2027-01-02 by `reco eval export-markdown model_cards`. Do not edit by hand: regenerate it. -->
 
 24 models, each with its data, settings, scores and known limits.
 
@@ -111,9 +111,11 @@ Every model is evaluated the same way: tuned on the validation period, refitted 
 | 5 to 19 items | 0.0123 [0.0115, 0.0131] | 30,752 |
 | 20 or more | 0.0098 [0.0082, 0.0119] | 3,632 |
 
+> **Note.** Measured: test NDCG@10 0.0134 against 0.0159 for `ltr` (behind, the intervals do not overlap).
+
 > **Note.** Use it for: The ranking stage of the compact pipeline, for a host that cannot hold the neural retrievers: it re-scores the candidates of seven classical retrievers and reads no text vectors.
 
-> **Caution.** Watch out for: Fewer and weaker candidate lists than the full ranker sees, so it finds fewer of the test interactions. Its validation row is scored on held-out users of the label period and is not comparable with the other models' validation rows.
+> **Caution.** Watch out for: Its candidate lists come from the classical retrievers only; what that costs against the full ranker is the comparison in this card. Its validation row is scored on held-out users of the label period and is not comparable with the other models' validation rows.
 
 ## sasrec
 
@@ -189,6 +191,8 @@ Every model is evaluated the same way: tuned on the validation period, refitted 
 | 5 to 19 items | 0.0111 [0.0104, 0.0119] | 30,752 |
 | 20 or more | 0.0093 [0.0077, 0.0110] | 3,632 |
 
+> **Note.** Measured: test NDCG@10 0.0124 against 0.0127 for `sasrec` (the intervals overlap).
+
 > **Note.** Use it for: The comparison with SASRec at equal size: the same inputs, loss and budget, HSTU layers.
 
 > **Caution.** Watch out for: The layer only: no time-aware attention bias (histories here carry no timestamps), no action tokens and none of the paper's scale; it says nothing about HSTU at industrial size.
@@ -228,9 +232,11 @@ Every model is evaluated the same way: tuned on the validation period, refitted 
 | 5 to 19 items | 0.0112 [0.0104, 0.0120] | 30,752 |
 | 20 or more | 0.0079 [0.0065, 0.0095] | 3,632 |
 
+> **Note.** Measured: test NDCG@10 0.0124 against 0.0127 for `sasrec` (the intervals overlap).
+
 > **Note.** Use it for: SASRec with a sampled softmax, to show what sampling costs against the full softmax.
 
-> **Caution.** Watch out for: Uniform negatives make the loss easy; expect it below the full-softmax model.
+> **Caution.** Watch out for: Uniform negatives make the loss easy; what that costs against the full softmax is the comparison in this card.
 
 ## sasrec_gbce
 
@@ -267,9 +273,11 @@ Every model is evaluated the same way: tuned on the validation period, refitted 
 | 5 to 19 items | 0.0110 [0.0103, 0.0119] | 30,752 |
 | 20 or more | 0.0083 [0.0066, 0.0099] | 3,632 |
 
+> **Note.** Measured: test NDCG@10 0.0121 against 0.0127 for `sasrec` (the intervals overlap).
+
 > **Note.** Use it for: SASRec with the gBCE loss of gSASRec, the calibrated alternative to sampled softmax.
 
-> **Caution.** Watch out for: Converges slowly with many negatives; with a short training budget it trails full cross-entropy.
+> **Caution.** Watch out for: Converges slowly with many negatives; how it stands against full cross-entropy at this budget is the comparison in this card.
 
 ## gru4rec
 
@@ -315,6 +323,8 @@ Every model is evaluated the same way: tuned on the validation period, refitted 
 
 *Same interactions, same users, same evaluator. Result: the two are not separated (ratio 1.09; the intervals overlap). Official settings tried: retailrocket_bprmax_shared_best (validation NDCG@10 0.0107), rees46_xe_shared_best (validation NDCG@10 0.0097). The official parameter files were tuned on other datasets and the official tuning script was not run; this project's GRU4Rec had its own tuning budget (see its model card). Official code: https://github.com/hidasib/GRU4Rec_PyTorch_Official (not part of this repository).*
 
+> **Note.** Measured: test NDCG@10 0.0112 against 0.0127 for `sasrec` (behind, the intervals do not overlap).
+
 > **Note.** Use it for: A recurrent next-item model; a retriever for 'next you might need'.
 
 > **Caution.** Watch out for: Trained here with full cross-entropy on whole histories, not with the sampled losses and session-parallel batches of the official code. Where the comparison with the official implementation has been run (`reco train check-gru4rec`) its table is in this card; without it, do not quote the row as GRU4Rec.
@@ -354,6 +364,8 @@ Every model is evaluated the same way: tuned on the validation period, refitted 
 | 5 to 19 items | 0.0093 [0.0086, 0.0101] | 30,752 |
 | 20 or more | 0.0074 [0.0059, 0.0088] | 3,632 |
 
+> **Note.** New items (cold-start study, 20,000 users, 3,298 items with no sale before the test period): recall@10 0.0776 when only the new items are ranked, the highest of 25 models (a random order gives 0.0030). Of its own top 50 over the whole catalog, 1.4% are new items; they are 6.9% of the catalog.
+
 > **Note.** Use it for: Retrieval with content features in the item tower, so new items get a usable vector.
 
 > **Caution.** Watch out for: In-batch negatives need the logQ correction to avoid punishing popular items; the temperature matters a lot.
@@ -392,7 +404,9 @@ Every model is evaluated the same way: tuned on the validation period, refitted 
 | 5 to 19 items | 0.0073 [0.0067, 0.0080] | 30,752 |
 | 20 or more | 0.0056 [0.0043, 0.0071] | 3,632 |
 
-> **Note.** Use it for: The strongest single classical retriever here; the backbone of the hybrid pipeline.
+> **Note.** Measured: test NDCG@10 0.0081 against 0.0065 for `itemknn` (ahead, the intervals do not overlap); 0.0075 for `ease` (the intervals overlap); 0.0076 for `copurchase` (the intervals overlap); 0.0062 for `als` (ahead, the intervals do not overlap).
+
+> **Note.** Use it for: An item-to-item retriever from random walks on the purchase graph; the backbone of the hybrid pipeline.
 
 > **Caution.** Watch out for: Blind to cold items; the popularity penalty trades head accuracy for coverage.
 
@@ -430,6 +444,8 @@ Every model is evaluated the same way: tuned on the validation period, refitted 
 | 1 to 4 items | 0.0112 [0.0103, 0.0121] | 15,616 |
 | 5 to 19 items | 0.0068 [0.0062, 0.0074] | 30,752 |
 | 20 or more | 0.0049 [0.0037, 0.0065] | 3,632 |
+
+> **Note.** Measured: test NDCG@10 0.0080 against 0.0075 for `ease` (the intervals overlap).
 
 > **Note.** Use it for: A non-linear autoencoder retriever served as one ONNX forward pass.
 
@@ -470,9 +486,11 @@ Every model is evaluated the same way: tuned on the validation period, refitted 
 | 5 to 19 items | 0.0073 [0.0066, 0.0079] | 30,752 |
 | 20 or more | 0.0054 [0.0042, 0.0068] | 3,632 |
 
+> **Note.** Measured: test NDCG@10 0.0078 against 0.0065 for `itemknn` (ahead, the intervals do not overlap); 0.0081 for `rp3beta` (the intervals overlap); 0.0076 for `copurchase` (the intervals overlap).
+
 > **Note.** Use it for: A pairwise-ranking embedding retriever.
 
-> **Caution.** Watch out for: A mean-pooled history loses order; weaker than the item-to-item models on this data.
+> **Caution.** Watch out for: A mean-pooled history loses the order of the purchases.
 
 ## copurchase
 
@@ -584,6 +602,8 @@ Every model is evaluated the same way: tuned on the validation period, refitted 
 | 5 to 19 items | 0.0070 [0.0064, 0.0076] | 30,752 |
 | 20 or more | 0.0057 [0.0044, 0.0073] | 3,632 |
 
+> **Note.** Measured: test NDCG@10 0.0073 against 0.0040 for `popular` (ahead, the intervals do not overlap).
+
 > **Note.** Use it for: The default fallback and the home page's trending rail.
 
 > **Caution.** Watch out for: Follows demand shifts by construction, which is why it is strong on a temporal split; it is not personalised.
@@ -623,9 +643,11 @@ Every model is evaluated the same way: tuned on the validation period, refitted 
 | 5 to 19 items | 0.0065 [0.0058, 0.0070] | 30,752 |
 | 20 or more | 0.0043 [0.0031, 0.0057] | 3,632 |
 
+> **Note.** Measured: test NDCG@10 0.0072 against 0.0078 for `bpr` (the intervals overlap); 0.0062 for `als` (ahead, the intervals do not overlap).
+
 > **Note.** Use it for: Graph-smoothed item embeddings that work for any history (no user-id embeddings).
 
-> **Caution.** Watch out for: Propagation is expensive to train and the gain over simpler embeddings is small here.
+> **Caution.** Watch out for: Propagation is expensive to train; whether it pays over plain embeddings is the comparison in this card.
 
 ## semantic_ids
 
@@ -662,9 +684,13 @@ Every model is evaluated the same way: tuned on the validation period, refitted 
 | 5 to 19 items | 0.0068 [0.0062, 0.0073] | 30,752 |
 | 20 or more | 0.0055 [0.0043, 0.0068] | 3,632 |
 
+> **Note.** Measured: test NDCG@10 0.0072 against 0.0127 for `sasrec` (behind, the intervals do not overlap).
+
+> **Note.** New items (cold-start study, 20,000 users, 3,298 items with no sale before the test period): recall@10 0.0706 when only the new items are ranked, place 2 of 25 models (`twotower` leads with 0.0776; a random order gives 0.0030). Of its own top 50 over the whole catalog, 0.0089% are new items; they are 6.9% of the catalog.
+
 > **Note.** Use it for: Generative retrieval: a retriever that writes the next item's content codes, so an item nobody has bought can still be generated.
 
-> **Caution.** Watch out for: Returns only the 100 items its beam search reached, so most of the catalog has no score; a search costs tens of milliseconds on a CPU against one for the other sequence models; one trial stopped on its time budget, so the row is a lower bound for a longer run. It orders new items well when searched among them (recall@10 0.071, second to the two-tower model) and almost never offers one unasked: new items are 0.009% of its own top 50.
+> **Caution.** Watch out for: Returns only the 100 items its beam search reached, so most of the catalog has no score; a search costs tens of milliseconds on a CPU against one for the other sequence models; one trial stopped on its time budget, so the row is a lower bound for a longer run. Ordering the new items when asked and offering one unasked are two things; both are in the new-items line of this card.
 
 ## itemknn
 
@@ -740,7 +766,7 @@ Every model is evaluated the same way: tuned on the validation period, refitted 
 
 > **Note.** Use it for: A latent-factor retriever that adds candidates the item-to-item models miss.
 
-> **Caution.** Watch out for: Lowest coverage of the personalised models; popularity-heavy with these settings.
+> **Caution.** Watch out for: Popularity-heavy with these settings: it recommends a small part of the catalog (coverage in the table).
 
 ## category_popular
 
@@ -814,6 +840,8 @@ Every model is evaluated the same way: tuned on the validation period, refitted 
 | 1 to 4 items | 0.0059 [0.0052, 0.0067] | 15,616 |
 | 5 to 19 items | 0.0038 [0.0034, 0.0043] | 30,752 |
 | 20 or more | 0.0020 [0.0013, 0.0027] | 3,632 |
+
+> **Note.** New items (cold-start study, 20,000 users, 3,298 items with no sale before the test period): recall@10 0.0528 when only the new items are ranked, place 4 of 25 models (`twotower` leads with 0.0776; a random order gives 0.0030). Of its own top 50 over the whole catalog, 8.1% are new items; they are 6.9% of the catalog.
 
 > **Note.** Use it for: Content-only similarity: works for items with no interactions at all.
 
@@ -892,6 +920,8 @@ Every model is evaluated the same way: tuned on the validation period, refitted 
 | 5 to 19 items | 0.0032 [0.0028, 0.0037] | 30,752 |
 | 20 or more | 0.0026 [0.0018, 0.0034] | 3,632 |
 
+> **Note.** New items (cold-start study, 20,000 users, 3,298 items with no sale before the test period): recall@10 0.0360 when only the new items are ranked, place 5 of 25 models (`twotower` leads with 0.0776; a random order gives 0.0030). Of its own top 50 over the whole catalog, 9.9% are new items; they are 6.9% of the catalog.
+
 > **Note.** Use it for: Visual similarity for 'similar items', and a cold-start signal.
 
 > **Caution.** Watch out for: Looks, not function: visually similar items can be unrelated products.
@@ -929,6 +959,8 @@ Every model is evaluated the same way: tuned on the validation period, refitted 
 | 1 to 4 items | 0.0009 [0.0007, 0.0012] | 15,616 |
 | 5 to 19 items | 0.0005 [0.0004, 0.0006] | 30,752 |
 | 20 or more | 0.0007 [0.0003, 0.0013] | 3,632 |
+
+> **Note.** New items (cold-start study, 20,000 users, 3,298 items with no sale before the test period): recall@10 0.0183 when only the new items are ranked, place 6 of 25 models (`twotower` leads with 0.0776; a random order gives 0.0030). Of its own top 50 over the whole catalog, 8.4% are new items; they are 6.9% of the catalog.
 
 > **Note.** Use it for: The new-and-noteworthy rail: it can rank items nobody has bought yet.
 

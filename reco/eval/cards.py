@@ -3,6 +3,11 @@
 Nothing here is typed in by hand except the "use it for / watch out for" notes: the numbers come from
 the result files under `artifacts/eval`, the settings from `configs/models`, and the description and
 paper from the saved model. A model without a test row has no card.
+
+The notes say what a model is and where it fails by construction. They state no ranking and no
+score: how a model stands against the models it is read against (`PEERS`) and on new items
+(`NEW_ITEM_MODELS`) is written from the saved rows each time the cards are built, so a new
+tuning run cannot leave a false sentence behind.
 """
 
 from __future__ import annotations
@@ -48,7 +53,8 @@ NOTES: dict[str, tuple[str, str]] = {
         "Needs co-occurrence, so it is blind to cold items and weak for very short histories.",
     ),
     "rp3beta": (
-        "The strongest single classical retriever here; the backbone of the hybrid pipeline.",
+        "An item-to-item retriever from random walks on the purchase graph; the backbone of the "
+        "hybrid pipeline.",
         "Blind to cold items; the popularity penalty trades head accuracy for coverage.",
     ),
     "ease": (
@@ -62,15 +68,17 @@ NOTES: dict[str, tuple[str, str]] = {
     ),
     "als": (
         "A latent-factor retriever that adds candidates the item-to-item models miss.",
-        "Lowest coverage of the personalised models; popularity-heavy with these settings.",
+        "Popularity-heavy with these settings: it recommends a small part of the catalog (coverage "
+        "in the table).",
     ),
     "bpr": (
         "A pairwise-ranking embedding retriever.",
-        "A mean-pooled history loses order; weaker than the item-to-item models on this data.",
+        "A mean-pooled history loses the order of the purchases.",
     ),
     "lightgcn": (
         "Graph-smoothed item embeddings that work for any history (no user-id embeddings).",
-        "Propagation is expensive to train and the gain over simpler embeddings is small here.",
+        "Propagation is expensive to train; whether it pays over plain embeddings is the comparison "
+        "in this card.",
     ),
     "multvae": (
         "A non-linear autoencoder retriever served as one ONNX forward pass.",
@@ -90,11 +98,13 @@ NOTES: dict[str, tuple[str, str]] = {
     ),
     "sasrec_sampled": (
         "SASRec with a sampled softmax, to show what sampling costs against the full softmax.",
-        "Uniform negatives make the loss easy; expect it below the full-softmax model.",
+        "Uniform negatives make the loss easy; what that costs against the full softmax is the "
+        "comparison in this card.",
     ),
     "sasrec_gbce": (
         "SASRec with the gBCE loss of gSASRec, the calibrated alternative to sampled softmax.",
-        "Converges slowly with many negatives; with a short training budget it trails full cross-entropy.",
+        "Converges slowly with many negatives; how it stands against full cross-entropy at this "
+        "budget is the comparison in this card.",
     ),
     "hstu": (
         "The comparison with SASRec at equal size: the same inputs, loss and budget, HSTU layers.",
@@ -111,9 +121,9 @@ NOTES: dict[str, tuple[str, str]] = {
         "nobody has bought can still be generated.",
         "Returns only the 100 items its beam search reached, so most of the catalog has no score; a "
         "search costs tens of milliseconds on a CPU against one for the other sequence models; one "
-        "trial stopped on its time budget, so the row is a lower bound for a longer run. It orders "
-        "new items well when searched among them (recall@10 0.071, second to the two-tower model) "
-        "and almost never offers one unasked: new items are 0.009% of its own top 50.",
+        "trial stopped on its time budget, so the row is a lower bound for a longer run. Ordering "
+        "the new items when asked and offering one unasked are two things; both are in the "
+        "new-items line of this card.",
     ),
     "text_emb": (
         "Content-only similarity: works for items with no interactions at all.",
@@ -131,11 +141,29 @@ NOTES: dict[str, tuple[str, str]] = {
     "ltr_lite": (
         "The ranking stage of the compact pipeline, for a host that cannot hold the neural retrievers: "
         "it re-scores the candidates of seven classical retrievers and reads no text vectors.",
-        "Fewer and weaker candidate lists than the full ranker sees, so it finds fewer of the test "
-        "interactions. Its validation row is scored on held-out users of the label period and is not "
-        "comparable with the other models' validation rows.",
+        "Its candidate lists come from the classical retrievers only; what that costs against the "
+        "full ranker is the comparison in this card. Its validation row is scored on held-out users "
+        "of the label period and is not comparable with the other models' validation rows.",
     ),
 }
+
+# The models a card is read against. The sentence is written from the saved test rows.
+PEERS: dict[str, tuple[str, ...]] = {
+    "trending": ("popular",),
+    "rp3beta": ("itemknn", "ease", "copurchase", "als"),
+    "bpr": ("itemknn", "rp3beta", "copurchase"),
+    "lightgcn": ("bpr", "als"),
+    "multvae": ("ease",),
+    "gru4rec": ("sasrec",),
+    "sasrec_sampled": ("sasrec",),
+    "sasrec_gbce": ("sasrec",),
+    "hstu": ("sasrec",),
+    "semantic_ids": ("sasrec",),
+    "ltr_lite": ("ltr",),
+}
+
+# The models whose notes speak of new items; their card quotes the cold-start study.
+NEW_ITEM_MODELS = ("category_affinity", "twotower", "semantic_ids", "text_emb", "image_emb")
 
 SERVING = {
     "baseline": "A stored score per item; no per-request computation.",
@@ -180,6 +208,69 @@ def _fmt_params(params: dict[str, Any]) -> str:
         return str(v)
 
     return ", ".join(f"{k}={one(v)}" for k, v in params.items() if not isinstance(v, dict)) or "none"
+
+
+def against_peers(name: str, test: dict[str, Any]) -> str:
+    """How the model's test NDCG@10 stands against the models its card is read against.
+
+    Only rows of the same number of test users are compared (the evaluator draws the users with
+    a fixed seed, so equal counts are the same users). "Overlap" is said of the two 95%
+    intervals and of nothing else: it is not a paired test.
+    """
+    mine = test.get("metrics", {}).get("ndcg@10")
+    if not mine:
+        return ""
+    parts = []
+    for peer in PEERS.get(name, ()):
+        other = _load(runner.EVAL_DIR / "test" / f"{peer}.json")
+        if other is None or other.get("n_users") != test.get("n_users"):
+            continue
+        theirs = other.get("metrics", {}).get("ndcg@10")
+        if not theirs:
+            continue
+        if mine["ci_low"] > theirs["ci_high"]:
+            verdict = "ahead, the intervals do not overlap"
+        elif mine["ci_high"] < theirs["ci_low"]:
+            verdict = "behind, the intervals do not overlap"
+        else:
+            verdict = "the intervals overlap"
+        parts.append(f"{theirs['value']:.4f} for `{peer}` ({verdict})")
+    if not parts:
+        return ""
+    return f"Measured: test NDCG@10 {mine['value']:.4f} against {'; '.join(parts)}."
+
+
+def on_new_items(name: str) -> str:
+    """The model's row of the cold-start study (`reco eval cold-start`), when it has one."""
+    if name not in NEW_ITEM_MODELS:
+        return ""
+    study = _load(runner.EVAL_DIR / "coldstart.json")
+    rows = {
+        n: m["new_items"]
+        for n, m in ((study or {}).get("models") or {}).items()
+        if (m.get("new_items") or {}).get("recall@10") is not None
+    }
+    row = rows.get(name)
+    if row is None:
+        return ""
+    order = sorted(rows, key=lambda n: -rows[n]["recall@10"])
+    rank = order.index(name) + 1
+    place = f"the highest of {len(order)} models" if rank == 1 else f"place {rank} of {len(order)} models"
+    aside = f"a random order gives {row['random_recall@10']:.4f}"
+    if rank > 1:
+        aside = f"`{order[0]}` leads with {rows[order[0]]['recall@10']:.4f}; {aside}"
+    text = (
+        f"New items (cold-start study, {row['n_users']:,} users, {row['n_new_items']:,} items with no "
+        f"sale before the test period): recall@10 {row['recall@10']:.4f} when only the new items are "
+        f"ranked, {place} ({aside})."
+    )
+    share = next(((k.split("@")[1], v) for k, v in row.items() if k.startswith("share_of_top@")), None)
+    if share is not None and row.get("share_of_catalog") is not None:
+        text += (
+            f" Of its own top {share[0]} over the whole catalog, {share[1] * 100:.2g}% are new items; "
+            f"they are {row['share_of_catalog'] * 100:.2g}% of the catalog."
+        )
+    return text
 
 
 def _reference_check(name: str) -> list[dict[str, Any]]:
@@ -315,6 +406,11 @@ def card(name: str) -> dict[str, Any] | None:
             }
         )
     blocks.extend(_reference_check(name))
+    blocks.extend(
+        {"type": "note", "tone": "info", "text": line}
+        for line in (against_peers(name, test), on_new_items(name))
+        if line
+    )
     if use:
         blocks.append({"type": "note", "tone": "info", "text": f"Use it for: {use}"})
     if caveat:

@@ -2665,3 +2665,23 @@ by this VM (read 14:34). The work left in the VM is about ten hours by my estima
 0.0104 (0.0098 to 0.0109), 0.0170, 0.131. The two intervals cover each other, so the search
 did not move this model either; the lower coverage is the one visible change. The adoption check
 accepts the files (`artifacts/tuning-stage`). Mult-VAE runs on the laptop since 14:39.
+
+**2027-01-02, 14:48: the model cards no longer carry a typed-in ranking.** Looking for sentences
+that the tuning could make false, I found three that were false already. The BPR card said
+"weaker than the item-to-item models on this data" (its test NDCG@10 is 0.0078; `itemknn` has
+0.0065, `copurchase` 0.0076, `rp3beta` 0.0081). The ALS card said "lowest coverage of the
+personalised models" (0.067; `lightgcn` has 0.021 and `semantic_ids` 0.038). The LightGCN card
+spoke of a small gain over simpler embeddings (0.0072 against BPR's 0.0078, intervals
+overlapping: no gain measured). Two more were forecasts ("expect it below the full-softmax
+model", "it trails full cross-entropy"), and the semantic-IDs card quoted two numbers of the
+cold-start study by hand. Now the fixed notes (`NOTES` in `reco/eval/cards.py`) say what a model
+is and where it fails by construction, and two lines are written from the saved files each time
+the cards are built: `against_peers` (test NDCG@10 against the models the card is read against,
+`PEERS`, with "ahead", "behind" or "the intervals overlap" read from the two 95% intervals; a
+peer scored on another number of users is left out) and `on_new_items` (the model's row of
+`artifacts/eval/coldstart.json` with its place among the models, for the five models whose notes
+speak of new items). A test refuses a decimal number or a ranking word in the fixed notes
+(`tests/unit/test_model_card_comparisons.py`, 6 tests). `docs/model-cards.md` and the Lab page
+are regenerated from the checkout's current rows; they will be written again after the adoption
+by the rebuild script, and these lines then follow the tuned rows without an edit.
+
