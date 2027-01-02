@@ -2,7 +2,7 @@
 
 Written for a new session (any model) that has none of the previous conversation. Read this file
 top to bottom, then `CLAUDE.md` (rules, commands, machine limits), then the "Resume here" section
-of `PROGRESS.md`. `PLAN.md` section 16 is the checklist. Last update: 2027-01-02, 17:47 local. The owner stopped the session on 2026-12-26 at 10:00 ("stop
+of `PROGRESS.md`. `PLAN.md` section 16 is the checklist. Last update: 2027-01-02, 18:15 local. The owner stopped the session on 2026-12-26 at 10:00 ("stop
 now store everything") and started it again on 2027-01-01 ("continue ... keep the auto resume
 script and everything from the past session and run").
 
@@ -406,7 +406,14 @@ that created it. A new session creates it again (tool `CronCreate`, loaded throu
     comes back). Unpack with `uv run --no-sync python -I scripts/local/unzip_checked.py
     "C:/Users/Shubhro Dev/Downloads/m5.zip" artifacts/colab/<date>-<time>` (a new folder; the
     script checks the archive and the paths). The ten classical rows of the clean clone are in
-    `m4.zip` and compared (note of 17:47 in `PROGRESS.md`); `ltr_lite` was still fitting then.
+    `m4.zip` and compared (note of 17:47 in `PROGRESS.md`);
+    **`ltr_lite` from the clean clone is DONE in the VM (RESTLITE_DONE 12:44:40 UTC; read at 18:15
+    local from the VM's file, not yet on the laptop):** test NDCG@10 0.013549, recall@10
+    0.021798, coverage@10 0.222458 on 50,000 users; the laptop's row is 0.013425, 0.021588,
+    0.211458 with the interval 0.0128 to 0.0141, so it is inside. Its six ranker trials chose
+    104 rounds. The files come with `m5.zip` (its `artifacts/eval` holds them); then run
+    `scripts/compare_rows.py artifacts/eval/test <unpacked>/artifacts/eval/test --models
+    ltr_lite` and add the row to the build log. The job below has therefore ended.
     **ALSO RUNNING IN THE VM SINCE 11:40:01 UTC (17:10 local), CPU only: a part of the
     clean-clone "rest" stage** (plan sub-item "The rest in the same way"). This VM's clone is at
     commit `db00247` and held only the models it tuned (no classical ones), and its CPU was
