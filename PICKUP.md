@@ -2,7 +2,7 @@
 
 Written for a new session (any model) that has none of the previous conversation. Read this file
 top to bottom, then `CLAUDE.md` (rules, commands, machine limits), then the "Resume here" section
-of `PROGRESS.md`. `PLAN.md` section 16 is the checklist. Last update: 2027-01-02, 03:51 local. The owner stopped the session on 2026-12-26 at 10:00 ("stop
+of `PROGRESS.md`. `PLAN.md` section 16 is the checklist. Last update: 2027-01-02, 08:21 local. The owner stopped the session on 2026-12-26 at 10:00 ("stop
 now store everything") and started it again on 2027-01-01 ("continue ... keep the auto resume
 script and everything from the past session and run").
 
@@ -243,15 +243,20 @@ that created it. A new session creates it again (tool `CronCreate`, loaded throu
     0.0127 [0.0121, 0.0133], so ten trials bought 0.0005 inside overlapping intervals. Its files
     are on the laptop in `artifacts/colab/20270102-0350/` (not yet put into `artifacts/` or
     `configs/`: all nine come in together, see below). **HSTU started at 03:46** (929,074 training
-    sequences; five trials were done at 05:59 local, best 0.0135; about 08:45 for the model).
+    sequences) **and is done (08:14 local, 02:44:10 UTC; 4 h 28 min):** best trial 5 (d 96, 4
+    layers, dropout 0.11, learning rate 0.0018, 4 epochs), validation NDCG@10 0.0137 while tuning,
+    **test NDCG@10 0.0128 [0.0122, 0.0135]**, recall@10 0.0207, coverage@10 0.200; the laptop's
+    one-trial model has 0.0124 [0.0118, 0.0131]. Its files came with `/content/m2.zip` (35,169,055
+    bytes, 08:20) and are in `artifacts/colab/20270102-0820/` (also 21 full-catalog RL cells and
+    the logs), not yet adopted. **GRU4Rec started at 08:14** (02:44:16 UTC).
     **Plan for the rest of this VM (it ends at 17:43 at the latest):** GRU4Rec follows HSTU and
     should end at about 13:30. The fourth model (`sasrec_gbce`) cannot finish before the VM ends,
     so when GRU4Rec is done and downloaded, stop the loop (find it with `pgrep -af 'train run'`
     and the shell around it with `ps -ef --forest | grep -B2 'train run'`; kill the shell first,
     then the `sasrec_gbce` run) and write `ALLDONE` into `/content/tune.log` by hand
     (`echo ALLDONE >> /content/tune.log`): the watchdog then wakes every RL worker and gives them
-    all eight cores, which is the only way the 33 full-catalog cells (17 done at 06:14, about 1.3
-    an hour next to the tuning) are finished in this VM. The six models left are tuned in the
+    all eight cores, which is the only way the 33 full-catalog cells (17 done at 06:14, 21 at
+    08:19, about 1.3 to 2 an hour next to the tuning) are finished in this VM. The six models left are tuned in the
     second VM. The loop: one model after another, ten trials each, in this order: sasrec, hstu,
     gru4rec, sasrec_gbce, sasrec_sampled, twotower, bpr, multvae, lightgcn
     (`reco train run --models <m> --trials 10 --max-minutes 90`; a failed model prints
