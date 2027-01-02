@@ -25,10 +25,13 @@
 #   studies      `reco eval ablation` (an hour) and `reco eval cold-start` (more; memory-heavy,
 #                run nothing else next to it; a second call of this stage continues it).
 #   measure      latency and memory of `for_you` and of the local profile. Quiet machine only.
-#   pages        leaderboard, model cards (and docs/model-cards.md), gate report.
+#   pages        this project's side of the official-GRU4Rec check from its new test row (the
+#                official side is kept: it does not depend on this project's model), leaderboard,
+#                model cards (and docs/model-cards.md), gate report.
 #   pack         the files of the live profile, and its check.
 # Only when named:
-#   gru4rec-check  trains the official GRU4Rec again and compares (GPU, 3.6 hours last time).
+#   gru4rec-check  trains the official GRU4Rec again and compares (GPU, 3.6 hours last time). Not
+#                  needed for the cards: `pages` brings the saved check up to date.
 #
 # Not rebuilt because it does not read the nine: ltr_lite, the multi-task ranker, text and image
 # vectors, semantic IDs, the similar-rail studies, the simulator, bandits, OPE, RL, experiments.
@@ -140,6 +143,8 @@ PY
       reco ops measure-profile --profile local
       ;;
     pages)
+      step "pages: the GRU4Rec check, this project's side"
+      reco train check-gru4rec --ours-only
       step "pages: leaderboard and cards"
       reco eval leaderboard
       reco eval export-markdown model_cards --out docs/model-cards.md

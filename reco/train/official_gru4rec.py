@@ -236,10 +236,9 @@ def read_partial(
 
 
 def _row(result: EvalResult) -> dict[str, Any]:
-    keep = ("ndcg@10", "recall@10", "mrr@10", "coverage@10", "ndcg@20", "recall@20")
     return {
         "n_users": result.n_users,
-        "metrics": {k: result.metrics[k] for k in keep if k in result.metrics},
+        "metrics": {k: result.metrics[k] for k in _ROW_KEYS if k in result.metrics},
     }
 
 
@@ -251,6 +250,64 @@ def verdict(ours: dict[str, float], official: dict[str, float]) -> str:
     if official["ci_low"] > ours["ci_high"]:
         return f"the official GRU4Rec is ahead (this project's reaches {ratio:.2f} of its score; the intervals do not overlap)"
     return f"the two are not separated (ratio {ratio:.2f}; the intervals overlap)"
+
+
+_ROW_KEYS = ("ndcg@10", "recall@10", "mrr@10", "coverage@10", "ndcg@20", "recall@20")
+
+
+def refresh_ours(
+    ds: Dataset,
+    out_path: Path = OUT_PATH,
+    test_row: Path | None = None,
+    ours_dir: Path | None = None,
+) -> dict[str, Any]:
+    """Put this project's side of a saved check up to date after its GRU4Rec was trained again,
+    without training the official model again (hours) and without reading the test period again.
+
+    The official side does not depend on this project's model. This project's side of the check is
+    the evaluator's test score of the served model on the leaderboard's users, and that is what the
+    model's saved test row holds (the two were equal to the last digit when the check ran). So the
+    row is copied in, if it is the served model's (same settings) and of the same number of users,
+    and the verdict is read again.
+    """
+    test_row = test_row or config.ARTIFACTS / "eval" / "test" / "gru4rec.json"
+    ours_dir = ours_dir or config.ARTIFACTS / "models" / "gru4rec"
+    saved = json.loads(out_path.read_text(encoding="utf-8"))
+    row = json.loads(test_row.read_text(encoding="utf-8"))
+    params = json.loads((ours_dir / "model.json").read_text(encoding="utf-8"))["params"]
+    if saved.get("dataset_version") != ds.version:
+        raise ValueError(f"the saved check is of dataset {saved.get('dataset_version')}, not {ds.version}")
+    if row.get("split") != "test" or row.get("params") != params:
+        raise ValueError(f"{test_row} is not the test row of the model in {ours_dir}")
+    if row.get("n_users") != saved["official_test"]["n_users"]:
+        raise ValueError(
+            f"the test row has {row.get('n_users')} users, the official model was scored on "
+            f"{saved['official_test']['n_users']}"
+        )
+    saved["ours_test"] = {
+        "n_users": row["n_users"],
+        "metrics": {k: row["metrics"][k] for k in _ROW_KEYS if k in row["metrics"]},
+    }
+    saved["ours_params"] = params
+    saved["verdict"] = verdict(
+        saved["ours_test"]["metrics"]["ndcg@10"], saved["official_test"]["metrics"]["ndcg@10"]
+    )
+    now = datetime.now(UTC)
+    saved["ours_refreshed_at"] = now.isoformat(timespec="seconds")
+    saved["ours_note"] = (
+        f"This project's row is the test score of its model as served since {now.date().isoformat()}, "
+        f"put in from the model's saved test row; the official row was measured on "
+        f"{str(saved.get('generated_at', ''))[:10]} and is unchanged. The two did not have the same "
+        "tuning budget (caveat above), so a lead of either is not a statement about the implementations."
+    )
+    out_path.write_text(json.dumps(saved, indent=2, default=float), encoding="utf-8")
+    o, f = saved["ours_test"]["metrics"]["ndcg@10"], saved["official_test"]["metrics"]["ndcg@10"]
+    _log(
+        f"test ndcg@10: this project {o['value']:.4f} [{o['ci_low']:.4f}, {o['ci_high']:.4f}] (from its "
+        f"test row), official {f['value']:.4f} [{f['ci_low']:.4f}, {f['ci_high']:.4f}] (as saved) -> "
+        f"{saved['verdict']}"
+    )
+    return saved
 
 
 def run_check(

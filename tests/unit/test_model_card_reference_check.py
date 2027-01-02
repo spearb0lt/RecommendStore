@@ -62,3 +62,8 @@ def test_reference_check_appears_only_on_the_gru4rec_card(tmp_path, monkeypatch)
     assert "this project's GRU4Rec is ahead" in block["caption"]
     assert "a_best (validation NDCG@10 0.0090), b_best" in block["caption"]
     assert "not part of this repository" in block["caption"]
+
+    noted = {**_check(), "ours_note": "This project's row is newer than the official one."}
+    (tmp_path / "eval" / "checks" / "gru4rec_official.json").write_text(json.dumps(noted))
+    block = next(b for b in cards.card("gru4rec")["blocks"] if b.get("title") == wanted)
+    assert "This project's row is newer than the official one. Official code:" in block["caption"]

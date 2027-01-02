@@ -2619,3 +2619,17 @@ one (0.0092 against 0.0091)".
   (git does not hold it) and removes the stored cold-start file first, because that study's
   `--resume` would keep rows of the old models. Its guard stage was tried (it refuses before the
   adoption); the other stages have not run and will first run after the adoption.
+
+**2027-01-02, 13:58: the GRU4Rec check follows the model without training the official one
+again.** The official side of `reco train check-gru4rec` does not depend on this project's model,
+and this project's side is the evaluator's test score of the served model on the leaderboard's
+users, which the model's saved test row already holds (in the saved check the two are equal to
+the last digit). `reco train check-gru4rec --ours-only` copies that row in when it belongs (same
+dataset, the served model's settings, the same number of users), reads the verdict again and
+adds a sentence that the two sides did not have the same tuning budget; the model card shows it.
+Tried on a copy of the real check: with the model now in the checkout the result is identical to
+the saved one; with the tuned model from the zip the verdict becomes "this project's GRU4Rec is
+ahead (1.16 of the official score; the intervals do not overlap)", 0.0119 (0.0113 to 0.0126)
+against 0.0102 (0.0097 to 0.0109). That is ten trials against two untuned parameter files, and
+the card will say so. The real check file is untouched until the adoption; the rebuild script's
+`pages` stage runs the refresh. Tests: 5 for the refresh, one more assertion for the card.

@@ -217,10 +217,16 @@ def _reference_check(name: str) -> list[dict[str, Any]]:
                 {"key": "users", "label": "Users", "format": "integer", "align": "right"},
             ],
             "rows": rows,
-            "caption": (
-                f"Same interactions, same users, same evaluator. Result: {check.get('verdict', 'n/a')}. "
-                f"Official settings tried: {tried}. {check.get('caveat', '')} "
-                f"Official code: {check.get('official_repo', '')} (not part of this repository)."
+            "caption": " ".join(
+                part
+                for part in (
+                    f"Same interactions, same users, same evaluator. Result: {check.get('verdict', 'n/a')}.",
+                    f"Official settings tried: {tried}.",
+                    check.get("caveat", ""),
+                    check.get("ours_note", ""),
+                    f"Official code: {check.get('official_repo', '')} (not part of this repository).",
+                )
+                if part
             ),
         }
     ]

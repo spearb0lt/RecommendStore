@@ -111,12 +111,17 @@ def upgrade_semantic(label: str = "semantic_ids") -> None:
 
 @app.command("check-gru4rec")
 def check_gru4rec(
-    repo: str = typer.Option(..., help="Directory holding a clone of the official GRU4Rec PyTorch code."),
+    repo: str = typer.Option("", help="Directory holding a clone of the official GRU4Rec PyTorch code."),
     paramfiles: str = typer.Option(
         "", help="Comma-separated names from the clone's paramfiles/. Default: two."
     ),
     max_users: int = typer.Option(50_000, help="Users per split, as on the leaderboard. 0 = all."),
     device: str = typer.Option("", help="cuda or cpu. Default: cuda when available."),
+    ours_only: bool = typer.Option(
+        False,
+        help="After this project's GRU4Rec was trained again: keep the official side of the saved "
+        "check and take this project's side from its saved test row. Trains nothing.",
+    ),
 ) -> None:
     """Train the official GRU4Rec on the same data and compare it with this project's on the test period."""
     from pathlib import Path
@@ -124,6 +129,11 @@ def check_gru4rec(
     from reco.data.store import Dataset
     from reco.train import official_gru4rec as check
 
+    if ours_only:
+        typer.echo(check.refresh_ours(Dataset.load())["verdict"])
+        return
+    if not repo:
+        raise typer.BadParameter("--repo is needed unless --ours-only is given")
     names = [p.strip() for p in paramfiles.split(",") if p.strip()] or list(check.DEFAULT_PARAMFILES)
     summary = check.run_check(
         Path(repo), Dataset.load(), paramfiles=names, eval_users=max_users or None, device=device or None
