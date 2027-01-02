@@ -2620,7 +2620,7 @@ one (0.0092 against 0.0091)".
   `--resume` would keep rows of the old models. Its guard stage was tried (it refuses before the
   adoption); the other stages have not run and will first run after the adoption.
 
-**2027-01-02, 13:58: the GRU4Rec check follows the model without training the official one
+**2027-01-02, 13:56: the GRU4Rec check follows the model without training the official one
 again.** The official side of `reco train check-gru4rec` does not depend on this project's model,
 and this project's side is the evaluator's test score of the served model on the leaderboard's
 users, which the model's saved test row already holds (in the saved check the two are equal to
