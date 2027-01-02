@@ -27,7 +27,8 @@
 #   measure      latency and memory of `for_you` and of the local profile. Quiet machine only.
 #   pages        this project's side of the official-GRU4Rec check from its new test row (the
 #                official side is kept: it does not depend on this project's model), leaderboard,
-#                model cards (and docs/model-cards.md), gate report.
+#                model cards (and docs/model-cards.md), the tuning page (and docs/tuning.md),
+#                gate report.
 #   pack         the files of the live profile, and its check.
 #   docs         rewrites the model tables of README.md and docs/report.md from the saved test
 #                rows (`scripts/results_tables.py`), then lists the other lines of the
@@ -80,6 +81,8 @@ DERIVED=(
   artifacts/lab
   docs/model-cards.md
   docs/data-card.md
+  docs/tuning.md
+  artifacts/eval/tuning_report.json
 )
 
 for stage in "${STAGES[@]}"; do
@@ -154,6 +157,9 @@ PY
       step "pages: leaderboard and cards"
       reco eval leaderboard
       reco eval export-markdown model_cards --out docs/model-cards.md
+      step "pages: the tuning page (trials per model; test rows before and after, from the backup)"
+      reco eval tuning-report --before "${BACKUP}"
+      reco eval export-markdown tuning --out docs/tuning.md
       step "pages: gate report"
       reco ops gate-report
       ;;

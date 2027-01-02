@@ -35,6 +35,7 @@ DOC_KINDS = {
     "cold_start",
     "rails",  # `reco eval similar`: the rails of similar products, and the promotion check's fill counts
     "complements",
+    "tuning",  # `reco eval tuning-report`: trials per model, default against best, test before and after
     "health",
     # operations (docs/mlops.md): `gate`, `drift` and `loadtest` are written by `reco ops ...`;
     # `monitors` is computed from the event log when it is asked for

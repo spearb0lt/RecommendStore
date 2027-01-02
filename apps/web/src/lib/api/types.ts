@@ -685,6 +685,7 @@ export const LAB_DOC_KINDS = [
   "cold_start",
   "rails",
   "complements",
+  "tuning",
   "health",
   "monitors",
   "gate",

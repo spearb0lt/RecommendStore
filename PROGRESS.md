@@ -2783,3 +2783,34 @@ mistake in the hand-written table: `hstu` (0.012436) was printed below `sasrec_s
 `scripts/rebuild_after_tuning.sh` runs it before it lists the prose lines with replaced numbers,
 so after the tuning only sentences are rewritten by hand. Seven tests
 (`tests/unit/test_results_tables.py`); which models a table shows is still decided by hand.
+
+**2027-01-02, 18:25: a Tuning page in the Lab.** The plan item says "same-budget tuning for every
+model; results on the leaderboard", and until now nothing showed the searches themselves.
+`reco/eval/tuning.py` reads the search record every trained model already writes
+(`artifacts/eval/tuning/<model>.json`) and the saved test rows, fits and scores nothing, and
+writes `artifacts/lab/tuning.json` (`reco eval tuning-report`; Lab route `/lab/docs/tuning`,
+`docs/tuning.md` by `reco eval export-markdown tuning`). Per model: trials run against trials
+allowed, validation NDCG@10 of the default settings, the lowest and the best trial, the gain of
+the best over the default, which trial was chosen, and the search time. A note names every model
+that did not get the usual budget, the ones with nothing to search and the ones without a trial
+record. The learned rankers have a table of their own (their trial scores are within candidate
+lists, another scale). When the rows from before a tuning round were kept
+(`artifacts/backup/before-tuning`, written by `scripts/adopt_tuned.py --apply`), a second section
+puts the test row before next to the row now and says whether the intervals overlap; those rows
+are copied into `artifacts/eval/tuning_report.json`, so the page survives the backup. The `pages`
+stage of `scripts/rebuild_after_tuning.sh` builds both files.
+
+State of the budgets as the page reads them today, before the adoption: 7 of 20 searched models
+had ten trials (the classical ones); `als` had 8 of 8; the neural models 1 or 4; `popular` and
+`random` have nothing to search; `text_emb` and `image_emb` are a grid of four decay values
+without a trial record. Tried on a scratch copy with the three tuned models that are on the
+laptop: all three in the second section with "intervals overlap" (`sasrec_gbce` 0.0121 to
+0.0118, `twotower` 0.0104 to 0.0102, `bpr` 0.0078 to 0.0078). Six tests
+(`tests/unit/test_tuning_report.py`); web type check, lint and tests pass; the Lab API tests pass.
+
+*Two budgets the page made visible, and what is done about them.* `als` was searched with eight
+trials in December, not ten: the same seeded search with ten trials was started in the Colab VM
+(CPU, log `/content/als10.log`); if trial 8 or 9 wins, `als` changes and with it the two rankers
+and the pack. `semantic_ids` had one 60-minute trial: ten trials are about eleven hours on the
+laptop GPU and are queued there after Mult-VAE and the SASRec/HSTU refit (decided 18:25; the
+laptop GPU would otherwise idle until LightGCN comes back from the VM).

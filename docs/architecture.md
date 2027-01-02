@@ -119,7 +119,7 @@ orders, wishlist, compare, account. Lab routes: overview, policies, personas, si
 comparison, leaderboard, simulator playground, LLM mode, shopping assistant, and one generic page,
 `/lab/docs/[kind]`, that renders every analytical document (off-policy evaluation, bandits,
 experiments, simulator, model cards, data card, ablation, cold start, similar rails, complements,
-health and the operations pages) from the
+tuning, health and the operations pages) from the
 JSON format described in `docs/lab-documents.md`. Data fetching is TanStack Query (`lib/api/`).
 
 ## 4. Rules the code holds to

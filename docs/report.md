@@ -985,6 +985,7 @@ floor. The build log lists all of them under "Needs the user".
 | How the parts fit, the rules the code holds to, the main decisions | [architecture.md](architecture.md) |
 | The dataset | [data-card.md](data-card.md) |
 | Every model | [model-cards.md](model-cards.md) |
+| The search per model: trials, default against best | [tuning.md](tuning.md) |
 | Experiments and position bias | [experiments.md](experiments.md) |
 | Off-policy evaluation at catalog scale | [ope-catalog-scale.md](ope-catalog-scale.md) |
 | Reinforcement learning | [rl.md](rl.md) |

@@ -104,7 +104,8 @@ through the same `score()`.
   so the order of close neighbours in this table is not settled.
 
 All 24 models with their settings, validation and test scores and known limits:
-[docs/model-cards.md](docs/model-cards.md). The dataset: [docs/data-card.md](docs/data-card.md).
+[docs/model-cards.md](docs/model-cards.md). What each search on the validation period tried:
+[docs/tuning.md](docs/tuning.md). The dataset: [docs/data-card.md](docs/data-card.md).
 Everything else that was measured (cold start, off-policy evaluation, experiments, reinforcement
 learning, operations) is summarised in the technical report: [docs/report.md](docs/report.md).
 What was built stage by stage: [PROGRESS.md](PROGRESS.md).

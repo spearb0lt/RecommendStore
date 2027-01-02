@@ -101,6 +101,21 @@ def cards() -> None:
     typer.echo(str(model_cards.write(_dataset_version())))
 
 
+@app.command("tuning-report")
+def tuning_report(before: str = "") -> None:
+    """Write the Lab's Tuning page from the saved search records (nothing is fitted or scored).
+
+    --before names a folder that holds the rows from before a tuning round, laid out like the
+    checkout (`artifacts/eval/test`, `artifacts/eval/tuning`); the default is the backup that
+    `scripts/adopt_tuned.py` keeps, `artifacts/backup/before-tuning`.
+    """
+    from pathlib import Path
+
+    from reco.eval import tuning
+
+    typer.echo(str(tuning.write(Path(before) if before else None)))
+
+
 @app.command("export-markdown")
 def export_markdown(kind: str, out: str = "", sections: str = "") -> None:
     """Write a Lab document (artifacts/lab/<kind>.json) as Markdown, to a file or to the terminal."""
