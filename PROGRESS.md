@@ -6,8 +6,22 @@ what was measured, where the build deviated from the plan, and what is still ope
 ## Resume here
 
 Kept current so that a new session can continue without re-reading everything. Last update:
-2027-01-02, 21:05 local. **`PICKUP.md` in the project root is the detailed handover** (work in
+2027-01-02, 21:17 local. **`PICKUP.md` in the project root is the detailed handover** (work in
 flight, uncommitted files, exact commands); this section is the summary.
+
+**State at 21:17 on 2027-01-02. This paragraph comes first: where the paragraphs below disagree
+with it, it and `PICKUP.md` hold (they are the history of how the state came about).**
+Running: the ten-trial search of `lightgcn` on the laptop's GPU (since 21:04; log
+`artifacts/logs/tune-laptop.log`, about eleven hours) and, in the third Colab GPU VM (since 20:58),
+the five missing full-catalog RL cells followed by the rl stage, the text and image vectors, the
+clean-clone fit of Mult-VAE and the ten-trial search of `semantic_ids`. Not running: every API
+and web server, Docker Desktop (stopped since 09:47). Eight of the nine models of the same-budget
+tuning are ready for adoption (`sasrec`, `hstu`, `gru4rec`, `sasrec_gbce`, `sasrec_sampled`,
+`twotower`, `bpr`, `multvae`); nothing of it is in the repository's `configs/models/` yet, the
+nine come in together. Open roadmap lines that are not the owner's: 974 (tuning), 1005 and 1007
+(full-catalog RL, 31 of 36 cells on the laptop), 1094 (the rest of the clean-clone run, after the
+adoption; `reco train refit` makes it two fits a model). `PICKUP.md` section 6 has the steps in
+order.
 
 Both Stage 11 training runs finished on 2026-12-26: the semantic-ID retriever at 08:08
 (`artifacts/logs/semantic-ids.log`, exit 0) and HSTU at 08:25 (`artifacts/logs/hstu.log`, exit 0).
