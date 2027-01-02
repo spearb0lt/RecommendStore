@@ -944,9 +944,12 @@ The first three were found by running the whole loop end to end, not by a test.
   were run from a fresh clone in a Colab VM on 2027-01-01: the dataset is the same (version,
   counts), eight of nine classical rows agree to the printed digits (the ninth exposed the tie
   fault of section 3, since fixed), and six of seven neural models land inside the laptop's
-  interval (`sasrec_sampled` is a tenth lower; coverage of the neural rows is one draw). Not run
-  there: Mult-VAE, LightGCN, the learned rankers, the embedding models, the semantic-ID
-  retriever, and everything after the models.
+  interval (`sasrec_sampled` is a tenth lower; coverage of the neural rows is one draw). One of
+  the six is not the same model: the script made the text vectors after the two-tower model, so
+  the two-tower model there trained without its text features (one log line said so; found on
+  2027-01-02 and fixed in the script). It scored 0.0104 like the laptop's, with wider coverage
+  (0.211 against 0.131). Not run there: Mult-VAE, LightGCN, the learned rankers, the embedding
+  models, the semantic-ID retriever, and everything after the models.
 
 **Known weaknesses of what exists**
 

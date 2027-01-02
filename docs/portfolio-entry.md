@@ -65,7 +65,7 @@ The serving path has no PyTorch: NumPy, ONNX Runtime, FAISS and LightGBM behind 
 
 ## Limits
 
-The store is not deployed, tuning budgets are not equal across models, the reinforcement-learning studies ran on a 3,000-product restriction of the catalog, and nothing has yet been reproduced on a second machine from a clean clone. The report lists the rest.
+The store is not deployed, tuning budgets are not equal across models, the reinforcement-learning studies ran on a 3,000-product restriction of the catalog, and only the data build and sixteen of the models have been run again on a second machine from a clean clone (the rankers and the embedding models have not). The report lists the rest.
 ```
 
 ## CV lines
