@@ -2,7 +2,7 @@
 
 Written for a new session (any model) that has none of the previous conversation. Read this file
 top to bottom, then `CLAUDE.md` (rules, commands, machine limits), then the "Resume here" section
-of `PROGRESS.md`. `PLAN.md` section 16 is the checklist. Last update: 2027-01-02, 19:32 local. The owner stopped the session on 2026-12-26 at 10:00 ("stop
+of `PROGRESS.md`. `PLAN.md` section 16 is the checklist. Last update: 2027-01-02, 20:14 local. The owner stopped the session on 2026-12-26 at 10:00 ("stop
 now store everything") and started it again on 2027-01-01 ("continue ... keep the auto resume
 script and everything from the past session and run").
 
@@ -405,6 +405,12 @@ that created it. A new session creates it again (tool `CronCreate`, loaded throu
     artifacts/logs/tune-laptop.log 2>&1` (as a background task; the guard
     `scripts/local/disk_guard.ps1` must be running; about 57 minutes a trial and two hours of
     final fits, so about twelve hours: my estimate from the one-trial run).
+    **THE REFIT IS DONE AND ON THE LAPTOP (20:14):** `REFITDONE` in the VM at 14:41 UTC (`sasrec`
+    12 epochs, validation 0.0137 against 0.0135 in the tuning; `hstu` 4 epochs, 0.0135 against
+    0.0137); `m6.zip` (70,229,794 bytes) is unpacked in `artifacts/colab/20270102-2014/`, and
+    `adopt_tuned.py --models sasrec,hstu,gru4rec,sasrec_gbce,sasrec_sampled,twotower,bpr
+    artifacts/colab/2027* artifacts/tuning-stage` says ok for all seven. The fallback refit on
+    the laptop is not needed any more. The history of it:
     **The SASRec/HSTU training-period refit runs IN THE VM since 13:54:55 UTC** (the waiting
     shell pid 13851 started it when the tuning loop was gone; log `/content/refit.log`;
     process `reco train refit-train --models sasrec,hstu`). So the laptop does NOT do the

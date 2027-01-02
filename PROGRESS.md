@@ -2879,3 +2879,13 @@ With that the VM can make the content vectors: a queue there (log `/content/queu
 the text and image vectors after the refit, which gives the clean-clone rows of `text_emb` and
 `image_emb`, and runs the ten-trial search of `semantic_ids` (60 minutes a fit, as in its first
 run) once RL has ended and the GPU is free.
+
+**2027-01-02, 20:14: the training-period models of the tuned SASRec and HSTU are made; seven of
+nine pass the adoption check.** `reco train refit-train --models sasrec,hstu` ran in the VM from
+13:54 to 14:41 UTC, next to the two RL workers (SASRec 220 s an epoch there). SASRec: 12 epochs,
+validation NDCG@10 0.0137 (the tuning trial had 0.0135); HSTU: 4 epochs, 0.0135 (0.0137). The
+refit repeats the chosen trial's settings and epoch count and is not bit-identical to the trial,
+hence the fourth-decimal differences. `m6.zip` (70,229,794 bytes, 126 entries, unpacked to
+`artifacts/colab/20270102-2014/`). `scripts/adopt_tuned.py` (dry run) now says ok for `sasrec`,
+`hstu`, `gru4rec`, `sasrec_gbce`, `sasrec_sampled`, `twotower` and `bpr`. Left: `multvae` (its
+last trial runs on the laptop) and `lightgcn` (on the laptop after it).
