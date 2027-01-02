@@ -6,7 +6,7 @@ what was measured, where the build deviated from the plan, and what is still ope
 ## Resume here
 
 Kept current so that a new session can continue without re-reading everything. Last update:
-2027-01-02, 14:42 local. **`PICKUP.md` in the project root is the detailed handover** (work in
+2027-01-02, 14:53 local. **`PICKUP.md` in the project root is the detailed handover** (work in
 flight, uncommitted files, exact commands); this section is the summary.
 
 Both Stage 11 training runs finished on 2026-12-26: the semantic-ID retriever at 08:08
@@ -2684,4 +2684,22 @@ speak of new items). A test refuses a decimal number or a ranking word in the fi
 (`tests/unit/test_model_card_comparisons.py`, 6 tests). `docs/model-cards.md` and the Lab page
 are regenerated from the checkout's current rows; they will be written again after the adoption
 by the rebuild script, and these lines then follow the tuned rows without an edit.
+
+**2027-01-02, 14:53: a list of stale numbers for the hand-written documents.** The generated
+pages follow the result files; the README, the report and the single-model pages quote numbers
+typed by hand, and after the adoption of the tuned models those would stay behind without any
+error. `scripts/stale_numbers.py` compares the result files of the backup that the adoption and
+the rebuild write (`artifacts/backup/before-tuning`, also under `derived/`) with the ones in the
+checkout, as the documents print them (four and three decimals), and lists each line of a
+hand-written document that still shows a replaced value: "named" when the line names the model
+or the study row (exit code 1), "named?" when the model's file still has the same digits for
+another value, "near" when the name is within two lines in prose, "unnamed" for a four-decimal
+value that no result file has any more. Rows of a study are matched by their label, so a study
+whose rows changed places compares the right rows. Settings and timings are not compared, slice
+rows only on request. Tried on a scratch copy of the documents with the three models tuned so
+far put in (GRU4Rec, two-tower, BPR): 386 printed values changed, 20 named lines, all of them
+the rows of the three models in the README's and the report's tables; 2 unnamed lines, both in
+`docs/rl.md` and both coincidences (numbers of the RL study). It is a work list, not a proof: a
+number a document derives itself is not found. The rebuild script runs it as its last stage
+(`docs`). 5 tests (`tests/unit/test_stale_numbers.py`).
 

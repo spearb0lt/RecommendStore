@@ -29,14 +29,18 @@
 #                official side is kept: it does not depend on this project's model), leaderboard,
 #                model cards (and docs/model-cards.md), gate report.
 #   pack         the files of the live profile, and its check.
+#   docs         lists the lines of the hand-written documents that still show a number the
+#                stages above replaced (`scripts/stale_numbers.py`, against the backup). It edits
+#                nothing; rewrite the lines, then name this stage again until it lists none.
 # Only when named:
 #   gru4rec-check  trains the official GRU4Rec again and compares (GPU, 3.6 hours last time). Not
 #                  needed for the cards: `pages` brings the saved check up to date.
 #
 # Not rebuilt because it does not read the nine: ltr_lite, the multi-task ranker, text and image
 # vectors, semantic IDs, the similar-rail studies, the simulator, bandits, OPE, RL, experiments.
-# Afterwards by hand: the numbers in README.md and docs/ (PROGRESS.md lists the places), a restart
-# of any running API (models are cached in the process), the tests.
+# Afterwards by hand: the numbers in README.md and docs/ (the `docs` stage lists the lines; the
+# sentences around them are read by a person), a restart of any running API (models are cached in
+# the process), the tests.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -44,7 +48,7 @@ NINE="sasrec hstu gru4rec sasrec_gbce sasrec_sampled twotower bpr multvae lightg
 BACKUP="artifacts/backup/before-tuning"
 THREADS="${THREADS:-6}"
 STAGES=("$@")
-[ ${#STAGES[@]} -eq 0 ] && STAGES=(check backup ranker complements exports shuffle studies measure pages pack)
+[ ${#STAGES[@]} -eq 0 ] && STAGES=(check backup ranker complements exports shuffle studies measure pages pack docs)
 
 step() { echo "=== $(date '+%Y-%m-%d %H:%M:%S') | $*"; }
 reco() { uv run --no-sync python -m reco "$@"; }
@@ -155,6 +159,16 @@ PY
       step "pack: live profile"
       reco serve pack --profile live
       reco serve pack --profile live --check
+      ;;
+    docs)
+      step "docs: hand-written lines that still show a replaced number"
+      code=0
+      uv run --no-sync python scripts/stale_numbers.py --backup "${BACKUP}" || code=$?
+      if [ "${code}" -eq 1 ]; then
+        echo "rewrite the named lines above by hand, then: bash scripts/rebuild_after_tuning.sh docs"
+      elif [ "${code}" -ne 0 ]; then
+        exit "${code}"
+      fi
       ;;
     gru4rec-check)
       step "gru4rec-check: the official implementation against the tuned model (GPU, hours)"

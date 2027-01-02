@@ -2,7 +2,7 @@
 
 Written for a new session (any model) that has none of the previous conversation. Read this file
 top to bottom, then `CLAUDE.md` (rules, commands, machine limits), then the "Resume here" section
-of `PROGRESS.md`. `PLAN.md` section 16 is the checklist. Last update: 2027-01-02, 14:42 local. The owner stopped the session on 2026-12-26 at 10:00 ("stop
+of `PROGRESS.md`. `PLAN.md` section 16 is the checklist. Last update: 2027-01-02, 14:53 local. The owner stopped the session on 2026-12-26 at 10:00 ("stop
 now store everything") and started it again on 2027-01-01 ("continue ... keep the auto resume
 script and everything from the past session and run").
 
@@ -311,10 +311,14 @@ that created it. A new session creates it again (tool `CronCreate`, loaded throu
     similar-rail studies alone (they read none of the nine). Hours in all, memory-heavy in the
     cold-start stage: no tuning next to it. The official GRU4Rec check is a stage of its own
     (`gru4rec-check`, GPU, 3.6 hours): the model card quotes our side of it, so run it or say on
-    the card that the check was made with the one-trial model. Then by hand the numbers in
-    `README.md` (headline, "Results so far"), `docs/report.md` (sections 1 to 6, 12, 14, 17),
-    `docs/hstu.md` (4, 5), `docs/semantic-ids.md` (4), `docs/portfolio-entry.md`, `docs/mlops.md`
-    ("Measured"); a restart of any running API; full tests. (5) Tick "Same-budget
+    the card that the check was made with the one-trial model. Its last stage, `docs`, lists the
+    lines of the hand-written documents that still show a replaced number
+    (`scripts/stale_numbers.py`; tried on a copy with three tuned models: it found the rows of
+    the README's and the report's tables). Then by hand those lines and the sentences around
+    them, in `README.md` (headline, "Results so far"), `docs/report.md` (sections 1 to 6, 12, 14,
+    17), `docs/hstu.md` (4, 5), `docs/semantic-ids.md` (4), `docs/portfolio-entry.md`,
+    `docs/mlops.md` ("Measured"), and `bash scripts/rebuild_after_tuning.sh docs` again until it
+    lists no named line; a restart of any running API; full tests. (5) Tick "Same-budget
     tuning" and the clean-clone sub-item, with a dated note under Stage 4. Each finished model rewrites its
     `configs/models/<m>.yaml`, `artifacts/eval/{val,test}/<m>.json` and `artifacts/models/<m>` in
     the VM. Progress: `grep -a 'trial\|===\|FAILED\|test:' /content/tune.log | tail`. The clone
