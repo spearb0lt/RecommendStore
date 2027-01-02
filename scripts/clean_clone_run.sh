@@ -12,13 +12,14 @@
 #   data       `reco data all` (downloads about 1 GB, streams about 8 GB, stores neither) and
 #              `reco data validate`.
 #   classical  `reco eval run` with the tuned settings of configs/models/.
-#   neural     `reco train run` for NEURAL (one trial) and NEURAL_TUNED (four trials), as the
-#              repository's models were trained.
+#   neural     `reco train run` for NEURAL (one trial), the text vectors (the two-tower model reads
+#              them), then NEURAL_TUNED (four trials), as the repository's models were trained.
 #   summary    dataset version and the test scores of every model that was evaluated.
 #   rest       the models the five stages leave out, as the repository's were made: Mult-VAE and
-#              LightGCN (one trial), the text vectors, the two learned rankers (six trials; they
-#              read the retrievers of the stages before), the image vectors (asks for every product
-#              photo once, keeps none) and the semantic-ID retriever (one trial, 60 minutes).
+#              LightGCN (one trial), the text vectors if `neural` did not make them, the two
+#              learned rankers (six trials; they read the retrievers of the stages before), the
+#              image vectors (asks for every product photo once, keeps none) and the semantic-ID
+#              retriever (one trial, 60 minutes).
 #   rl         SIMULATED DATA: the reward-preset studies at the whole catalog and the preset models
 #              for serving (needs the GPU; hours).
 #
@@ -67,6 +68,12 @@ for stage in "${STAGES[@]}"; do
     neural)
       step "neural, one trial: ${NEURAL}"
       reco train run --models "${NEURAL}" --trials 1
+      # The two-tower model reads the text vectors and trains without them if the file is missing
+      # (it says "text features off"), which is what the run of 2027-01-01 did.
+      if [ ! -f artifacts/embeddings/text.npy ]; then
+        step "neural: text vectors (the two-tower model reads them)"
+        reco train embed-text
+      fi
       step "neural, four trials: ${NEURAL_TUNED}"
       reco train run --models "${NEURAL_TUNED}" --trials 4
       ;;
@@ -93,8 +100,10 @@ PY
     rest)
       step "rest: Mult-VAE and LightGCN, one trial"
       reco train run --models multvae,lightgcn --trials 1
-      step "rest: text vectors and their neighbour model"
-      reco train embed-text
+      if [ ! -f artifacts/embeddings/text.npy ]; then
+        step "rest: text vectors and their neighbour model"
+        reco train embed-text
+      fi
       step "rest: training-period copies of the classical retrievers"
       reco rank prepare
       step "rest: ranker over fourteen retrievers (ltr)"
