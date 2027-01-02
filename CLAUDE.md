@@ -202,6 +202,11 @@ Gotchas measured on this machine:
   follow popularity), serving code by the lower item number through `best_k`. Use one of the two.
 - Evaluation rule: tune on VAL (fit on TRAIN), refit on TRAIN+VAL, score TEST once, and save that
   same fitted model for serving (`reco/eval/runner.py`).
+- `reco train refit --models X` fits a tuned model again from `configs/models/X.yaml`, both copies,
+  without a search (two fits instead of the search's many): the way a clean clone checks a tuned
+  model. It reads the test period, so it refuses where a test row of the model exists; never
+  pass `--replace` in the checkout that holds the release's rows. `reco train refit-train` makes
+  only the training-period copy and never reads the test period.
 
 ## Open items owed by the user
 
