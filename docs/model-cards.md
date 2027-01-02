@@ -236,7 +236,7 @@ Every model is evaluated the same way: tuned on the validation period, refitted 
 
 > **Note.** Use it for: SASRec with a sampled softmax, to show what sampling costs against the full softmax.
 
-> **Caution.** Watch out for: Uniform negatives make the loss easy; what that costs against the full softmax is the comparison in this card.
+> **Caution.** Watch out for: Uniform negatives make the loss easy; what that costs against the full softmax is the comparison in this card. Its validation curve is noisy: with the same settings and seed, runs on two machines stopped at different epochs and ended on different scores, so one run of this model says less than one run of the others.
 
 ## sasrec_gbce
 
