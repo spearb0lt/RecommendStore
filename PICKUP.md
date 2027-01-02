@@ -432,8 +432,30 @@ that created it. A new session creates it again (tool `CronCreate`, loaded throu
     **All tuning is in the VM. The laptop's GPU can be used again since 13:15 on 2027-01-02**
     (the memory fault described next was the old Colab tab's; committed memory is 16.5 GB of a
     30.5 GB limit). Before a torch job: the commit check of `CLAUDE.md`, the stop file
-    `artifacts/logs/tune-laptop.stop` removed, the guard running. What follows is the record of
-    the morning:
+    `artifacts/logs/tune-laptop.stop` removed, the guard running.
+    **RUNNING ON THE LAPTOP SINCE 13:19 ON 2027-01-02: ten-trial tuning of `bpr`, `twotower`,
+    `multvae`, in that order** (background shell of this session; log
+    `artifacts/logs/tune-laptop.log`, lines `DONE <m>` / `FAILED <m>` / `ALLDONE`; the guard's
+    log `artifacts/logs/tune-laptop-guard.log`). Started from Git Bash in the project folder
+    as: `export RECO_ROOT="$(pwd -W)/artifacts/tuning-stage" RECO_DATA_DIR="$(pwd -W)/data"
+    STOP_FILE=artifacts/logs/tune-laptop.stop; bash scripts/colab/tune_loop.sh bpr twotower
+    multvae >> artifacts/logs/tune-laptop.log 2>&1`, and next to it `powershell -File
+    scripts/local/disk_guard.ps1 -Log <logs>\tune-laptop-guard.log -StopFile
+    <logs>\tune-laptop.stop` (full paths). Everything it writes goes under
+    `artifacts/tuning-stage/` (its own `configs/models`, `artifacts/eval`, `artifacts/models`,
+    `artifacts/models_train`), never into the checkout: it is one more source for
+    `scripts/adopt_tuned.py` (give `artifacts/tuning-stage` after the `artifacts/colab/2027*`
+    folders). BPR's first epochs repeat the morning's numbers exactly (loss 0.4171, validation
+    0.0043). If the session ended while it ran: the loop died with it; look for `DONE` lines,
+    and start it again with the models that have none (a finished model is complete in the
+    staging folder). **When the laptop has finished a model, take it out of the VM's queue**
+    before the VM gets there (the VM's second loop is `tune_after.sh twotower bpr multvae
+    lightgcn`, pid 13141, which starts after `sasrec_sampled`): first read how the waiting
+    refit shell (pid 13851) decides that the tuning is over (`cat /proc/13851/cmdline | tr
+    '\0' ' '`), then stop `tune_after.sh` and start it again with the models still owed
+    (`nohup bash scripts/colab/tune_after.sh lightgcn >> /content/tune_after.log 2>&1 &`), so
+    that no model's test period is read on two machines. What follows is the record of the
+    morning:
     Two starts of `bpr`, `twotower`, `multvae` on the laptop (10:03 and 10:16, into a folder of
     their own, `artifacts/tuning-stage/`, through `RECO_ROOT`) both ended with C: under 1.1 GB
     free: the first stopped by hand at 10:10, the second by the guard at 10:25
