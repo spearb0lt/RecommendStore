@@ -2,7 +2,7 @@
 
 Written for a new session (any model) that has none of the previous conversation. Read this file
 top to bottom, then `CLAUDE.md` (rules, commands, machine limits), then the "Resume here" section
-of `PROGRESS.md`. `PLAN.md` section 16 is the checklist. Last update: 2027-01-02, 20:14 local. The owner stopped the session on 2026-12-26 at 10:00 ("stop
+of `PROGRESS.md`. `PLAN.md` section 16 is the checklist. Last update: 2027-01-02, 21:05 local. The owner stopped the session on 2026-12-26 at 10:00 ("stop
 now store everything") and started it again on 2027-01-01 ("continue ... keep the auto resume
 script and everything from the past session and run").
 
@@ -387,6 +387,68 @@ that created it. A new session creates it again (tool `CronCreate`, loaded throu
     (d) the watchdog `scripts/colab/governor.sh 2` (log `/content/gov.log`: tuning on cores 0-3,
     `reco rl` on 4-7, two training workers awake; at `ALLDONE` it wakes all and ends);
     (e) the keep-alive cell.
+    **STATE AT 21:04 ON 2027-01-02. THE SECOND GPU VM IS GONE, A THIRD ONE RUNS. THIS BLOCK COMES
+    FIRST; what the blocks below say about jobs in "the VM" (the queue pid 175044, the RL
+    workers, the watchdog) is history.**
+    What happened, in order (times from the laptop clock and the VM's logs):
+    at about 20:45 local the terminal of tab 2082526309 showed `[disconnected]` (its clock line
+    had stopped at 15:08 UTC) and the page offered "Reconnect". Reconnect attached an empty
+    **CPU** runtime (the notebook's runtime type had fallen back to CPU). "Manage sessions"
+    listed that one and the GPU session; opening the GPU session in a new tab (2082526358)
+    stayed at "Resuming execution" for more than four minutes. I set the runtime type of tab
+    2082526309 back to T4 with high RAM (that deletes the CPU runtime), the tab then also stayed
+    at "Resuming execution", and **at about 20:56 I ended the GPU session in "Manage sessions"
+    (its own bin icon), taking it for hung. That was wrong: the VM was working.** For about one
+    minute after the click the terminal was attached to it again (15:26 to 15:27 UTC: up 11 h
+    11 min, every job alive, `flat_examination` seed 2 done at 15:24:13, `redundancy` seed 2 at
+    15:06:16, 33 cell files, the `image_emb` row written at 15:06:01, the queue "waiting for
+    rl"), then the termination took effect, before a zip could be made. **Only the page's
+    connection had been lost, not the VM.** Lost with it: two finished RL cells (2.3 and 1.7
+    hours of shared GPU), the cascade cells in flight, the image and text vectors and their two
+    row files (the numbers are in the log lines I read: `text_emb` validation NDCG@10 0.0045,
+    test 0.0043, coverage 0.682; `image_emb` 0.0032, 0.0036, 0.636; the laptop's rows: 0.0043
+    [0.0040, 0.0047] and 0.0036 [0.0032, 0.0039], coverage 0.682 and 0.639), and the queue with
+    the `semantic_ids` search. Nothing tuned is lost: `m6.zip` (20:14) has all of it.
+    **Rule from this (also in `notebooks/README.md`): a session that "Manage sessions" still
+    lists is to be treated as working. When Reconnect gives a CPU runtime, set the runtime type
+    back to the one the jobs run on and wait for the page to attach (ten minutes at least, in
+    the same tab); never end a listed session whose results are not downloaded.**
+    **The third GPU VM** (tab 2082526309, the same notebook; T4 15 GB, high RAM 50 GB, 8 cores;
+    host name 434ec149bf6d; booted about 15:28 UTC = 20:58 local): clone at `main` in
+    `/content/rs` (pulled to `1c41c06`), `bash scripts/clean_clone_run.sh install data` started
+    15:29 UTC (log `/content/cc.log`, pid 983). **The 31 saved full-catalog RL cells are back in
+    `/content/rs/artifacts/rl/cells/`** (zip `.uvtmp/rl_cells31.zip`, 169,254 bytes, through the
+    upload route below; the cell printed "31 files put into /content/rs"). A waiting shell (pid
+    2337) starts, when the install and data stages have ended, **`bash
+    scripts/colab/rl_cells.sh flat_examination:2 redundancy:2 cascade:0 cascade:1,2`** (new
+    script, commit `1c41c06`; log `/content/rl.log`): it fits the world, computes the five
+    missing preset cells in four processes side by side (logs
+    `/content/rl_<variant>_<seeds>.log`), then runs `clean_clone_run.sh rl`, which reads all 36
+    cells and goes on to the ratio sweep and SQN against SAC (cached), the preset models for
+    serving and the report, and prints **`RLDONE`**. The keep-alive cell runs. Page fix
+    installed (`window.__recoFetchFix`).
+    **When `/content/rl.log` says "cells ended ... 36 cell files": take a zip at once** (`cd
+    /content/rs && rm -f /content/m7.zip && zip -qr /content/m7.zip artifacts/rl artifacts/lab
+    artifacts/eval /content/*.log; ls -l /content/m7.zip; touch /content/stop`, then the download
+    cell, whose text already names `m7.zip`; rerun the keep-alive cell). **At `RLDONE`: a second
+    one with `artifacts/rl artifacts/models/rl_* artifacts/lab artifacts/eval /content/*.log`**,
+    then on the laptop the steps of PLAN 1005/1007 (section 6 below). After RL, in this VM, in
+    this order: `reco train embed-text` (its `text_emb` row is the clean-clone row), `TRIALS=10
+    MAX_MINUTES=60 bash scripts/colab/tune_loop.sh semantic_ids` (log `/content/tune.log`), and
+    `reco train embed-images` last (both earlier VMs ended within the hour after it ran; for
+    the second one the cause is my click, for the first it is not established).
+    **The laptop:** `multvae` is DONE (15:33:57 UTC; ten trials, the defaults win with 0.0080,
+    test row equal to the one-trial model's to the sixth decimal; `adopt_tuned.py --models
+    multvae artifacts/tuning-stage` says ok): **eight of nine ready.** **LightGCN runs on the
+    laptop since 21:04** (background task `b41u0dfks`: `tune_loop.sh lightgcn` with the command
+    of the next block, log `artifacts/logs/tune-laptop.log`; guard task `bstsj6e0p`, log
+    `artifacts/logs/tune-laptop-guard.log`; the first loop's `ALLDONE` line in the log was
+    rewritten to "first loop done, lightgcn follows", because the guard ends at `ALLDONE`).
+    It ends with `DONE lightgcn` and `ALLDONE`, about twelve hours from the start (my estimate).
+    A stop: `touch artifacts/logs/tune-laptop.stop` (finished trials are kept; the same command
+    continues). Then the adoption of all nine (section 6).
+    One remark further down is wrong: `reco eval seq-shuffle` does not list `semantic_ids`
+    (`reco.eval.seqshuffle.MODELS`), so there is nothing to rerun there for it.
     **STATE AT 19:27 ON 2027-01-02. THIS BLOCK REPLACES THE PLANS BELOW WHERE THEY DIFFER.**
     Seven of nine are tuned and on the laptop: `sasrec`, `hstu` (training-period refit running,
     see below), `gru4rec`, `sasrec_gbce`, `sasrec_sampled` (DONE in the VM 13:40:34 UTC;

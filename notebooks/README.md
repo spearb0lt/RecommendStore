@@ -123,6 +123,22 @@ the VM and not in the page:
 5. Send the old tab to any other site. Its "Leave site?" question is about the cells added by
    hand, which the download of step 1 holds.
 
+**A page that has lost its VM is not a lost VM.** On 2027-01-02 the page of a GPU VM that was
+eleven hours old showed `[disconnected]` in the terminal and offered "Reconnect". Reconnect gave
+an empty CPU runtime, because the notebook's runtime type had fallen back to CPU; the GPU session
+was still listed under Runtime > Manage sessions, and a new tab opened on it stayed at "Resuming
+execution" for minutes. It was ended there as hung, and in the minute before that took effect the
+terminal attached again and showed that every job had been running the whole time. Two finished
+RL cells and the content vectors were lost with it. So:
+
+1. A session that "Manage sessions" lists is working until shown otherwise. Do not end one whose
+   results are not downloaded.
+2. Set the runtime type back to the one the jobs run on (Runtime > Change runtime type; this
+   deletes only the empty runtime that Reconnect made) and wait in the same tab, ten minutes at
+   least. What made the page attach again in that minute is not established.
+3. Take a zip after every finished piece of work, not only after every model: then a VM that
+   does end costs an hour, not an afternoon.
+
 ## Adding a notebook
 
 Append one row to the table. Keep the columns: notebook, purpose, input data, output, runtime type, hardware

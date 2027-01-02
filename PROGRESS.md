@@ -6,7 +6,7 @@ what was measured, where the build deviated from the plan, and what is still ope
 ## Resume here
 
 Kept current so that a new session can continue without re-reading everything. Last update:
-2027-01-02, 17:47 local. **`PICKUP.md` in the project root is the detailed handover** (work in
+2027-01-02, 21:05 local. **`PICKUP.md` in the project root is the detailed handover** (work in
 flight, uncommitted files, exact commands); this section is the summary.
 
 Both Stage 11 training runs finished on 2026-12-26: the semantic-ID retriever at 08:08
@@ -2889,3 +2889,41 @@ hence the fourth-decimal differences. `m6.zip` (70,229,794 bytes, 126 entries, u
 `artifacts/colab/20270102-2014/`). `scripts/adopt_tuned.py` (dry run) now says ok for `sasrec`,
 `hstu`, `gru4rec`, `sasrec_gbce`, `sasrec_sampled`, `twotower` and `bpr`. Left: `multvae` (its
 last trial runs on the laptop) and `lightgcn` (on the laptop after it).
+
+**2027-01-02, 21:05: Mult-VAE searched with ten trials (eight of nine ready); the second GPU VM
+ended by my own click; a third one computes the five missing RL cells; LightGCN runs on the
+laptop.**
+
+- **Mult-VAE** (laptop, 09:09 to 15:33 UTC, 5.7 hours of search): validation NDCG@10 of trials
+  0 to 9: 0.0080, 0.0071, 0.0077, 0.0074, 0.0074, 0.0076, 0.0077, 0.0071, 0.0079, 0.0076. Trial 0,
+  the defaults, stays the best, so the settings are the ones the one-trial model had, and the
+  test row is the same to the sixth decimal (NDCG@10 0.008031, 0.0075 to 0.0085; recall@10
+  0.0128; coverage@10 0.211): the fit repeats on this machine. `scripts/adopt_tuned.py --models
+  multvae artifacts/tuning-stage` says ok. Eight of nine models of the same-budget search are
+  ready; **LightGCN started on the laptop at 21:04** (`scripts/colab/tune_loop.sh lightgcn`, same
+  staging folder and guard).
+- **The second GPU VM is gone, and I ended it.** At about 20:45 its page showed `[disconnected]`.
+  "Reconnect" attached an empty CPU runtime (the notebook's runtime type had fallen back to CPU),
+  and a new tab opened on the GPU session stayed at "Resuming execution" for more than four
+  minutes. I set the runtime type back to T4, saw "Resuming execution" again, took the session
+  for hung and ended it under "Manage sessions" at about 20:56. In the minute before that took
+  effect the terminal attached again: the VM was up 11 hours 11 minutes, every job was alive,
+  two more RL cells had finished (`redundancy` seed 2 at 15:06 UTC, `flat_examination` seed 2 at
+  15:24 UTC; 33 of 36) and the `image_emb` row had been written. The session ended before a zip
+  could be made. **The VM had not failed; only the page's connection had.** Lost: those two
+  cells, the cascade cells in flight, the content vectors and the queue behind them (the
+  `semantic_ids` search had not started). Not lost: everything tuned (`m6.zip` of 20:14) and 31
+  RL cells. The rule is now in `notebooks/README.md` ("A page that has lost its VM is not a lost
+  VM"): a listed session is working until shown otherwise, and a zip is taken after every
+  finished piece of work.
+- **Clean-clone rows of the two content models, read from that VM's log before it ended** (the
+  row files are gone, so these are four-decimal log values): `text_emb` validation NDCG@10
+  0.0045, test 0.0043, coverage@10 0.682 (laptop: test 0.0043, interval 0.0040 to 0.0047,
+  coverage 0.682); `image_emb` validation 0.0032, test 0.0036, coverage 0.636 (laptop: 0.0036,
+  0.0032 to 0.0039, coverage 0.639). Both inside the laptop's intervals. They will be made again
+  with their files in the third VM.
+- **The third GPU VM** (T4, high RAM; booted about 15:28 UTC): clean clone, install and data
+  stages, the 31 saved cells put back, then `scripts/colab/rl_cells.sh flat_examination:2
+  redundancy:2 cascade:0 cascade:1,2` (new script): the five missing cells in four processes
+  side by side, then the rl stage of `clean_clone_run.sh` (summaries, preset models, report).
+  Simulated data throughout.
