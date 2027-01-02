@@ -388,9 +388,22 @@ that created it. A new session creates it again (tool `CronCreate`, loaded throu
     **Tuning is split between the VM and the laptop** (the random search is seeded, so trial t has
     the same settings on either machine; no fit comes near the 90-minute limit on either):
     the VM tunes `gru4rec`, `sasrec_gbce`, `sasrec_sampled`; **the laptop tunes `bpr`, `twotower`
-    and `multvae` since 10:03 local** (background shell in this session, log
+    and `multvae` since 10:15:59 local** (background shell in this session, log
     `artifacts/logs/tune-laptop.log`, `ALLDONE` at its end; about 50 minutes, 45 minutes and 8
-    hours by the one-trial times). The laptop run writes into a folder of its own,
+    hours by the one-trial times). **It runs under a guard** (`scripts/local/disk_guard.ps1`, a second
+    background shell; log `artifacts/logs/tune-laptop-guard.log`, one line every ten seconds: free
+    space on C:, size of `pagefile.sys`, committed memory, the job's private bytes): under 6 GB
+    free it records the files in the root of C: and every large new file it can find, under 2 GB
+    it stops the training and writes `artifacts/logs/tune-laptop.stop`, which also keeps the loop
+    from starting the next model. Why: the first start at 10:03 was stopped by hand at 10:10
+    because C: had fallen from 10.7 to 1.07 GB free within five minutes; it was back at 9.9 GB
+    twenty seconds after the stop. **That loss was not the pagefile** (`pagefile.sys` was 19.9 GB
+    then and 19.5 GB after; the commit limit moved from 35.2 to 34.7 GB), so the sentence in
+    `CLAUDE.md` that C: follows the pagefile does not explain it, and what took the 9.6 GB is not
+    known. In the second start the disk has stayed at 10.0 GB (read at 10:22, second trial
+    running, commit 33.4 of 34.7 GB). If the guard's log shows a snapshot, read it: it is the
+    first evidence of what the space goes to. The same size (9.7 GB) went and came back when
+    Docker Desktop was started at 09:45. The laptop run writes into a folder of its own,
     `artifacts/tuning-stage/` (`RECO_ROOT` points there: its `configs/models/*.yaml`,
     `artifacts/eval/`, `artifacts/models/`; `RECO_DATA_DIR` is the real `data/`; the text vectors
     were copied in), so the repository's models and settings stay as they are until all nine are

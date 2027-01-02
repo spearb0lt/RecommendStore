@@ -88,7 +88,16 @@ Reviews 2023, eight departments. Store name: RecommendStore. Folder name stays `
   which came back within two minutes of the stop (2027-01-02; C: had fallen to 0.7 GB).
   **Starting it costs about 9 GB of C: at once**: on 2027-01-02 C: went from 11.0 GB free to 1.3 GB
   in the two minutes Docker ran for a browser check and was back at 10.6 GB one minute after the
-  stop. Do not start it with less than 12 GB free, and not next to a heavy job.
+  stop. Do not start it with less than 12 GB free, and not next to a heavy job. **And not while a
+  Colab VM holds results that are not downloaded:** the GPU VM of 2027-01-01 was lost in those
+  same two minutes (cause not established).
+- **The loss of C: under load is not explained by the pagefile alone** (2027-01-02): 9.6 GB went
+  within five minutes of starting one torch job and came back twenty seconds after it was
+  stopped, while `pagefile.sys` stayed between 19.5 and 19.9 GB; the same job started again kept
+  C: at 10 GB. Run a long laptop job under the guard (`scripts/local/disk_guard.ps1`, see `PICKUP.md`): it
+  logs disk, pagefile and commit and stops the job under 2 GB free.
+- Colab VMs end without notice (one did after 16 hours). Their helper scripts live in
+  `scripts/colab/`; download a zip after every finished model.
 
 ## Layout
 
