@@ -74,6 +74,27 @@ nohup bash scripts/clean_clone_run.sh > /content/cc.log 2>&1 &     # then: tail 
 A cell that starts it stays "executing" until the script ends, and other cells (a Drive mount
 among them) wait behind it: start it from the Terminal panel when the kernel is needed meanwhile.
 
+**A VM can end without notice.** On 2027-01-02 the GPU VM was gone after 16 hours (a Colab Pro VM
+may live 24), with no message; reconnecting gave a new, empty one. Everything that had not left the
+VM was lost. So for long jobs from the Terminal panel:
+
+- Mount Drive and copy results there as they are made, or take a zip after every finished piece
+  and download it (`files.download` in a cell).
+- Keep nothing in the VM that exists only there. The helper scripts are in `scripts/colab/`:
+
+| Script | What it does |
+| --- | --- |
+| `tune_loop.sh <models>` | Same-budget tuning, one model after another (ten trials, 90 minutes at most for one fit); prints `ALLDONE` at the end |
+| `governor.sh 2` | When the tuning and the full-catalog RL studies share one GPU and eight cores: tuning on the first half of the cores, `reco rl` on the second, two RL training workers awake; wakes everything when the tuning log says `ALLDONE` |
+| `status.sh` | One screen: clock, GPU, tuning progress, finished RL cells, processes |
+| `pack.sh <zip> [models]` | Zip of settings, evaluation files, RL cells and logs; with `models` also the saved models |
+
+- A study that caches its cells (`artifacts/rl/cells/`) reads them back in a new VM if the files
+  are put there before the command starts: the 21 cells saved from the first VM were, and none was
+  computed twice.
+- Train the two-tower model only where `artifacts/embeddings/text.npy` exists (`reco train
+  embed-text`). Without the file it trains without text features and says so in one log line.
+
 ## Adding a notebook
 
 Append one row to the table. Keep the columns: notebook, purpose, input data, output, runtime type, hardware
