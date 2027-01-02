@@ -2,7 +2,7 @@
 
 Written for a new session (any model) that has none of the previous conversation. Read this file
 top to bottom, then `CLAUDE.md` (rules, commands, machine limits), then the "Resume here" section
-of `PROGRESS.md`. `PLAN.md` section 16 is the checklist. Last update: 2027-01-02, 15:16 local. The owner stopped the session on 2026-12-26 at 10:00 ("stop
+of `PROGRESS.md`. `PLAN.md` section 16 is the checklist. Last update: 2027-01-02, 17:10 local. The owner stopped the session on 2026-12-26 at 10:00 ("stop
 now store everything") and started it again on 2027-01-01 ("continue ... keep the auto resume
 script and everything from the past session and run").
 
@@ -386,6 +386,20 @@ that created it. A new session creates it again (tool `CronCreate`, loaded throu
     (d) the watchdog `scripts/colab/governor.sh 2` (log `/content/gov.log`: tuning on cores 0-3,
     `reco rl` on 4-7, two training workers awake; at `ALLDONE` it wakes all and ends);
     (e) the keep-alive cell.
+    **ALSO RUNNING IN THE VM SINCE 11:40:01 UTC (17:10 local), CPU only: a part of the
+    clean-clone "rest" stage** (plan sub-item "The rest in the same way"). This VM's clone is at
+    commit `db00247` and held only the models it tuned (no classical ones), and its CPU was
+    mostly idle (load 3 on 8 cores). One background job, three BLAS threads, log
+    `/content/rest_lite.log`: `reco eval run` (the nine classical models, with the tie rule this
+    time: the first clean-clone run had eight of nine agree to four digits), `reco rank prepare
+    --sources rp3beta,ease,itemknn,copurchase,als,trending,popular`, `reco rank train --name
+    ltr_lite --text-model "" --threads 3 --sources rp3beta:150,ease:150,itemknn:100,
+    copurchase:100,als:100,trending:50,popular:50`; it ends with the line `RESTLITE_DONE`.
+    When it has ended: compare `artifacts/eval/test/{nine classical, ltr_lite}.json` of the
+    next zip with the laptop's rows (laptop `ltr_lite`: NDCG@10 0.0134) and write the result
+    under the clean-clone note in `PROGRESS.md`. Still owed for that sub-item after this: `ltr`
+    (needs all fourteen sources in the VM), Mult-VAE and LightGCN with one trial, the text and
+    image vectors, the semantic-ID retriever: GPU work, after the tuning.
     **THE VM IS ATTACHED TO A NEW TAB SINCE 13:13 ON 2027-01-02** (the newest tab titled
     "01_data_stream_filter.ipynb - Colab"; the tab that had it before now shows the
     repository's GitHub page and is still open). Why: Chrome's process for the old tab gained
