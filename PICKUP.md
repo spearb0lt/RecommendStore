@@ -81,7 +81,11 @@ that created it. A new session creates it again (tool `CronCreate`, loaded throu
   the wait: measure at every check; if C: falls under 2.5 GB free while the benchmark runs, stop
   the benchmark and start the same command again** (finished fits and seeds are kept in
   `artifacts/rl/jobs/` and `artifacts/rl/cells/`, so it loses the fit in work) and read whether
-  the commit came back.
+  the commit came back. **After the benchmark ended (09:34): 27.3 GB committed of 34.2, C: 10.6 GB free**
+  with no job running, so the 14 to 15 GB outside any process's private memory are not the
+  benchmark's; they were not identified. Docker Desktop, started at 09:45 for a browser check,
+  took C: from 11.0 to 1.3 GB free within two minutes; one minute after the stop it was 10.6 GB
+  (rule added to `CLAUDE.md`: not under 12 GB free).
   The Lab page `/lab/docs/rl` with the R4 sections was looked at in a browser at 01:18
   (Docker, the API and the built web app were started for it at 01:16 and stopped at 01:20).
   What the owner could free for good (shown, not touched): the uv cache

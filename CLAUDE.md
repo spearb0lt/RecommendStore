@@ -86,6 +86,9 @@ Reviews 2023, eight departments. Store name: RecommendStore. Folder name stays `
   are not in use** (`docker compose ... stop`, then `docker desktop stop`): left running for 13
   hours with only Postgres and Valkey up it held 8.5 GB of C: (disk file, pagefile, WSL swap),
   which came back within two minutes of the stop (2027-01-02; C: had fallen to 0.7 GB).
+  **Starting it costs about 9 GB of C: at once**: on 2027-01-02 C: went from 11.0 GB free to 1.3 GB
+  in the two minutes Docker ran for a browser check and was back at 10.6 GB one minute after the
+  stop. Do not start it with less than 12 GB free, and not next to a heavy job.
 
 ## Layout
 
