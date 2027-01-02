@@ -2,7 +2,7 @@
 
 Written for a new session (any model) that has none of the previous conversation. Read this file
 top to bottom, then `CLAUDE.md` (rules, commands, machine limits), then the "Resume here" section
-of `PROGRESS.md`. `PLAN.md` section 16 is the checklist. Last update: 2027-01-02, 18:15 local. The owner stopped the session on 2026-12-26 at 10:00 ("stop
+of `PROGRESS.md`. `PLAN.md` section 16 is the checklist. Last update: 2027-01-02, 18:26 local. The owner stopped the session on 2026-12-26 at 10:00 ("stop
 now store everything") and started it again on 2027-01-01 ("continue ... keep the auto resume
 script and everything from the past session and run").
 
@@ -536,7 +536,33 @@ that created it. A new session creates it again (tool `CronCreate`, loaded throu
     of its own). When `scripts/adopt_tuned.py --models sasrec,hstu artifacts/colab/2027*
     artifacts/refit-stage` says ok for both, kill the VM's waiting refit shell (pid 13851; find
     it with `pgrep -af refit`), so that the refit is not done twice. Until then the VM's waiter
-    stays: it is the fallback if this session ends. What follows is the record of the morning:
+    stays: it is the fallback if this session ends.
+    **ADDED AT 18:26 ON 2027-01-02: TWO MORE SEARCHES, so that "same budget for every model" has
+    no exception left but models with nothing to search.** (a) `semantic_ids` had one 60-minute
+    trial. After the SASRec/HSTU refit, start on the laptop (same staging folder, same guard):
+    `export RECO_ROOT="$(pwd -W)/artifacts/tuning-stage" RECO_DATA_DIR="$(pwd -W)/data"
+    STOP_FILE="artifacts/logs/tune-laptop.stop" MAX_MINUTES=60 && bash
+    scripts/colab/tune_loop.sh semantic_ids >> artifacts/logs/tune-laptop.log 2>&1` (60 minutes
+    a fit as in its first run; about eleven hours, my estimate from that run: 65 minutes a
+    trial). The staging folder has the text vectors it reads
+    (`artifacts/tuning-stage/artifacts/embeddings`). It is adopted with the nine
+    (`--models ...,semantic_ids`); the rebuild does not read it, so after the rebuild also run
+    `reco eval cold-start --models semantic_ids --resume`, `reco eval seq-shuffle` if that study
+    lists it, the `pages` stage again, and rewrite `docs/semantic-ids.md` section 4. If
+    LightGCN is back long before it ends, do not wait: adopt and rebuild the nine first and
+    bring `semantic_ids` in afterwards as a second, small round (stop the laptop search for
+    the rebuild only if memory demands it; the rebuild is CPU work). (b) `als` had eight
+    trials: `reco eval tune --models als --trials 10` runs in the VM since 12:48 UTC (log
+    `/content/als10.log`, ends with `ALS10_DONE`; the settings before are in
+    `/content/als.yaml.before`). Trial 0 there equals the laptop's (0.0058). If the best trial
+    is still trial 5 with the same settings, copy the VM's `artifacts/eval/tuning/als.json`
+    and set `trials: 10` in `configs/models/als.yaml` (nothing else changes). If trial 8 or 9
+    wins, `als` has new settings: then `reco eval run --models als` on the laptop, both
+    rankers again (`ltr` is in the rebuild; `ltr_lite` by the command in
+    `scripts/clean_clone_run.sh` stage `rest`), the pack, and the `ltr_lite` numbers in the
+    documents. (c) New since 18:30: the Lab page "Tuning" (`reco eval tuning-report`,
+    `docs/tuning.md`); the rebuild's `pages` stage builds it with the rows from before.
+    What follows is the record of the morning:
     Two starts of `bpr`, `twotower`, `multvae` on the laptop (10:03 and 10:16, into a folder of
     their own, `artifacts/tuning-stage/`, through `RECO_ROOT`) both ended with C: under 1.1 GB
     free: the first stopped by hand at 10:10, the second by the guard at 10:25
