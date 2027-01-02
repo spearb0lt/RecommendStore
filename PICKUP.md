@@ -2,7 +2,7 @@
 
 Written for a new session (any model) that has none of the previous conversation. Read this file
 top to bottom, then `CLAUDE.md` (rules, commands, machine limits), then the "Resume here" section
-of `PROGRESS.md`. `PLAN.md` section 16 is the checklist. Last update: 2027-01-02, 19:27 local. The owner stopped the session on 2026-12-26 at 10:00 ("stop
+of `PROGRESS.md`. `PLAN.md` section 16 is the checklist. Last update: 2027-01-02, 19:32 local. The owner stopped the session on 2026-12-26 at 10:00 ("stop
 now store everything") and started it again on 2027-01-01 ("continue ... keep the auto resume
 script and everything from the past session and run").
 
@@ -418,11 +418,25 @@ that created it. A new session creates it again (tool `CronCreate`, loaded throu
     themselves; the watchdog `governor.sh` pid 168329 still pins them to cores 4-7, which does
     no harm; to give them all cores: `echo ALLDONE >> /content/tune.log`, but only after the
     refit has ended, because the watchdog then exits).
-    **`semantic_ids` (ten trials): not started anywhere.** The laptop GPU is taken by `lightgcn`
-    until about 09:30 tomorrow. The VM cannot run it as it is: `reco train embed-text` failed
-    there at 13:40:46 UTC (a traceback while importing sentence-transformers; not looked
-    into), so it has no text vectors. Either run it on the laptop after `lightgcn` (next to the
-    rebuild only if memory allows) or leave it at one trial; the Tuning page names it either way.
+    **`semantic_ids` (ten trials) IS QUEUED IN THE VM (changed at 19:32).** `reco train embed-text`
+    had failed there at 13:40:46 UTC because torchvision (the lock's Linux wheel, built for CUDA
+    13.2) refused to import next to torch 2.14.1+cu126; fixed in the VM by hand (`uv pip install
+    --python .venv/bin/python --reinstall-package torchvision torchvision 'torch==2.14.1+cu126'
+    --index-url https://download.pytorch.org/whl/cu126` gave torchvision 0.29.1+cu126; imports
+    work) and in `scripts/clean_clone_run.sh` (install stage). **A queue runs in the VM since
+    14:01 UTC (pid 175044, log `/content/queue.log`):** it waits for the refit to end, stops the
+    watchdog and gives RL all cores, makes the text vectors and the image vectors (each with
+    its neighbour model and test row: the clean-clone rows of `text_emb` and `image_emb`),
+    waits until the RL script and every `reco rl` process have ended (the script
+    `clean_clone_run.sh rl` goes on by itself to the ratio sweep, SQN against SAC, the preset
+    models and the report), builds the presets summary from all cells and the RL report once
+    more, and then runs `TRIALS=10 MAX_MINUTES=60 bash scripts/colab/tune_loop.sh semantic_ids`
+    with the GPU to itself (about eleven hours; the VM was 9.6 hours old at 13:53 UTC, so it
+    may not live that long: if it ends, `semantic_ids` stays at one trial or runs on the
+    laptop after `lightgcn`). It ends with `QUEUE_DONE`. Zips to take: `m6.zip` when the refit
+    is done (command above), one with `artifacts/rl` and `artifacts/models/rl_*` when RL is
+    done (PLAN 1005/1007), one with `artifacts/models/semantic_ids`,
+    `artifacts/models_train/semantic_ids`, `configs/models`, `artifacts/eval` at the end.
     **`als` has ten trials now** (files copied from `m5.zip` at 19:27; the old ones are in
     `artifacts/backup/als-before-ten-trials/`): same settings, same model.
     What follows is older:

@@ -8,7 +8,8 @@
 #
 # Stages: install, data, classical, neural, summary, and (only when named) rest and rl.
 #   install    uv sync from the lock file. The lock takes torch from the CPU index on Linux (CI has
-#              no GPU); on a machine with an NVIDIA GPU the CUDA build of the same version replaces it.
+#              no GPU); on a machine with an NVIDIA GPU the CUDA build of the same version replaces it,
+#              and torchvision is taken from the same index so that the two match.
 #   data       `reco data all` (downloads about 1 GB, streams about 8 GB, stores neither) and
 #              `reco data validate`.
 #   classical  `reco eval run` with the tuned settings of configs/models/.
@@ -50,10 +51,15 @@ for stage in "${STAGES[@]}"; do
         step "GPU found: torch ${version} from the CUDA 12.6 index replaces the CPU build"
         # --python: on Colab uv installs into the system Python unless told otherwise. The local
         # version is named in full: a bare version is satisfied by the CPU build already there.
-        uv pip install -q --python .venv/bin/python --reinstall-package torch "torch==${version}+cu126" \
-          --index-url https://download.pytorch.org/whl/cu126
+        # torchvision comes from the same index in the same step: the lock's Linux wheel is built
+        # for another CUDA version and refuses to import next to this torch ("compiled with
+        # different CUDA major versions"), which takes sentence-transformers and open_clip with
+        # it (found 2027-01-02, when the text vectors failed in a VM). The resolver picks the
+        # torchvision release that names this torch.
+        uv pip install -q --python .venv/bin/python --reinstall-package torch --reinstall-package torchvision \
+          "torch==${version}+cu126" torchvision --index-url https://download.pytorch.org/whl/cu126
       fi
-      uv run --no-sync python -c 'import torch; print("torch", torch.__version__, "| CUDA:", torch.cuda.is_available())'
+      uv run --no-sync python -c 'import torch, torchvision; print("torch", torch.__version__, "| torchvision", torchvision.__version__, "| CUDA:", torch.cuda.is_available())'
       ;;
     data)
       step "data: reco data all"

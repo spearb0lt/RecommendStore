@@ -2861,3 +2861,21 @@ needed 21, so the search would have compared cut-off fits. Stopped in the VM at 
 trial 0; it runs on the laptop after Mult-VAE. The VM started the SASRec/HSTU training-period
 refit at once (its waiting shell saw the loop end), and its two RL processes have the GPU for
 the last five cells (31 of 36 done).
+
+**2027-01-02, 19:32: the clean-clone install left torchvision on the wrong CUDA build; fixed.**
+`scripts/clean_clone_run.sh install` replaces the CPU torch of the lock file by the CUDA 12.6
+build on a GPU machine, and left torchvision as the lock has it for Linux (0.29.2 from PyPI,
+built for CUDA 13.2). With a CUDA torch next to it torchvision refuses to import ("PyTorch and
+torchvision were compiled with different CUDA major versions"), and sentence-transformers and
+open_clip import it. Nothing had noticed: the first clean-clone run trained the two-tower model
+without text vectors, and CI has a CPU torch, with which the check does not fire. Found when
+`reco train embed-text` failed in the VM at 13:40 UTC. The install stage now takes torchvision
+from the same index in the same step (the resolver chose 0.29.1+cu126 for torch 2.14.1+cu126 in
+the VM; `import torch, torchvision, sentence_transformers, open_clip` works there) and its last
+line imports torchvision, so a mismatch stops the stage. The laptop is not affected (its
+torchvision is the CPU build of the Windows wheel, 0.29.2+cpu, read today).
+
+With that the VM can make the content vectors: a queue there (log `/content/queue.log`) makes
+the text and image vectors after the refit, which gives the clean-clone rows of `text_emb` and
+`image_emb`, and runs the ten-trial search of `semantic_ids` (60 minutes a fit, as in its first
+run) once RL has ended and the GPU is free.
