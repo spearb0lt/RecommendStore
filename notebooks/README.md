@@ -96,11 +96,13 @@ VM was lost. So for long jobs from the Terminal panel:
   embed-text`). Without the file it trains without text features and says so in one log line.
 
 **A page that has been connected for hours.** Measured on Windows with Chrome on 2027-01-02: the
-browser process of a Colab tab that is connected to a VM gained eight shared-memory blocks of 2 MB
-every minute (0.8 GB an hour; the page asks the VM for its resources and a settings file every
-eleven seconds). After 19.5 hours it held 15.8 GB that no process list shows, and the laptop's
-pagefile grew by 9.5 GB. `scripts/local/section_census.ps1` shows which process holds such memory.
-The memory comes back when the tab leaves Colab. A VM moves to a fresh page without losing
+browser process of one Colab tab that was connected to a VM gained eight shared-memory blocks of
+2 MB every minute (0.8 GB an hour). After 19.5 hours it held 15.8 GB that no process list shows,
+and the laptop's pagefile grew by 9.5 GB. It is not what every connected tab does: the fresh tab
+that took the same VM over held 0.16 GB after 80 minutes and did not grow, with or without the
+Resources panel; what set the old page off was not found. `scripts/local/section_census.ps1`
+shows which process holds such memory, so look when the machine's committed memory climbs with
+nothing running. The memory comes back when the tab leaves Colab. A VM moves to a fresh page without losing
 anything, because jobs started with `nohup` from the Terminal panel run inside a tmux session of
 the VM and not in the page:
 

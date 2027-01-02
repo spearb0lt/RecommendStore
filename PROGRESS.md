@@ -2643,3 +2643,16 @@ this model, which is a result too. The files are under `artifacts/tuning-stage/`
 check accepts them. The two-tower model is being tuned there now, with its text features. In the
 VM, `sasrec_gbce` had its first trial at 0.0124 (24 minutes a trial), 26 of 36 RL cells were
 saved at 14:14, and the second loop was cut to `lightgcn`, the one model the laptop is not doing.
+
+**2027-01-02, 14:39: the new Colab tab does not grow; the old one's growth was that page's.** The
+census of the tab that took the VM over at 13:13 (process 23444): 76 MB at 13:16, 139 MB at
+13:41, 159 MB at 14:34, then with Colab's Resources panel opened on purpose 188 MB at 14:34:28
+and 177 MB at 14:38:28. No growth of the kind the old tab showed (27 MB every two minutes), and
+the Resources panel, which I had suspected, is not the cause. The machine's unowned commit stayed
+between 4.4 and 4.5 GB from 13:20 to 14:30. What set the old page off is not known; it was 19.5
+hours old, had been connected to two VMs, and had a find panel and three side-panel tabs open.
+The notes written at 13:16 said every connected tab grows by 0.8 GB an hour and asked for a fresh
+page every eight hours; that was one page generalised. `CLAUDE.md`, `notebooks/README.md` and
+`PICKUP.md` now say what was measured: watch the log, and when it climbs, run the census.
+Colab's panel also showed the account's balance: 155.3 compute units, used at about 2.17 an hour
+by this VM (read 14:34). The work left in the VM is about ten hours by my estimate.

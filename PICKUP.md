@@ -384,11 +384,13 @@ that created it. A new session creates it again (tool `CronCreate`, loaded throu
     (e) the keep-alive cell.
     **THE VM IS ATTACHED TO A NEW TAB SINCE 13:13 ON 2027-01-02** (the newest tab titled
     "01_data_stream_filter.ipynb - Colab"; the tab that had it before now shows the
-    repository's GitHub page and is still open). Why: Chrome's process for a connected Colab tab
-    gains 0.8 GB of committed memory an hour that no process list shows; the old tab held
-    15.8 GB after 19.5 hours (measured with `scripts/local/section_census.ps1`; second note of
-    2027-01-02 at the end of Stage 12 in `PROGRESS.md`). **Do this again about every eight
-    hours, or when `artifacts/logs/commit-watch.log` shows `unowned` above 8:** (1) File >
+    repository's GitHub page and is still open). Why: Chrome's process for the old tab gained
+    0.8 GB of committed memory an hour that no process list shows and held 15.8 GB after 19.5
+    hours (measured with `scripts/local/section_census.ps1`; second note of 2027-01-02 at the
+    end of Stage 12 in `PROGRESS.md`). The new tab does not grow (0.16 GB after 80 minutes,
+    flat; census of 14:38), so there is no fixed interval. **Do this again when
+    `artifacts/logs/commit-watch.log` shows `unowned` above 8** (it was 4.5 at 14:30) **and the
+    census names the Colab tab's process:** (1) File >
     Download > Download .ipynb in the connected tab, copy it to `artifacts/colab/notebooks/`;
     (2) `touch /content/stop` in the terminal and wait until the keep-alive cell has ended (a
     fresh page stays at "Connecting / Resuming execution" while a cell runs); (3) open a new
