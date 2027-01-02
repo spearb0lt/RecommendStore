@@ -2,7 +2,7 @@
 
 Written for a new session (any model) that has none of the previous conversation. Read this file
 top to bottom, then `CLAUDE.md` (rules, commands, machine limits), then the "Resume here" section
-of `PROGRESS.md`. `PLAN.md` section 16 is the checklist. Last update: 2027-01-02, 14:53 local. The owner stopped the session on 2026-12-26 at 10:00 ("stop
+of `PROGRESS.md`. `PLAN.md` section 16 is the checklist. Last update: 2027-01-02, 14:55 local. The owner stopped the session on 2026-12-26 at 10:00 ("stop
 now store everything") and started it again on 2027-01-01 ("continue ... keep the auto resume
 script and everything from the past session and run").
 
@@ -469,12 +469,22 @@ that created it. A new session creates it again (tool `CronCreate`, loaded throu
     a new `tune_after.sh lightgcn` (pid 80323) was started and the old one (pid 13141) killed,
     in that order, because the waiting refit shell (pid 13851) starts when no process matching
     `colab/tune_[al]` is left. So the VM does `sasrec_gbce`, `sasrec_sampled`, `lightgcn`, then
-    the SASRec/HSTU refit; the laptop does `bpr`, `twotower`, `multvae`. **When the laptop's loop
-    has printed ALLDONE, start `lightgcn` there too** (rename `artifacts/logs/tune-laptop.log`
-    first: the guard ends when it finds ALLDONE in that file; same two commands as above with
-    `lightgcn` as the only model); if it finishes on the laptop before the VM gets to it
-    (after `sasrec_sampled`, not before 21:00 local), kill the VM's `tune_after.sh`, so that no
-    model's test period is read on two machines. What follows is the record of the morning:
+    the SASRec/HSTU refit; the laptop does `bpr`, `twotower`, `multvae`. **Plan changed at 14:55: do NOT start `lightgcn` on the laptop.**
+    Mult-VAE takes 159 s an epoch here and its one-trial run took 19 epochs (50 minutes), so ten
+    trials and the refit are about nine hours: the laptop's loop ends around midnight (my
+    estimate), and the VM reaches `lightgcn` hours before that (after `sasrec_sampled`, about
+    21:00 local). **When the laptop's loop has printed ALLDONE, run the SASRec/HSTU
+    training-period refit on the laptop instead** (about an hour and a half: 12 epochs of a
+    three-layer SASRec, 4 of a four-layer HSTU), into a folder of its own:
+    `mkdir -p artifacts/refit-stage && cp -r configs artifacts/refit-stage/ && cp
+    artifacts/colab/20270102-0820/configs/models/{sasrec,hstu}.yaml
+    artifacts/refit-stage/configs/models/`, then with `RECO_ROOT="$(pwd -W)/artifacts/refit-stage"
+    RECO_DATA_DIR="$(pwd -W)/data"`: `uv run --no-sync python -m reco train refit-train --models
+    sasrec,hstu >> artifacts/logs/refit-laptop.log 2>&1` (under the disk guard, with a log name
+    of its own). When `scripts/adopt_tuned.py --models sasrec,hstu artifacts/colab/2027*
+    artifacts/refit-stage` says ok for both, kill the VM's waiting refit shell (pid 13851; find
+    it with `pgrep -af refit`), so that the refit is not done twice. Until then the VM's waiter
+    stays: it is the fallback if this session ends. What follows is the record of the morning:
     Two starts of `bpr`, `twotower`, `multvae` on the laptop (10:03 and 10:16, into a folder of
     their own, `artifacts/tuning-stage/`, through `RECO_ROOT`) both ended with C: under 1.1 GB
     free: the first stopped by hand at 10:10, the second by the guard at 10:25
