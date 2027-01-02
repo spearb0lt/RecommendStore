@@ -122,7 +122,9 @@ that created it. A new session creates it again (tool `CronCreate`, loaded throu
   counts finished fits of the seed in work, 16 a seed; about four hours a seed on this GPU, so
   about twelve hours). **Seed 0 ended at 02:05 on 2027-01-02 and passed the export check**
   (purchase HR@10 / click HR@10: GRU 0.5580 / 0.3232, GRU-SQN 0.5728 / 0.3274, GRU-SAC 0.5202 /
-  0.2965, tuned GRU4Rec 0.7517 / 0.3932); seed 1 started then. Every finished seed is kept in
+  0.2965, tuned GRU4Rec 0.7517 / 0.3932); seed 1 started then and **ended at 05:50** (3 h 45 min;
+  GRU 0.5970 / 0.3300, GRU-SQN 0.6059 / 0.3365, GRU-SAC 0.5460 / 0.3045, tuned GRU4Rec 0.7676 /
+  0.4031); seed 2 started then, so the run ends at about 09:40. Every finished seed is kept in
   `artifacts/rl/cells/retailrocket__all__e20__s<seed>.json`. If it stopped, run the same command
   again. The reduced result of 2026-12-26 (old trainer) is `artifacts/rl/retailrocket.reduced.json`
   and is what `artifacts/rl/retailrocket.json` holds until the full run ends; the Lab page says
