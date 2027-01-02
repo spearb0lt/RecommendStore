@@ -371,6 +371,58 @@ def test_training_period_refit_uses_the_saved_settings_and_never_the_test_period
         runner.refit_training_period("bpr", tiny_ds, device="cpu")
 
 
+def test_refit_from_settings_fits_both_copies_without_a_search_and_refuses_a_second_test_read(
+    tiny_ds, tmp_path, monkeypatch
+):
+    import yaml
+
+    from reco import config
+    from reco.data.store import TEST
+    from reco.train import runner
+
+    cfg_dir = tmp_path / "configs" / "models"
+    cfg_dir.mkdir(parents=True)
+    saved = {
+        "model": "bpr",
+        "params": {**SMALL, "lr": 2e-2, "epochs": 3},
+        "trials": 10,
+        "validation_score": 0.5,
+        "dataset_version": tiny_ds.version,
+    }
+    (cfg_dir / "bpr.yaml").write_text(yaml.safe_dump(saved))
+    monkeypatch.setattr(config, "CONFIGS", tmp_path / "configs")
+    monkeypatch.setattr(runner, "MODEL_TRAIN_DIR", tmp_path / "models_train")
+    monkeypatch.setattr(runner, "MODEL_DIR", tmp_path / "models")
+    monkeypatch.setattr(runner, "EVAL_DIR", tmp_path / "eval")
+    seen: list = []
+
+    def scored(model, ds, split, fit_seconds=None, notes=None, max_users=None, **_):
+        seen.append((split, notes))
+        return evaluate(model, ds, EvalConfig(split=split, ks=(10,), n_boot=0))
+
+    monkeypatch.setattr(runner, "evaluate_and_save", scored)
+    out = runner.refit_from_settings("bpr", tiny_ds, device="cpu")
+    assert [split for split, _ in seen] == [VAL, TEST]  # one read of each period, validation first
+    assert "no search" in seen[1][1] and "10 tuning trial(s)" in seen[1][1]
+    assert out["trials"] == [] and out["params"]["epochs"] == 3 and out["test"]["ndcg@10"] > 0
+    assert out["refit_from_settings"] == {"trials_of_the_search": 10, "tuning_validation_score": 0.5}
+    train_copy, served = (
+        load_model(tmp_path / "models_train" / "bpr"),
+        load_model(tmp_path / "models" / "bpr"),
+    )
+    assert train_copy.meta["trained_upto"] == "train" and served.meta["trained_upto"] == "val"
+    assert served.params["epochs"] == 3 and not (tmp_path / "eval" / "tuning").exists()
+
+    row = tmp_path / "eval" / "test" / "bpr.json"
+    row.parent.mkdir(parents=True)
+    row.write_text("{}")
+    with pytest.raises(FileExistsError, match="read the test period for bpr already"):
+        runner.refit_from_settings("bpr", tiny_ds, device="cpu")
+    assert len(seen) == 2  # refused before any fit
+    runner.refit_from_settings("bpr", tiny_ds, device="cpu", replace=True)
+    assert len(seen) == 4
+
+
 def test_bpr_trains_and_reloads(tiny_ds, tmp_path, random_floor):
     model, report = pooled.fit_bpr(tiny_ds, TRAIN, {**SMALL, "lr": 2e-2, "epochs": 8}, device="cpu")
     assert report.best_metric > 2 * random_floor

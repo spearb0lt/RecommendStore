@@ -157,6 +157,38 @@ NEURAL: dict[str, NeuralEntry] = {
 }
 
 
+def _fit_served(
+    name: str,
+    ds: Dataset,
+    chosen: dict[str, Any],
+    note: str,
+    eval_users: int | None,
+    seed: int,
+    device: str | None,
+    save_model: bool,
+) -> tuple[Recommender, FitReport, Any, float]:
+    """Steps 3 and 4: fit on TRAIN+VAL for the chosen epochs, score the test period, save."""
+    entry = NEURAL[name]
+    t0 = time.time()
+    final, final_report = entry.fit(ds, VAL, chosen, label=name, validate=False, seed=seed, device=device)
+    fit_s = time.time() - t0
+    test = evaluate_and_save(final, ds, TEST, round(fit_s, 1), notes=note, max_users=eval_users)
+    log(
+        f"{name} test: ndcg@10={test.metrics['ndcg@10']['value']:.4f} recall@10={test.metrics['recall@10']['value']:.4f} "
+        f"cov@10={test.metrics['coverage@10']['value']:.3f} ({fit_s:.0f}s fit)"
+    )
+    final.meta.update(
+        trained_upto="val",
+        dataset_version=ds.version,
+        description=entry.description,
+        paper=entry.paper,
+        test_ndcg10=test.metrics["ndcg@10"]["value"],
+    )
+    if save_model:
+        final.save(MODEL_DIR / name)
+    return final, final_report, test, fit_s
+
+
 def train_and_evaluate(
     name: str,
     ds: Dataset,
@@ -260,23 +292,9 @@ def train_and_evaluate(
         val_model.save(MODEL_TRAIN_DIR / name)
     del val_model, best
 
-    t0 = time.time()
-    final, final_report = entry.fit(ds, VAL, chosen, label=name, validate=False, seed=seed, device=device)
-    fit_s = time.time() - t0
-    test = evaluate_and_save(final, ds, TEST, round(fit_s, 1), notes=note, max_users=eval_users)
-    log(
-        f"{name} test: ndcg@10={test.metrics['ndcg@10']['value']:.4f} recall@10={test.metrics['recall@10']['value']:.4f} "
-        f"cov@10={test.metrics['coverage@10']['value']:.3f} ({fit_s:.0f}s fit)"
+    final, final_report, test, fit_s = _fit_served(
+        name, ds, chosen, note, eval_users=eval_users, seed=seed, device=device, save_model=save_model
     )
-    final.meta.update(
-        trained_upto="val",
-        dataset_version=ds.version,
-        description=entry.description,
-        paper=entry.paper,
-        test_ndcg10=test.metrics["ndcg@10"]["value"],
-    )
-    if save_model:
-        final.save(MODEL_DIR / name)
     summary = {
         "model": name,
         "params": _plain(chosen),
@@ -339,4 +357,55 @@ def refit_training_period(
         "val": {k: v["value"] for k, v in val.metrics.items()},
         "tuning_validation_score": cfg.get("validation_score"),
         "fit_seconds": round(report.seconds, 1),
+    }
+
+
+def refit_from_settings(
+    name: str,
+    ds: Dataset,
+    eval_users: int | None = 50000,
+    seed: int = 0,
+    device: str | None = None,
+    replace: bool = False,
+) -> dict[str, Any]:
+    """Fit both copies of `name` from the settings in its config file, without a search.
+
+    This is how a second machine checks a tuned model: the settings and the number of epochs are
+    the ones the search chose and the repository records, so two fits stand in for the search's
+    many. The training-period copy is fitted and scored on validation (`refit_training_period`),
+    then the served copy is fitted on TRAIN+VAL and scored on the test period, as steps 3 and 4
+    of the protocol do. No tuning record is written, because nothing was searched.
+
+    It reads the test period, so it refuses where a test row of this model already exists: that
+    checkout has had its one read, and a second fit would replace the row the release reports
+    with another run's. `replace` is for a checkout whose row is known to be a leftover.
+    """
+    row = EVAL_DIR / "test" / f"{name}.json"
+    if row.exists() and not replace:
+        raise FileExistsError(
+            f"{row} exists: this checkout has read the test period for {name} already. "
+            "The refit is for a clean clone; pass replace to overwrite a leftover row."
+        )
+    first = refit_training_period(name, ds, eval_users=eval_users, seed=seed, device=device)
+    cfg = yaml.safe_load((config.CONFIGS / "models" / f"{name}.yaml").read_text())
+    chosen = {**NEURAL[name].defaults, **cfg["params"]}
+    note = (
+        f"{cfg.get('trials', 1)} tuning trial(s); {chosen['epochs']} epochs chosen on validation; "
+        "both copies fitted again from the saved settings, no search"
+    )
+    _, final_report, test, fit_s = _fit_served(
+        name, ds, chosen, note, eval_users=eval_users, seed=seed, device=device, save_model=True
+    )
+    return {
+        "model": name,
+        "params": _plain(chosen),
+        "val": first["val"],
+        "test": {k: v["value"] for k, v in test.metrics.items()},
+        "fit_seconds": round(fit_s, 1),
+        "parity_max_abs_diff": final_report.parity_max_abs_diff,
+        "trials": [],
+        "refit_from_settings": {
+            "trials_of_the_search": cfg.get("trials", 1),
+            "tuning_validation_score": cfg.get("validation_score"),
+        },
     }

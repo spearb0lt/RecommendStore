@@ -79,6 +79,45 @@ def refit_train(
         )
 
 
+@app.command("refit")
+def refit(
+    models: str = typer.Option(..., help="Comma-separated names."),
+    max_users: int = typer.Option(50_000, help="Users per split for the reported scores. 0 = all."),
+    device: str = typer.Option("", help="cuda or cpu. Default: cuda when available."),
+    seed: int = 0,
+    replace: bool = typer.Option(False, help="Overwrite a test row that is already there."),
+) -> None:
+    """Fit tuned models again from their saved settings, both copies, without a search (a clean clone's check)."""
+    import json
+
+    from reco import config
+    from reco.data.store import Dataset
+    from reco.eval.cli import leaderboard
+    from reco.train import runner
+
+    names = [m.strip() for m in models.split(",") if m.strip()]
+    unknown = [n for n in names if n not in runner.NEURAL]
+    if unknown:
+        raise typer.BadParameter(f"unknown model(s) {unknown}; choose from {sorted(runner.NEURAL)}")
+    ds = Dataset.load()
+    out_dir = config.ARTIFACTS / "eval" / "training"
+    out_dir.mkdir(parents=True, exist_ok=True)
+    failed: list[str] = []
+    for name in names:
+        try:
+            summary = runner.refit_from_settings(
+                name, ds, eval_users=max_users or None, seed=seed, device=device or None, replace=replace
+            )
+        except Exception as exc:  # one model failing must not cancel the rest of a long queue
+            failed.append(name)
+            typer.echo(f"FAILED {name}: {type(exc).__name__}: {str(exc)[:500]}")
+            continue
+        (out_dir / f"{name}.json").write_text(json.dumps(summary, indent=2, default=float))
+        leaderboard()
+    if failed:
+        raise typer.Exit(code=1)
+
+
 @app.command("embed-text")
 def embed_text(model: str = "", batch_size: int = 256, device: str = "") -> None:
     """Sentence embeddings of the product text, and the content-neighbour model built on them."""
