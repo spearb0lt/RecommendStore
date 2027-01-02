@@ -2,7 +2,7 @@
 
 Written for a new session (any model) that has none of the previous conversation. Read this file
 top to bottom, then `CLAUDE.md` (rules, commands, machine limits), then the "Resume here" section
-of `PROGRESS.md`. `PLAN.md` section 16 is the checklist. Last update: 2027-01-02, 21:34 local. The owner stopped the session on 2026-12-26 at 10:00 ("stop
+of `PROGRESS.md`. `PLAN.md` section 16 is the checklist. Last update: 2027-01-02, 23:16 local. The owner stopped the session on 2026-12-26 at 10:00 ("stop
 now store everything") and started it again on 2027-01-01 ("continue ... keep the auto resume
 script and everything from the past session and run").
 
@@ -436,6 +436,12 @@ that created it. A new session creates it again (tool `CronCreate`, loaded throu
     **Checked at 15:40 UTC:** install and data done at 15:36:13 (171 of 171 checks, dataset
     `41a308703b3f`), world fitted, the four cell processes started 15:36:28 to 15:37:28, GPU at
     99%, 31 cell files.
+    **23:16: 32 of 36 RL cells are on the laptop** (`redundancy` seed 2 ended in the VM at about
+    17:43 UTC; `m7.zip`, 201,363 bytes, unpacked in `artifacts/colab/20270102-2315/`; the other
+    three processes were in their evaluation phase then). The next zip of this kind is `m8.zip`
+    (set the download cell's text). **Unpack the zips that hold refit rows into
+    `artifacts/colab-refit/<stamp>/`, not under `artifacts/colab/`:** the adoption command reads
+    `artifacts/colab/2027*` as sources, and a refit's models must not be taken for a search's.
     **The queue behind the RL work was replaced at 16:04 UTC (21:34 local; the first one, pid
     3337, was stopped while it was still waiting).** The VM's clone was pulled to `efa8201`
     (it has `reco train refit`) and **the eight tuned settings files were put into its
