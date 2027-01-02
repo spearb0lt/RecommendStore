@@ -184,7 +184,7 @@ in anyone's top 10.
 | `lightgcn` | Graph convolution | 0.0072 | 0.0068 to 0.0077 | 0.0116 | 0.021 | 1 |
 | `semantic_ids` | Generative retrieval over semantic IDs | 0.0072 | 0.0068 to 0.0077 | 0.0125 | 0.038 | 1 |
 | `itemknn` | Item-item cosine | 0.0065 | 0.0061 to 0.0070 | 0.0104 | 0.695 | 10 |
-| `als` | Implicit matrix factorisation | 0.0062 | 0.0058 to 0.0066 | 0.0102 | 0.067 | 8 |
+| `als` | Implicit matrix factorisation | 0.0062 | 0.0058 to 0.0066 | 0.0102 | 0.067 | 10 |
 | `category_popular` | Popular in the shopper's categories | 0.0055 | 0.0051 to 0.0060 | 0.0085 | 0.002 | 10 |
 | `text_emb` | Text-embedding neighbours, no interactions | 0.0043 | 0.0040 to 0.0047 | 0.0070 | 0.682 | 4 |
 | `popular` | Most interactions in training | 0.0040 | 0.0036 to 0.0044 | 0.0059 | 0.0003 | 1 |

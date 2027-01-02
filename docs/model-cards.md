@@ -738,7 +738,7 @@ Every model is evaluated the same way: tuned on the validation period, refitted 
 | What it is | Implicit matrix factorisation with exact fold-in of new histories. |
 | Reference | Hu et al., ICDM 2008; Rendle et al., 2021 |
 | Trained on | amazon_reviews, train + validation periods (the test row) |
-| Tuning | 8 trial(s), selected by ndcg@10 on validation |
+| Tuning | 10 trial(s), selected by ndcg@10 on validation |
 | Settings | factors=96, regularization=0.003646, alpha=34.73, iterations=25 |
 | Serving cost | One small matrix product against the item embeddings. |
 | Artifact size | 18.4 MB |

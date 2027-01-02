@@ -2,7 +2,7 @@
 
 <!-- Written on 2027-01-02 by `reco eval export-markdown tuning`. Do not edit by hand: regenerate it. -->
 
-7 of 20 models had 10 trials on the validation period. The best trial is more than 5% above the default settings for 6 of them (rp3beta, copurchase, itemknn, als, category_popular, category_affinity).
+8 of 20 models had 10 trials on the validation period. The best trial is more than 5% above the default settings for 6 of them (rp3beta, copurchase, itemknn, als, category_popular, category_affinity).
 
 *dataset 41a308703b3f*
 
@@ -46,7 +46,7 @@ The gain column is the best trial over the default settings. A small gain means 
 | ease | item-item | 10 of 10 | 0.0073 | 0.0069 | 0.0073 | 0.9% | 1 | 10.0 |
 | semantic_ids | generative | 1 of 1 | 0.0073 | 0.0073 | 0.0073 |  | 0 | 64.8 |
 | lightgcn | graph | 1 of 1 | 0.0069 | 0.0069 | 0.0069 |  | 0 | 56.6 |
-| als | latent | 8 of 8 | 0.0058 | 0.0042 | 0.0061 | 5.6% | 5 | 11.0 |
+| als | latent | 10 of 10 | 0.0058 | 0.0042 | 0.0061 | 5.7% | 5 | 33.0 |
 | category_popular | baseline | 10 of 10 | 0.0043 | 0.0036 | 0.0048 | 11.7% | 1 | 1.6 |
 | popular | baseline | 1 of 10 | 0.0030 | 0.0030 | 0.0030 |  | 0 | 0.3 |
 | category_affinity | content | 10 of 10 | 0.0005 | 0.0005 | 0.0006 | 26.8% | 8 | 2.6 |
@@ -54,7 +54,7 @@ The gain column is the best trial over the default settings. A small gain means 
 
 *NDCG@10 on a fixed sample of validation users, full-catalog ranking. Chosen trial 0 means the default settings won. The search time is the sum of the trials; the final fits are not in it.*
 
-> **Note.** A smaller budget: hstu (1 of 1), sasrec (1 of 1), sasrec_gbce (1 of 1), sasrec_sampled (1 of 1), gru4rec (1 of 1), twotower (4 of 4), multvae (1 of 1), bpr (4 of 4), semantic_ids (1 of 1), lightgcn (1 of 1), als (8 of 8). Nothing to search (no settings): popular, random. No trial record (a fixed grid or no search; the model card says which): image_emb (4 settings), text_emb (4 settings).
+> **Note.** A smaller budget: hstu (1 of 1), sasrec (1 of 1), sasrec_gbce (1 of 1), sasrec_sampled (1 of 1), gru4rec (1 of 1), twotower (4 of 4), multvae (1 of 1), bpr (4 of 4), semantic_ids (1 of 1), lightgcn (1 of 1). Nothing to search (no settings): popular, random. No trial record (a fixed grid or no search; the model card says which): image_emb (4 settings), text_emb (4 settings).
 
 ## The learned rankers
 

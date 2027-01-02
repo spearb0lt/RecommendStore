@@ -2814,3 +2814,50 @@ trials in December, not ten: the same seeded search with ten trials was started 
 and the pack. `semantic_ids` had one 60-minute trial: ten trials are about eleven hours on the
 laptop GPU and are queued there after Mult-VAE and the SASRec/HSTU refit (decided 18:25; the
 laptop GPU would otherwise idle until LightGCN comes back from the VM).
+
+**2027-01-02, 19:27: sampled-softmax SASRec tuned (seven of nine); `ltr_lite` from the clean clone;
+ALS has ten trials; LightGCN moved to the laptop.** `m5.zip` (69,694,604 bytes in the VM and in
+Downloads, 123 entries, unpacked to `artifacts/colab/20270102-1925/`).
+
+*`sasrec_sampled`, ten trials* (VM, 12:08 to 13:40 UTC). Validation NDCG@10 of the trials:
+0.0113, 0.0118, 0.0106, 0.0120, 0.0123, 0.0123, 0.0108, 0.0113, 0.0111, 0.0116; trial 5 chosen
+(96 dimensions, dropout 0.11, learning rate 0.0018, 4,096 negatives, 6 epochs; validation
+0.012345 against 0.012337 for trial 4). Test: NDCG@10 0.0113 (0.0106 to 0.0119), recall@10
+0.0182, coverage@10 0.173. The one-trial model in the checkout: 0.0124 (0.0118 to 0.0130),
+0.0198, 0.196. **The tuned model is lower on the test period, and the two intervals only just
+touch.** It is adopted all the same: settings are chosen on validation (there the tuned model
+has 0.0123 on 50,000 users, the one-trial model 0.0122), never on the test period. What the
+records show besides: the default settings gave 0.0120 on the laptop in December (best epoch 10
+of 13) and 0.0113 in the VM today (best epoch 4 of 7), same seed, same code path; six of the
+VM's ten trials stopped at epoch 4. So this model's validation curve is noisy enough for the
+early-stopping rule (three epochs without a gain) to end a run early on one machine and not on
+the other, and the clean-clone run of 2027-01-01 had the same picture (0.0111 on test, below
+the laptop's interval). Not investigated further; the Tuning page will show the row as it is.
+
+*`ltr_lite` from the clean clone* (VM, ended 12:44 UTC; six ranker trials, 104 rounds chosen).
+`scripts/compare_rows.py artifacts/eval/test artifacts/colab/20270102-1925/artifacts/eval/test
+--models ltr_lite`: NDCG@10 0.013549 against the laptop's 0.013425 (0.0128 to 0.0141), recall@10
+0.021798 against 0.021588 (0.0207 to 0.0227), coverage@10 0.222 against 0.211. Inside the
+interval; not the same digits, which is expected of a ranker trained on retrievers that
+themselves differ in the fifth decimal (note of 17:47) and of LightGBM with another thread count.
+That is the second of the learned rankers' reproductions; `ltr` with fourteen sources needs the
+neural models and comes after the tuning.
+
+*ALS: ten trials instead of eight.* The same seeded search with ten trials ran on the VM's
+CPU (12:48 to 13:22 UTC). Trials 0 to 7 there: 0.00579, 0.004535, 0.005954, 0.005581, 0.004246,
+0.006118, 0.005659, 0.004355; on the laptop in December: 0.00579, 0.00454, 0.005954, 0.005581,
+0.004246, 0.006114, 0.005659, 0.004355. The two new trials: 0.005889 and 0.006034. Trial 5 stays
+the best, so the settings and the served model do not change; `configs/models/als.yaml` now
+says `trials: 10` (and the VM's validation score, 0.006118) and `artifacts/eval/tuning/als.json`
+is the VM's record. The files from before are in `artifacts/backup/als-before-ten-trials/`.
+Leaderboard, model cards, `docs/tuning.md` and the report's table (Trials 8 to 10) rebuilt.
+
+*LightGCN moved to the laptop.* In the VM it took 317 s an epoch (laptop: 141 s): `nvidia-smi`
+showed the T4 at 100% with three processes, the tuning and two RL workers. The watchdog's rule
+(tuning on four cores, RL on the other four) was measured with SASRec, whose epoch is bound by
+the CPU; LightGCN propagates over the whole graph on the GPU at every step and is bound by the
+GPU. At 317 s the 90-minute limit ends a trial after about 17 epochs, and the one-trial model
+needed 21, so the search would have compared cut-off fits. Stopped in the VM at 13:54 UTC in
+trial 0; it runs on the laptop after Mult-VAE. The VM started the SASRec/HSTU training-period
+refit at once (its waiting shell saw the loop end), and its two RL processes have the GPU for
+the last five cells (31 of 36 done).

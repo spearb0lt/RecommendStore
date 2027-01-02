@@ -2,7 +2,7 @@
 
 Written for a new session (any model) that has none of the previous conversation. Read this file
 top to bottom, then `CLAUDE.md` (rules, commands, machine limits), then the "Resume here" section
-of `PROGRESS.md`. `PLAN.md` section 16 is the checklist. Last update: 2027-01-02, 18:53 local. The owner stopped the session on 2026-12-26 at 10:00 ("stop
+of `PROGRESS.md`. `PLAN.md` section 16 is the checklist. Last update: 2027-01-02, 19:27 local. The owner stopped the session on 2026-12-26 at 10:00 ("stop
 now store everything") and started it again on 2027-01-01 ("continue ... keep the auto resume
 script and everything from the past session and run").
 
@@ -387,6 +387,45 @@ that created it. A new session creates it again (tool `CronCreate`, loaded throu
     (d) the watchdog `scripts/colab/governor.sh 2` (log `/content/gov.log`: tuning on cores 0-3,
     `reco rl` on 4-7, two training workers awake; at `ALLDONE` it wakes all and ends);
     (e) the keep-alive cell.
+    **STATE AT 19:27 ON 2027-01-02. THIS BLOCK REPLACES THE PLANS BELOW WHERE THEY DIFFER.**
+    Seven of nine are tuned and on the laptop: `sasrec`, `hstu` (training-period refit running,
+    see below), `gru4rec`, `sasrec_gbce`, `sasrec_sampled` (DONE in the VM 13:40:34 UTC;
+    `m5.zip`, 69,694,604 bytes, unpacked in `artifacts/colab/20270102-1925/`; adoption check
+    ok; test NDCG@10 0.0113 [0.0106, 0.0119], the one-trial model on the laptop had 0.0124
+    [0.0118, 0.0130]), `bpr`, `twotower`. `multvae` is in trial 8 of 0-9 on the laptop.
+    **`lightgcn` MOVED TO THE LAPTOP.** In the VM it ran 317 s an epoch (laptop: 141 s),
+    because the T4 was at 100% with the two RL workers, so the 90-minute limit would have cut
+    every trial at about 17 epochs where the one-trial model needed 21. I stopped the VM's
+    loop in trial 0 at 13:54 UTC (`tune_after.sh` pid 80323, `tune_loop.sh` pid 168519, the
+    `reco train run` process; a line in `/content/tune.log` says so). **When the laptop's log
+    prints ALLDONE (after `multvae`), start on the laptop, in the same staging folder and under
+    the same guard:** `cd "/c/Users/Shubhro Dev/Desktop/RecoApp" && export
+    RECO_ROOT="$(pwd -W)/artifacts/tuning-stage" RECO_DATA_DIR="$(pwd -W)/data"
+    STOP_FILE="artifacts/logs/tune-laptop.stop" && bash scripts/colab/tune_loop.sh lightgcn >>
+    artifacts/logs/tune-laptop.log 2>&1` (as a background task; the guard
+    `scripts/local/disk_guard.ps1` must be running; about 57 minutes a trial and two hours of
+    final fits, so about twelve hours: my estimate from the one-trial run).
+    **The SASRec/HSTU training-period refit runs IN THE VM since 13:54:55 UTC** (the waiting
+    shell pid 13851 started it when the tuning loop was gone; log `/content/refit.log`;
+    process `reco train refit-train --models sasrec,hstu`). So the laptop does NOT do the
+    refit (the commands for it further down are the fallback if the VM is lost). When the log
+    ends: `cd /content/rs && rm -f /content/m6.zip && zip -qr /content/m6.zip configs/models
+    artifacts/eval artifacts/lab artifacts/rl/cells artifacts/models_train/sasrec
+    artifacts/models_train/hstu $(ls artifacts/rl/*.json 2>/dev/null) /content/*.log; ls -l
+    /content/m6.zip; touch /content/stop`, download as before, unpack, and `adopt_tuned.py
+    --models sasrec,hstu artifacts/colab/2027*` must say ok for both.
+    **RL in the VM: 31 of 36 cells** (two processes; with the tuning gone they have the GPU to
+    themselves; the watchdog `governor.sh` pid 168329 still pins them to cores 4-7, which does
+    no harm; to give them all cores: `echo ALLDONE >> /content/tune.log`, but only after the
+    refit has ended, because the watchdog then exits).
+    **`semantic_ids` (ten trials): not started anywhere.** The laptop GPU is taken by `lightgcn`
+    until about 09:30 tomorrow. The VM cannot run it as it is: `reco train embed-text` failed
+    there at 13:40:46 UTC (a traceback while importing sentence-transformers; not looked
+    into), so it has no text vectors. Either run it on the laptop after `lightgcn` (next to the
+    rebuild only if memory allows) or leave it at one trial; the Tuning page names it either way.
+    **`als` has ten trials now** (files copied from `m5.zip` at 19:27; the old ones are in
+    `artifacts/backup/als-before-ten-trials/`): same settings, same model.
+    What follows is older:
     **STATE AT 17:47 ON 2027-01-02.** `sasrec_gbce` is DONE in the VM (12:08:09 UTC) and on the
     laptop: `m4.zip` (93,266,055 bytes) is unpacked in `artifacts/colab/20270102-1746/` and
     `adopt_tuned.py` says ok for it (test NDCG@10 0.0118). The VM tunes `sasrec_sampled` since

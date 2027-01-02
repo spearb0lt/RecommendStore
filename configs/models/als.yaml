@@ -5,6 +5,6 @@ params:
   alpha: 34.729034737304936
   iterations: 25
 selected_by: ndcg@10 on validation
-validation_score: 0.006113563348200197
-trials: 8
+validation_score: 0.006118092908261416
+trials: 10
 dataset_version: 41a308703b3f
