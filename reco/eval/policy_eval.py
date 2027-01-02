@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import json
 import time
+from collections.abc import Sequence
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -118,11 +119,39 @@ def evaluate_policy(
     )
 
 
+# The first two rows are single retrievers, each the best of its kind on the validation period.
+# Which one that is is read from the saved validation rows when the study runs: until 2027-01-02
+# the neural row was fixed to the two-tower model, which five sequential models beat.
+# (label, the policies to choose from, the choice when no validation row is saved, what the row adds)
+SINGLE: tuple[tuple[str, tuple[str, ...], str, str], ...] = (
+    (
+        "Best classical retriever",
+        ("rp3beta", "ease", "itemknn", "copurchase", "als"),
+        "rp3beta",
+        "One classical retriever, the best of them on the validation period.",
+    ),
+    (
+        "Best neural retriever",
+        (
+            "sasrec",
+            "hstu",
+            "gru4rec",
+            "sasrec_gbce",
+            "sasrec_sampled",
+            "twotower",
+            "bpr",
+            "multvae",
+            "lightgcn",
+            "semantic_ids",
+        ),
+        "twotower",
+        "One neural retriever, the best of them on the validation period.",
+    ),
+)
+
 # One row per stage of the default pipeline, then the re-ranker variants and the cost of exploration.
 # (label, policy id, sampled, what the row adds)
 ABLATION: tuple[tuple[str, str, bool, str], ...] = (
-    ("Best classical retriever", "rp3beta", False, "One item-to-item model."),
-    ("Best neural retriever", "twotower", False, "One neural retriever."),
     ("Merged retrievers", "for_you_plain", False, "Weighted reciprocal rank fusion of the retrievers."),
     ("+ learned ranker", "for_you_ranked", False, "LightGBM re-scores the merged candidates."),
     ("+ diversity (served default)", "for_you", False, "Category and brand diversity on top of the ranker."),
@@ -151,18 +180,81 @@ _COLUMNS = (
 )
 
 
+def _servable(engine: Any, policy_id: str) -> bool:
+    return (
+        engine.book.get(policy_id) is not None
+        and engine.available(policy_id)
+        and not engine.missing_models(policy_id)
+    )
+
+
+def best_on_validation(names: Sequence[str], fallback: str) -> str:
+    """The name whose saved validation row has the highest NDCG@10 (the first of equals); `fallback`
+    when none of them has a row."""
+    scores: dict[str, float] = {}
+    for name in names:
+        path = runner.EVAL_DIR / "val" / f"{name}.json"
+        if not path.is_file():
+            continue
+        value = json.loads(path.read_text()).get("metrics", {}).get("ndcg@10", {}).get("value")
+        if value is not None:
+            scores[name] = float(value)
+    return max(scores, key=lambda name: scores[name]) if scores else fallback
+
+
+def ablation_plan(engine: Any) -> list[tuple[str, str, bool, str]]:
+    """The rows of the study for this engine: the two single retrievers resolved, then the stages."""
+    plan = []
+    for label, names, fallback, adds in SINGLE:
+        policy_id = best_on_validation([n for n in names if _servable(engine, n)], fallback)
+        plan.append((label, policy_id, False, adds))
+    return [*plan, *ABLATION]
+
+
 def run_ablation(
-    ds: Dataset, engine: Any | None = None, max_users: int | None = 10_000, seed: int = 0
+    ds: Dataset,
+    engine: Any | None = None,
+    max_users: int | None = 10_000,
+    seed: int = 0,
+    only: Sequence[str] | None = None,
 ) -> dict[str, Any]:
+    """Score every row of the plan and save the study. With `only` (row labels), those rows are
+    measured again and the other rows are kept from the saved study, which must be of the same
+    dataset, user sample and seed (a file saved before the seed was recorded was made with the
+    defaults)."""
     engine = engine or load_engine()
+    plan = ablation_plan(engine)
+    path = runner.EVAL_DIR / "ablation.json"
+    kept: dict[tuple[str, bool], dict[str, Any]] = {}
+    if only is not None:
+        wanted = {label.strip() for label in only}
+        unknown = wanted - {label.strip() for label, *_ in plan}
+        if unknown:
+            raise ValueError(f"no such row: {sorted(unknown)}")
+        if not path.is_file():
+            raise ValueError(f"no saved study to keep the other rows from: {path}")
+        saved = json.loads(path.read_text())
+        same = (
+            saved.get("dataset_version") == ds.version
+            and saved.get("seed", 0) == seed
+            and saved.get("max_users", saved.get("n_users")) == max_users
+        )
+        if not same:
+            raise ValueError("the saved study is of another dataset, user sample or seed: run every row")
+        kept = {(r["label"].strip(), r["sampled"]): r for r in saved["rows"]}
+        plan_run = [row for row in plan if row[0].strip() in wanted]
+    else:
+        plan_run = plan
     rows: list[dict[str, Any]] = []
     skipped: list[str] = []
-    for label, policy_id, sampled, adds in ABLATION:
-        if (
-            engine.book.get(policy_id) is None
-            or not engine.available(policy_id)
-            or engine.missing_models(policy_id)
-        ):
+    for label, policy_id, sampled, adds in plan:
+        if (label, policy_id, sampled, adds) not in plan_run:
+            if (label.strip(), sampled) in kept:
+                rows.append(kept[(label.strip(), sampled)])
+            else:
+                skipped.append(policy_id)
+            continue
+        if not _servable(engine, policy_id):
             skipped.append(policy_id)
             continue
         t0 = time.time()
@@ -182,14 +274,18 @@ def run_ablation(
             f"ndcg@10={result.metrics['ndcg@10']['value']:.4f} cov@10={result.metrics['coverage@10']['value']:.3f} "
             f"({row['seconds']}s)"
         )
+    sizes = {r["n_users"] for r in rows}
+    if len(sizes) > 1:  # a kept row and a new one must be of the same users
+        raise ValueError(f"rows of different user samples: {sorted(sizes)}")
     out = {
         "dataset_version": ds.version,
         "generated_at": datetime.now(UTC).isoformat(timespec="seconds"),
         "n_users": rows[0]["n_users"] if rows else 0,
+        "max_users": max_users,
+        "seed": seed,
         "rows": rows,
         "skipped": sorted(set(skipped)),
     }
-    path = runner.EVAL_DIR / "ablation.json"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(out, indent=2, default=float))
     return out

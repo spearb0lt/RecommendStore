@@ -301,11 +301,20 @@ that created it. A new session creates it again (tool `CronCreate`, loaded throu
     sub-item "The rest in the same way" of the clean-clone run. (2) Zip-download with both model
     folders. (3) On the laptop, with the benchmark finished: copy `configs/models`,
     `artifacts/eval/{val,test,tuning,training}`, `artifacts/models`, `artifacts/models_train` to
-    `artifacts/backup/before-tuning/`, then put the Colab files in. (4) Build everything that is
-    derived from the models again: `reco eval leaderboard`, `reco eval cards` and
-    `export-markdown`, the top-K and FAISS exports, ablation, cold start, the similar-rail
-    studies, the shuffle test, `reco serve pack`, `reco ops measure-profile`, the gate report;
-    then the numbers of `docs/report.md` and the model cards; full tests. (5) Tick "Same-budget
+    `artifacts/backup/before-tuning/`, then put the Colab files in (both are
+    `scripts/adopt_tuned.py --apply` now). (4) Build everything that is derived from the models
+    again: **`bash scripts/rebuild_after_tuning.sh >> artifacts/logs/rebuild-after-tuning.log
+    2>&1`** (written 2027-01-02 from a trace of the code; its header says what each stage does
+    and what is not affected; stages can be named one at a time). It trains the ranker `ltr` on
+    the laptop (45 minutes, CPU), so that step is NOT done in the VM; it also runs `reco eval
+    complements --trials 10`, which the list written here before had left out, and it leaves the
+    similar-rail studies alone (they read none of the nine). Hours in all, memory-heavy in the
+    cold-start stage: no tuning next to it. The official GRU4Rec check is a stage of its own
+    (`gru4rec-check`, GPU, 3.6 hours): the model card quotes our side of it, so run it or say on
+    the card that the check was made with the one-trial model. Then by hand the numbers in
+    `README.md` (headline, "Results so far"), `docs/report.md` (sections 1 to 6, 12, 14, 17),
+    `docs/hstu.md` (4, 5), `docs/semantic-ids.md` (4), `docs/portfolio-entry.md`, `docs/mlops.md`
+    ("Measured"); a restart of any running API; full tests. (5) Tick "Same-budget
     tuning" and the clean-clone sub-item, with a dated note under Stage 4. Each finished model rewrites its
     `configs/models/<m>.yaml`, `artifacts/eval/{val,test}/<m>.json` and `artifacts/models/<m>` in
     the VM. Progress: `grep -a 'trial\|===\|FAILED\|test:' /content/tune.log | tail`. The clone

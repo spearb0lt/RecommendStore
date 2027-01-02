@@ -240,12 +240,21 @@ def similar(
 
 
 @app.command()
-def ablation(max_users: int = 10_000, seed: int = 0) -> None:
+def ablation(
+    max_users: int = 10_000,
+    seed: int = 0,
+    rows: str = typer.Option(
+        "",
+        help="Comma-separated row labels to measure again; the other rows are kept from the saved "
+        "study (same dataset, users and seed). Empty: every row.",
+    ),
+) -> None:
     """Score a sequence of policies through the serving engine: what each pipeline stage adds."""
     from reco.data.store import Dataset
     from reco.eval import policy_eval
 
-    result = policy_eval.run_ablation(Dataset.load(), max_users=max_users or None, seed=seed)
+    only = [r.strip() for r in rows.split(",") if r.strip()] or None
+    result = policy_eval.run_ablation(Dataset.load(), max_users=max_users or None, seed=seed, only=only)
     typer.echo(str(policy_eval.write(result)))
     if result["skipped"]:
         typer.echo("not measured (a model is missing): " + ", ".join(result["skipped"]))

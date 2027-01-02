@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+
 import numpy as np
 import pytest
 
@@ -81,3 +83,58 @@ def test_ablation_measures_what_is_loaded_and_names_what_is_not(tiny_engine, tin
     )
     assert len(scatter["points"]) == len(result["rows"]) and "twotower" in note["text"]
     assert policy_eval.write(result).is_file()
+
+
+def _val_row(root, name: str, score: float) -> None:
+    path = root / "val" / f"{name}.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps({"metrics": {"ndcg@10": {"value": score}}}))
+
+
+def test_the_single_retriever_rows_are_the_best_on_validation_that_the_engine_can_serve(
+    tiny_engine, tmp_path, monkeypatch
+):
+    monkeypatch.setattr(runner, "EVAL_DIR", tmp_path / "eval")
+    assert policy_eval.best_on_validation(("rp3beta", "itemknn"), "rp3beta") == "rp3beta"  # no rows saved
+    plan = dict((label, policy) for label, policy, _, _ in policy_eval.ablation_plan(tiny_engine))
+    assert plan["Best classical retriever"] == "rp3beta" and plan["Best neural retriever"] == "twotower"
+
+    _val_row(tmp_path / "eval", "rp3beta", 0.01)
+    _val_row(tmp_path / "eval", "itemknn", 0.02)
+    _val_row(tmp_path / "eval", "als", 0.09)  # the best row, but its model is not in the test store
+    _val_row(tmp_path / "eval", "sasrec", 0.5)
+    assert policy_eval.best_on_validation(("rp3beta", "itemknn", "als"), "rp3beta") == "als"
+    plan = dict((label, policy) for label, policy, _, _ in policy_eval.ablation_plan(tiny_engine))
+    assert plan["Best classical retriever"] == "itemknn"
+    assert (
+        plan["Best neural retriever"] == "twotower"
+    )  # no neural model is loaded: the fallback, then skipped
+    assert [label for label, *_ in policy_eval.ablation_plan(tiny_engine)][2] == "Merged retrievers"
+
+
+def test_named_rows_are_measured_again_and_the_others_are_kept(tiny_engine, tiny_ds, tmp_path, monkeypatch):
+    monkeypatch.setattr(runner, "EVAL_DIR", tmp_path / "eval")
+    monkeypatch.setattr(runner, "LAB_DIR", tmp_path / "lab")
+    first = policy_eval.run_ablation(tiny_ds, engine=tiny_engine, max_users=150)
+    path = tmp_path / "eval" / "ablation.json"
+    saved = json.loads(path.read_text())
+    assert saved["seed"] == 0 and saved["max_users"] == 150
+    for row in saved["rows"]:
+        row["seconds"] = -1.0  # a mark on every stored row
+    path.write_text(json.dumps(saved))
+
+    _val_row(tmp_path / "eval", "itemknn", 0.9)  # the choice of the classical row changes
+    again = policy_eval.run_ablation(
+        tiny_ds, engine=tiny_engine, max_users=150, only=["Best classical retriever"]
+    )
+    assert [r["label"] for r in again["rows"]] == [r["label"] for r in first["rows"]]
+    fresh = [r for r in again["rows"] if r["seconds"] >= 0]
+    assert [(r["label"], r["policy"]) for r in fresh] == [("Best classical retriever", "itemknn")]
+    assert again["skipped"] == first["skipped"]
+
+    with pytest.raises(ValueError, match="another dataset, user sample or seed"):
+        policy_eval.run_ablation(
+            tiny_ds, engine=tiny_engine, max_users=150, seed=1, only=["Merged retrievers"]
+        )
+    with pytest.raises(ValueError, match="no such row"):
+        policy_eval.run_ablation(tiny_ds, engine=tiny_engine, max_users=150, only=["No such stage"])

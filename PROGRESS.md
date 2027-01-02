@@ -6,7 +6,7 @@ what was measured, where the build deviated from the plan, and what is still ope
 ## Resume here
 
 Kept current so that a new session can continue without re-reading everything. Last update:
-2027-01-02, 13:36 local. **`PICKUP.md` in the project root is the detailed handover** (work in
+2027-01-02, 13:49 local. **`PICKUP.md` in the project root is the detailed handover** (work in
 flight, uncommitted files, exact commands); this section is the summary.
 
 Both Stage 11 training runs finished on 2026-12-26: the semantic-ID retriever at 08:08
@@ -2583,3 +2583,39 @@ VM. All nine saved training-period models in the checkout record the history the
 30.5 GB with the job running and C: has 20.3 GB free. BPR's trials repeat the morning's first
 numbers exactly. The VM keeps `sasrec_gbce`, `sasrec_sampled` and `lightgcn`; its second loop
 will be shortened before it reaches the models the laptop has done.
+
+**2027-01-02, 13:49: the ablation's "best neural retriever" was not the best one; corrected, and
+what has to be built again after the tuning is a script.** A trace of everything that reads the
+nine neural retrievers (done to script the rebuild) showed that the ablation study had its second
+row fixed to the two-tower policy under the label "Best neural retriever". On the leaderboard
+five sequential models score above it (SASRec 0.0127 against 0.0104). The report's first finding
+was built on that row: "merging fourteen retrievers adds nothing measurable over the best single
+one (0.0092 against 0.0091)".
+
+- `reco/eval/policy_eval.py`: the two single-retriever rows are now chosen when the study runs,
+  as the policy with the highest NDCG@10 among the saved validation rows of its kind that the
+  engine can serve (fallbacks as before when no row is saved). `reco eval ablation --rows
+  "<label>,..."` measures the named rows again and keeps the others from the saved study, which
+  must be of the same dataset, user sample and seed; the study file records both now.
+- Measured at 13:45 on the same 10,000 test users: the classical row is RP3beta as before and
+  came out identical (0.0068, coverage 0.411), which confirms the user sample; the neural row is
+  HSTU (the best on validation, 0.0133): NDCG@10 0.0110, interval 0.0099 to 0.0125, diversity
+  0.63, coverage 0.100. The merged retrievers have 0.0092 (0.0081 to 0.0103).
+- So the finding changes from "merging adds nothing" to "merging does not beat the best single
+  retriever; its point estimate is lower, with overlapping intervals". The ranker's row (0.0140,
+  0.0126 to 0.0154) stays above both. `docs/report.md` (summary point 1, the table and its
+  bullets, with a sentence naming the correction) and `docs/portfolio-entry.md` are corrected;
+  the Lab page is rebuilt from the study file. The study before the change is kept as
+  `artifacts/eval/ablation.before-best-neural.json`.
+- Tests: the choice by validation among servable policies, the kept and the re-measured rows, a
+  refusal for another seed and for an unknown label (7 tests in `tests/unit/test_policy_eval.py`).
+- `scripts/rebuild_after_tuning.sh` (new): stages `check backup ranker complements exports
+  shuffle studies measure pages pack`, and `gru4rec-check` when named. What it found that the
+  handover's list had wrong: the ranker `ltr` is the only saved model fitted on the nine (six of
+  them) and must be trained again before any study of `for_you`; `reco eval complements` has
+  three of the nine in its table (and the stored table lacks the SASRec row); the similar-rail
+  studies read none of the nine; `ltr_lite`, the multi-task ranker, the content vectors, semantic
+  IDs, the simulator, bandits, OPE and RL are not affected. The script backs up what it replaces
+  (git does not hold it) and removes the stored cold-start file first, because that study's
+  `--resume` would keep rows of the old models. Its guard stage was tried (it refuses before the
+  adoption); the other stages have not run and will first run after the adoption.

@@ -42,7 +42,7 @@ One cut in time for all users: models are fitted on the period before it and sco
 
 ## What the measurements say
 
-- **The learned ranker is the step that pays.** Merging fourteen retrievers adds nothing measurable over the best single one (NDCG@10 0.0092 against 0.0091). A LambdaMART ranker over the merged candidates lifts that to 0.0140.
+- **The learned ranker is the step that pays.** Merging fourteen retrievers does not beat the best single one (NDCG@10 0.0092 against 0.0110 for HSTU alone, intervals overlapping). A LambdaMART ranker over the merged candidates lifts that to 0.0140.
 - **A ranker over seven classical retrievers is level with the best neural model** (0.0134 against 0.0127 for SASRec), with no neural network and no text vectors. That is the pipeline the small live profile serves.
 - **Accuracy does not separate the classical models; coverage does.** Time-decayed popularity is level with the best item-to-item model on accuracy while recommending about a dozen products to everyone.
 - **Only models that read product content reach a new product.** Every interaction-only model sits at the random level on products first seen in the test period.

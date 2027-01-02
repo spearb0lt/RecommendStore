@@ -29,8 +29,9 @@ gate, shadow and canary releases, monitoring, an event stream and a serving imag
 What the measurements say, in order of how much weight they carry:
 
 1. **The learned ranker is the step that pays.** On real held-out data, merging fourteen
-   retrievers adds nothing measurable over the best single one (NDCG@10 0.0092 against 0.0091).
-   A LambdaMART ranker over the merged candidates lifts it to 0.0140. On the leaderboard the full
+   retrievers does not beat the best single one: NDCG@10 0.0092 against 0.0110 for HSTU served
+   alone, with intervals that overlap. A LambdaMART ranker over the merged candidates lifts it
+   to 0.0140. On the leaderboard the full
    ranker is 25% above the best single model, with intervals that do not overlap.
 2. **A ranker over seven classical retrievers is level with the best neural model.** The compact
    ranker (no neural retriever, no text vectors) scores 0.0134 against 0.0127 for SASRec, and it
@@ -263,7 +264,7 @@ bootstrap intervals):
 | Policy | NDCG@10 | Interval | Diversity@10 | Coverage@10 |
 | --- | ---: | --- | ---: | ---: |
 | Best classical retriever (`rp3beta`) | 0.0068 | 0.0058 to 0.0080 | 0.68 | 0.411 |
-| Best neural retriever (`twotower`) | 0.0091 | 0.0081 to 0.0104 | 0.58 | 0.083 |
+| Best neural retriever (`hstu`) | 0.0110 | 0.0099 to 0.0125 | 0.63 | 0.100 |
 | Fourteen retrievers merged | 0.0092 | 0.0081 to 0.0103 | 0.62 | 0.083 |
 | + learned ranker | 0.0140 | 0.0126 to 0.0154 | 0.69 | 0.132 |
 | + diversity re-ranker (the served default) | 0.0129 | 0.0115 to 0.0142 | 0.80 | 0.117 |
@@ -271,8 +272,15 @@ bootstrap intervals):
 | Compact pipeline (live profile) | 0.0118 | 0.0103 to 0.0131 | 0.84 | 0.108 |
 | Classical hybrid, no ranker | 0.0068 | 0.0059 to 0.0079 | | |
 
-- Merging adds nothing measurable over the best single retriever. The ranker's interval lies
-  above the merged one's.
+- Merging does not beat the best single retriever: the merged list scores below HSTU alone
+  (0.0092 against 0.0110; the intervals overlap, so the gap is not established either). The
+  ranker's interval lies above the merged one's and above HSTU's.
+- The two single-retriever rows are the best of their kind on the validation period, chosen
+  when the study runs. Until 2027-01-02 the neural row was fixed to the two-tower model
+  (0.0091), which five sequential models beat on the leaderboard; the row and the sentence
+  built on it ("nothing measurable over the best single one, 0.0092 against 0.0091") were
+  wrong and are corrected here. The two rows were measured again on the same 10,000 users;
+  the classical row came out as before.
 - The diversity re-ranker raises diversity from 0.69 to 0.80. Its cost in accuracy is not
   separated from zero with 10,000 users and unpaired intervals.
 - Exploration as served costs nothing measurable.
