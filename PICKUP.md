@@ -373,6 +373,11 @@ that created it. A new session creates it again (tool `CronCreate`, loaded throu
     (d) the watchdog `scripts/colab/governor.sh 2` (log `/content/gov.log`: tuning on cores 0-3,
     `reco rl` on 4-7, two training workers awake; at `ALLDONE` it wakes all and ends);
     (e) the keep-alive cell.
+    **Take a screenshot before the first click of every visit and read where the terminal is.**
+    At 11:10 on 2027-01-02 the owner had made the window wider (1568 px instead of 958); the
+    click at the old place landed in the first code cell and the status command was typed into
+    it. It was taken out again through Monaco (the cell is back at 1,318 characters, 20 cells, 12
+    code cells, nothing ran). In the wide window the terminal is at about x 1090 to 1540.
     One screen of state: `bash scripts/colab/status.sh`. A zip for download:
     `bash scripts/colab/pack.sh /content/r1.zip` (numbers, settings, RL cells, logs) or
     `... /content/m3.zip models` (plus the saved models); the download cell's text is
