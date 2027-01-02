@@ -402,6 +402,16 @@ that created it. A new session creates it again (tool `CronCreate`, loaded throu
     `scripts/colab/tune_after.sh twotower bpr multvae lightgcn` (it waits for the first loop,
     makes the text vectors, keeps the watchdog alive; its own messages in
     `/content/tune_after.log`, the tuning in `/content/tune.log`).
+    **Bringing the tuned models in is a script now:** `uv run --no-sync python
+    scripts/adopt_tuned.py --models sasrec,hstu,gru4rec,sasrec_gbce,sasrec_sampled,twotower,bpr,multvae,lightgcn artifacts/colab/2027*`
+    prints, for every model, which unpacked zip holds its newest complete tuning and which holds
+    the training-period model fitted with the same settings, and checks that the pieces belong
+    together (dataset, settings in every file, ten trials, the served model's recorded test score
+    against the test row). With `--apply` it first copies what the checkout holds to
+    `artifacts/backup/before-tuning/` and then puts the seven pieces of each model in; if one
+    model is not ready it copies nothing. Tested (`tests/unit/test_adopt_tuned.py`); on the zips
+    of 2027-01-02 it says SASRec and HSTU wait for their training-period models and the rest is
+    not tuned yet. After `--apply`: the rebuild list of step (4) above.
     **Owed for SASRec and HSTU: their training-period models.** The zips of 03:50 and 08:20 held
     `artifacts/models` but not `artifacts/models_train`, and the rankers and the validation
     studies read the training-period copy. `reco train refit-train --models sasrec,hstu` (new,
