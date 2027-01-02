@@ -2,7 +2,7 @@
 
 Written for a new session (any model) that has none of the previous conversation. Read this file
 top to bottom, then `CLAUDE.md` (rules, commands, machine limits), then the "Resume here" section
-of `PROGRESS.md`. `PLAN.md` section 16 is the checklist. Last update: 2027-01-02, 14:55 local. The owner stopped the session on 2026-12-26 at 10:00 ("stop
+of `PROGRESS.md`. `PLAN.md` section 16 is the checklist. Last update: 2027-01-02, 15:16 local. The owner stopped the session on 2026-12-26 at 10:00 ("stop
 now store everything") and started it again on 2027-01-01 ("continue ... keep the auto resume
 script and everything from the past session and run").
 
@@ -391,8 +391,18 @@ that created it. A new session creates it again (tool `CronCreate`, loaded throu
     repository's GitHub page and is still open). Why: Chrome's process for the old tab gained
     0.8 GB of committed memory an hour that no process list shows and held 15.8 GB after 19.5
     hours (measured with `scripts/local/section_census.ps1`; second note of 2027-01-02 at the
-    end of Stage 12 in `PROGRESS.md`). The new tab does not grow (0.16 GB after 80 minutes,
-    flat; census of 14:38), so there is no fixed interval. **Do this again when
+    end of Stage 12 in `PROGRESS.md`). The new tab was flat for 80 minutes (0.16 GB)
+    and then began to grow the same way at 14:38 (0.88 GB at 15:11). **THE CAUSE IS FOUND AND
+    THE PAGE IS PATCHED SINCE 15:11:** every 11 seconds the page fetches two files that do not
+    exist in the VM (`/api/contents/root/.gemini/antigravity-cli/settings.json` and
+    `.../cache/onboarding.*`), gets 404 and never reads the bodies; each unread body keeps a
+    2 MB buffer. `scripts/colab/page_fix.js` wraps `fetch` and cancels unread bodies of failed
+    requests; after it the tab stayed at 0.87 to 0.89 GB (census 15:11 to 15:15, 46 bodies
+    discarded). **Run that file's text in every Colab page after every load** (the
+    `javascript_tool`; it answers "installed" or "already installed"; `window.__recoFetchFix`
+    shows the count). In the working tab the patch was put in by hand in the same form
+    (`window.__recoFetchFix.discarded` counts). The 0.88 GB leaked before stays until the page
+    is replaced; that is not needed now. **Replace the page as below only when
     `artifacts/logs/commit-watch.log` shows `unowned` above 8** (it was 4.5 at 14:30) **and the
     census names the Colab tab's process:** (1) File >
     Download > Download .ipynb in the connected tab, copy it to `artifacts/colab/notebooks/`;

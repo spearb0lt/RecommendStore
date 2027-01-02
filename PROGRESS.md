@@ -6,7 +6,7 @@ what was measured, where the build deviated from the plan, and what is still ope
 ## Resume here
 
 Kept current so that a new session can continue without re-reading everything. Last update:
-2027-01-02, 14:53 local. **`PICKUP.md` in the project root is the detailed handover** (work in
+2027-01-02, 15:16 local. **`PICKUP.md` in the project root is the detailed handover** (work in
 flight, uncommitted files, exact commands); this section is the summary.
 
 Both Stage 11 training runs finished on 2026-12-26: the semantic-ID retriever at 08:08
@@ -2702,4 +2702,27 @@ the rows of the three models in the README's and the report's tables; 2 unnamed 
 `docs/rl.md` and both coincidences (numbers of the RL study). It is a work list, not a proof: a
 number a document derives itself is not found. The rebuild script runs it as its last stage
 (`docs`). 5 tests (`tests/unit/test_stale_numbers.py`).
+
+**2027-01-02, 15:16: why a Colab tab eats the laptop's memory, found and fixed in the page.** At
+14:57 the census showed the tab that took the VM over at 13:13 growing after all: 177 MB at
+14:38, 582 MB at 14:57, then 20 MB a minute (622 MB at 14:59:49, 698 MB at 15:02:58), the old
+tab's signature. The note of 14:39 ("the new tab does not grow") was true for its first 80
+minutes only. Ruled out by trying: the terminal's focus (blurred at 15:00, no change) and the
+Resources panel (opened again at 15:05, no change; its closing at 14:38 coincides with the start,
+which proves nothing). A collection forced by allocation in the page freed nothing. Then a log of
+the page's requests: every 11 seconds four fetches go to the VM, `/api/colab/resources` and
+`/api/contents/content/.config/configurations/config_default` (200, bodies read) and
+`/api/contents/root/.gemini/antigravity-cli/settings.json` and
+`.../antigravity-cli/cache/onboarding.*` (**404, bodies never read**, also not after 30 s). Two
+unread responses a cycle, 10.8 a minute, against 10.7 new 2 MB sections a minute in the census:
+each unread response keeps its transfer buffer. The files belong to a Gemini command-line tool
+that is not installed in the VM; the page asks for them all the same. **Fix:** a wrapper around
+the page's `fetch` that cancels the body of a failed response five seconds after it arrived when
+nobody has read it (`scripts/colab/page_fix.js`). Installed at 15:11:09: 880 MB at 15:11:11,
+878, 878, 874, 886 MB at 15:15:43 (490 to 497 sections), with the requests still going and 46
+bodies discarded. What starts the polling is not known (it was off, or harmless, from 13:13 to
+14:38). Not tried: creating the two files in the VM, which should make the page read its
+responses, because what the page does with such a file is unknown. `CLAUDE.md`,
+`notebooks/README.md` and `PICKUP.md` now carry the cause and the rule: the fix goes into every
+Colab page after every load, and the watch log stays the check.
 
