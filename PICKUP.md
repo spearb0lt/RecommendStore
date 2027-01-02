@@ -381,6 +381,16 @@ that created it. A new session creates it again (tool `CronCreate`, loaded throu
     written earlier counted modes as three). 21 were done at the start: presets 14 (base 3, steep
     1, single_choice 3, redundancy 2, noisy_taste 3, drift 2), ratio 3, modes 4. Left: 13 preset
     cells and 2 mode cells.
+    **Where the full-catalog results go on the laptop (prepared 2027-01-02, not done):** rename
+    the laptop's `artifacts/rl/r2_presets.json`, `r2_modes.json`, `r2_ratio.json` (3,000 items) to
+    `r2_presets.small.json` and so on, copy the VM's three summaries to the plain names, copy the
+    VM's `artifacts/rl/cells/*` into a folder of their own (`artifacts/rl/cells-full/`; the
+    laptop's cells have the same file names), then `reco rl report`. The presets page then
+    describes the 48,000-item run and gains a section "The same study on a smaller catalog" (built
+    from `r2_presets.small.json`: order of the presets at both sizes, pairs that swap clearly;
+    tested on made-up tables and tried on two real files). Then the text of `docs/rl.md` and
+    `docs/report.md`, the preset models under `artifacts/models/rl_*` from the zip, and the plan
+    items 1005 and 1007.
     **When the studies have ended:** if `rl_h1.log` ended after `rl.log` reached "ratio sweep",
     the summary `r2_presets.json` is the helper's (four variants): run the presets command once
     more without `--variants` (it only reads cells), then `reco rl export-presets --device cuda`

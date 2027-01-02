@@ -289,6 +289,63 @@ def test_everything_but_the_trainer_imports_without_torch():
     assert done.returncode == 0, done.stderr[-2000:]
 
 
+def _preset_study(n_items: int, revenue: dict[str, float], half: float = 0.01) -> dict:
+    table = {
+        name: {
+            "sim_revenue": _cell(value, half),
+            "sim_purchases": _cell(value / 10.0, half / 10.0),
+            "price": _cell(30.0, 1.0),
+        }
+        for name, value in revenue.items()
+    }
+    return {
+        "variants": ["base"],
+        "seeds": [0, 1, 2],
+        "summary": {"base": table},
+        "world": {"n_items": n_items, "subset_of_items": None},
+    }
+
+
+def test_scale_section_compares_the_order_of_the_presets_and_not_their_levels():
+    full = _preset_study(48000, {"engagement": 1.0, "revenue": 1.5, "supervised": 0.9})
+    names = ["engagement", "revenue", "supervised"]
+    # the same order on the small catalog, at other levels
+    agree = report._scale_section(
+        full, _preset_study(3000, {"engagement": 3.0, "revenue": 4.0, "supervised": 2.0}), names
+    )
+    assert "names the same best preset by all 3 measures" in agree["text"]
+    assert "48,000 items" in agree["text"] and "3,000 items" in agree["text"]
+    orders, levels = agree["blocks"]
+    assert [r["by"] for r in orders["rows"]] == [
+        "revenue per session",
+        "purchases per session",
+        "mean price of the lists",
+    ]  # clicks per session is in neither run and is left out
+    assert orders["rows"][0]["full"] == "revenue > engagement > supervised"
+    assert orders["rows"][0]["same_winner"] == "yes" and orders["rows"][0]["clear_flips"] == "none"
+    assert (
+        levels["rows"][1]["revenue_full"]["value"] == 1.5
+        and levels["rows"][1]["revenue_small"]["value"] == 4.0
+    )
+
+    # another best preset on the small catalog, far outside the intervals
+    differ = report._scale_section(
+        full, _preset_study(3000, {"engagement": 5.0, "revenue": 4.0, "supervised": 2.0}), names
+    )
+    assert "did not tell the same story" in differ["text"]
+    assert "the best preset differs by 2 of 3 measures" in differ["text"]
+    assert "engagement vs revenue by revenue per session" in differ["text"]
+    assert differ["blocks"][0]["rows"][0]["same_winner"] == "NO"
+
+    # a swap inside overlapping intervals is a changed order, not a clear swap
+    noisy = report._scale_section(
+        full, _preset_study(3000, {"engagement": 4.005, "revenue": 4.0, "supervised": 2.0}, half=0.5), names
+    )
+    assert noisy["blocks"][0]["rows"][0]["same_winner"] == "NO"
+    assert noisy["blocks"][0]["rows"][0]["clear_flips"] == "none"
+    assert "pairs that swap clearly" not in noisy["text"]
+
+
 def test_benchmark_section_compares_models_inside_each_seed():
     """Real data. Two models are compared on the same test split only inside a seed, and the section
     says when the model chosen for GRU-SAC is from before its Q-weighting began."""

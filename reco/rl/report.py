@@ -155,6 +155,102 @@ def _guardrails(
     return rows, sentences
 
 
+SMALL_SUFFIX = ".small"  # r2_presets.small.json: the same study on a subset of the catalog
+SCALE_KEYS = (
+    ("sim_revenue", "revenue per session"),
+    ("sim_purchases", "purchases per session"),
+    ("sim_clicks", "clicks per session"),
+    ("price", "mean price of the lists"),
+)
+
+
+def _scale_section(study: dict[str, Any], small: dict[str, Any], names: list[str]) -> dict[str, Any]:
+    """The presets at two catalog sizes: does the smaller run order them as the larger one does?
+
+    Levels are not compared (a hit rate over 3,000 items and one over 48,000 are different
+    quantities); the order of the presets and the pairs that swap with non-overlapping intervals
+    at both sizes are.
+    """
+    full_t = study["summary"][study["variants"][0]]
+    small_t = small["summary"][small["variants"][0]]
+    both = tuple(n for n in names if n in full_t and n in small_t)
+    pair = {"summary": {"full": full_t, "small": small_t}}
+    rows, same_best, swaps = [], [], []
+    for key, label in SCALE_KEYS:
+        if not all(key in full_t[n] and key in small_t[n] for n in both):
+            continue
+        flips = ex.rank_flips(pair, key, both, reference="full")["variants"]["small"]
+        full_rank = ex.ranking({n: full_t[n][key]["value"] for n in both})
+        rows.append(
+            {
+                "by": label,
+                "full": " > ".join(full_rank),
+                "small": " > ".join(flips["ranking"]),
+                "same_winner": "yes" if flips["same_winner"] else "NO",
+                "clear_flips": "; ".join(f"{x} vs {y}" for x, y in flips["clear_flips"]) or "none",
+            }
+        )
+        same_best.append(flips["same_winner"])
+        swaps.extend(f"{x} vs {y} by {label}" for x, y in flips["clear_flips"])
+    level_rows = [
+        {
+            "preset": name,
+            "revenue_full": _ci(full_t[name].get("sim_revenue")),
+            "revenue_small": _ci(small_t[name].get("sim_revenue")),
+            "purchases_full": _ci(full_t[name].get("sim_purchases")),
+            "purchases_small": _ci(small_t[name].get("sim_purchases")),
+        }
+        for name in both
+    ]
+    n_full, n_small = study["world"]["n_items"], small["world"]["n_items"]
+    if not rows:
+        verdict = "The two runs share no measure to order the presets by."
+    elif all(same_best) and not swaps:
+        verdict = (
+            f"The smaller run names the same best preset by all {len(rows)} measures and no pair of presets "
+            "swaps places with non-overlapping intervals at both sizes."
+        )
+    else:
+        parts = []
+        if not all(same_best):
+            parts.append(f"the best preset differs by {same_best.count(False)} of {len(rows)} measures")
+        if swaps:
+            parts.append(f"pairs that swap clearly: {'; '.join(swaps)}")
+        verdict = "The smaller catalog did not tell the same story: " + " and ".join(parts) + "."
+    return ld.section(
+        "scale",
+        "The same study on a smaller catalog",
+        f"Everything above ran on {n_full:,} items. The same study was first run on {n_small:,} items "
+        f"({_scale(small)}), which a laptop GPU can hold. Levels are not comparable between the two (a list of "
+        "ten is a larger share of a small catalog, and a session's outcomes depend on what there is to show); "
+        "the order of the presets is. " + verdict,
+        [
+            ld.table(
+                [
+                    ("by", "Ordered by", "text"),
+                    ("full", f"Order at {n_full:,} items", "text"),
+                    ("small", f"Order at {n_small:,} items", "text"),
+                    ("same_winner", "Same best", "text"),
+                    ("clear_flips", "Pairs that swap with non-overlapping intervals", "text"),
+                ],
+                rows,
+                caption="Simulated data, base variant of each run.",
+            ),
+            ld.table(
+                [
+                    ("preset", "Preset", "text"),
+                    ("revenue_full", f"Revenue per session, {n_full:,} items", "ci"),
+                    ("revenue_small", f"Revenue per session, {n_small:,} items", "ci"),
+                    ("purchases_full", f"Purchases per session, {n_full:,} items", "ci"),
+                    ("purchases_small", f"Purchases per session, {n_small:,} items", "ci"),
+                ],
+                level_rows,
+                caption="Simulated data. Intervals over seeds. Read down a column, not across.",
+            ),
+        ],
+    )
+
+
 def build_presets(out_dir: Path | None = None, results_dir: Path | None = None) -> Path | None:
     study = ex.load_result("r2_presets", results_dir)
     if study is None:
@@ -529,6 +625,11 @@ def build_presets(out_dir: Path | None = None, results_dir: Path | None = None) 
                 [ld.note("The robustness check of the reward presets is still owed.", "warning")],
             )
         )
+
+    # ---- the same study at another catalog size
+    small = ex.load_result(f"r2_presets{SMALL_SUFFIX}", results_dir)
+    if small is not None and small["world"]["n_items"] != study["world"]["n_items"]:
+        sections.append(_scale_section(study, small, names))
 
     # ---- RetailRocket
     bench = ex.load_result("retailrocket", results_dir)
