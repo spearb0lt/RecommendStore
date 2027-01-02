@@ -2,7 +2,7 @@
 
 Written for a new session (any model) that has none of the previous conversation. Read this file
 top to bottom, then `CLAUDE.md` (rules, commands, machine limits), then the "Resume here" section
-of `PROGRESS.md`. `PLAN.md` section 16 is the checklist. Last update: 2027-01-02, 21:13 local. The owner stopped the session on 2026-12-26 at 10:00 ("stop
+of `PROGRESS.md`. `PLAN.md` section 16 is the checklist. Last update: 2027-01-02, 21:34 local. The owner stopped the session on 2026-12-26 at 10:00 ("stop
 now store everything") and started it again on 2027-01-01 ("continue ... keep the auto resume
 script and everything from the past session and run").
 
@@ -436,14 +436,26 @@ that created it. A new session creates it again (tool `CronCreate`, loaded throu
     **Checked at 15:40 UTC:** install and data done at 15:36:13 (171 of 171 checks, dataset
     `41a308703b3f`), world fitted, the four cell processes started 15:36:28 to 15:37:28, GPU at
     99%, 31 cell files.
-    **A second waiting shell (pid 3337, log `/content/queue.log`) runs after `rl_cells.sh` has
-    ended, in this order:** `reco train embed-text` (its `text_emb` row is the clean-clone row),
-    `reco train run --models multvae --trials 1` (the clean-clone row of Mult-VAE: its tuned
-    settings are the defaults), `reco train embed-images` (the `image_emb` row), then `TRIALS=10
-    MAX_MINUTES=60 bash scripts/colab/tune_loop.sh semantic_ids` (log `/content/tune.log`, about
-    eleven hours), and it prints `QUEUE_DONE`. Take a zip after each of the first three (`zip
-    -qr /content/mN.zip configs/models artifacts/eval artifacts/lab artifacts/rl /content/*.log`)
-    and one with `artifacts/models/semantic_ids artifacts/models_train/semantic_ids` at the end.
+    **The queue behind the RL work was replaced at 16:04 UTC (21:34 local; the first one, pid
+    3337, was stopped while it was still waiting).** The VM's clone was pulled to `efa8201`
+    (it has `reco train refit`) and **the eight tuned settings files were put into its
+    `configs/models/`** (zip `.uvtmp/tuned_configs8.zip` through the upload route; the cell
+    printed the same first twelve hash digits as `artifacts/colab/tuned_configs8.sha256.json`
+    on the laptop, which holds the sha256 of each file with LF line ends). So the VM does the
+    clean-clone check of the tuned models before they are adopted: the files are the ones the
+    adoption will copy, and that is to be checked by hash when it is written up. The waiting
+    shell (log `/content/queue.log`, lines `=== <UTC time> <step>`) runs, after `rl_cells.sh`
+    has ended: `embed-text` (`reco train embed-text`; the `text_emb` row), `refit-laptop-tuned`
+    (`reco train refit --models twotower,bpr,multvae`), `embed-images` (the `image_emb` row),
+    `refit-vm-tuned` (`reco train refit --models sasrec,hstu,gru4rec,sasrec_gbce,sasrec_sampled`),
+    `semantic_ids` (`TRIALS=10 MAX_MINUTES=60 bash scripts/colab/tune_loop.sh semantic_ids`,
+    log `/content/tune.log`, about eleven hours), `QUEUE_DONE`. Take a zip after every step
+    (`cd /content/rs && rm -f /content/mN.zip && zip -qr /content/mN.zip configs/models
+    artifacts/eval artifacts/lab artifacts/rl /content/*.log`) and one with
+    `artifacts/models/semantic_ids artifacts/models_train/semantic_ids` at the end. On the
+    laptop the refit rows are compared with the tuned rows (`scripts/compare_rows.py`); still
+    owed for PLAN 1094 after that: `lightgcn` (its settings come with the laptop's search),
+    the ranker over fourteen retrievers and the semantic-ID retriever from recorded settings.
     `/content/rs2` in that VM is a second clone (branch `refit-settings`, used once to run the
     new command's tests on the VM's CPU: 32 passed); nothing runs from it.
     **New at 21:12: `reco train refit --models X`** (commits `531f279`, `a43562f`): fits a tuned
